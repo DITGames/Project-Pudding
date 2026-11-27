@@ -124,7 +124,7 @@ namespace PPCore
             return false;
         }
 
-        // 長さの目安(秒)。時間の条件だけで進んだとして、各段階を最初に 1 度出し終えるまで。全滅・被弾・HP でしか始まらない段階は数えない
+        // 長さの目安(秒)。時間の条件だけで進んだとして、各段階を最初に 1 度出し終えるまで。全滅・被弾・HP・層の深さでしか始まらない段階は数えない
         public float EstimateLength()
         {
             var startTimes = EstimateStartTimes();
@@ -303,7 +303,7 @@ namespace PPCore
             var mayLoop = FindInstantLoopStage(true);
             if (mayLoop != null)
             {
-                aProblems.Add(new PPWaveProblem($"段階「{GetStageName(mayLoop.Id)}」を通る繰り返しは、条件によっては待ちがなくなり、1 フレームに 1 回ずつ始まり続けます(待ち始めた時点で満たしている拠点の HP の条件や、すぐ出し終える段階を通るとき)。時間の条件などを足してください", mayLoop.Id));
+                aProblems.Add(new PPWaveProblem($"段階「{GetStageName(mayLoop.Id)}」を通る繰り返しは、条件によっては待ちがなくなり、1 フレームに 1 回ずつ始まり続けます(待ち始めた時点で満たしている拠点の HP や層の深さの条件や、すぐ出し終える段階を通るとき)。時間の条件などを足してください", mayLoop.Id));
             }
         }
 
@@ -371,7 +371,7 @@ namespace PPCore
         }
 
         // 待ち始めたその場で始まり得る段階か。条件が無いか、0 秒の時間の条件があれば必ず始まる
-        // aIncludesPossible なら、拠点の HP の条件も数える。「1 度だけ」の条件は繰り返しを続けられないため数えない
+        // aIncludesPossible なら、拠点の HP の条件と層の深さの条件(深さは定義では分からない)も数える。「1 度だけ」の条件は繰り返しを続けられないため数えない
         private static bool CanStartInstantly(PPWaveStage aStage, bool aIncludesPossible)
         {
             if (aStage.StartConditions.Count == 0) return true;
@@ -379,7 +379,7 @@ namespace PPCore
             {
                 if (condition == null || condition.IsOnce) continue;
                 if (condition.Kind == PPWaveStartKind.Elapsed && condition.Seconds <= 0f) return true;
-                if (aIncludesPossible && condition.Kind == PPWaveStartKind.BaseHp) return true;
+                if (aIncludesPossible && (condition.Kind == PPWaveStartKind.BaseHp || condition.Kind == PPWaveStartKind.Depth)) return true;
             }
             return false;
         }

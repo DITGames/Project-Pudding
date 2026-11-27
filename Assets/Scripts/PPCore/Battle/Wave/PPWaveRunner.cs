@@ -177,6 +177,7 @@ namespace PPCore
         private readonly PPWaveDefinition mWave;
         private readonly BattleManager mManager;
         private readonly float mSpawnPosition;
+        private readonly int mDepth;
         private readonly Dictionary<PPUnitDefinition, int> mLevelBonus;
         // 段階の状態。定義の並び順
         private readonly List<StageState> mStates = new();
@@ -196,6 +197,8 @@ namespace PPCore
         public PPWaveDefinition Definition => mWave;
         // マスの深さで割り振られた、ユニットの種類ごとの追加のレベル
         public IReadOnlyDictionary<PPUnitDefinition, int> LevelBonus => mLevelBonus;
+        // マップの層の深さ(開始のマスが 0)。始まる条件の「層の深さ」が比べる値で、バトルの間変わらない
+        public int Depth => mDepth;
         public float Now => mManager.Context?.Clock.Now ?? 0f;
 
         /* イベント */
@@ -213,12 +216,13 @@ namespace PPCore
 
         /* 生成 */
 
-        // aSpawnPosition は敵を出す道の位置(味方拠点からの距離)。aLevelPoints は深さで割り振るレベル
-        public PPWaveRunner(PPWaveDefinition aWave, BattleManager aManager, float aSpawnPosition, int aLevelPoints)
+        // aSpawnPosition は敵を出す道の位置(味方拠点からの距離)。aLevelPoints は深さで割り振るレベル、aDepth は層の深さの条件が比べる深さ
+        public PPWaveRunner(PPWaveDefinition aWave, BattleManager aManager, float aSpawnPosition, int aLevelPoints, int aDepth)
         {
             mWave = aWave;
             mManager = aManager;
             mSpawnPosition = aSpawnPosition;
+            mDepth = Mathf.Max(0, aDepth);
             mLevelBonus = PPWaveLevelAllocator.Allocate(aWave.CollectUnits(), aLevelPoints, aManager.Context.Rules.RandomProvider);
             BuildStates();
 
@@ -434,6 +438,8 @@ namespace PPCore
                     return aDamageCountSinceArmed > 0;
                 case PPWaveStartKind.BaseHp:
                     return GetBaseHpRatio(aCondition.Side) <= aCondition.Percent / 100f + CompareEpsilon;
+                case PPWaveStartKind.Depth:
+                    return aCondition.IsDepthMet(mDepth);
                 default:
                     return false;
             }

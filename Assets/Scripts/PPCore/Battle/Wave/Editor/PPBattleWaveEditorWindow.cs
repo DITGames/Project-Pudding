@@ -27,6 +27,8 @@ namespace PPCore
         private const float FlowHeight = 130f;
         private const float DefaultSeconds = 20f;
         private const float DefaultPercent = 50f;
+        // 層の深さの条件の既定。マップの最初のバトルのマス
+        private const int DefaultDepth = 1;
         private static readonly Vector2 MinWindowSize = new(820f, 560f);
 
         /* static 変数 */
@@ -380,7 +382,7 @@ namespace PPCore
 
                 var wave = mTarget.Wave;
                 DrawPill($"敵 {wave.CountFiniteEnemies()} 体", "各段階を 1 回ずつ出したときの敵の数(数が無限の行は数えない)", PPWaveEditorStyles.TextColor);
-                DrawPill($"長さ 約 {Mathf.RoundToInt(wave.EstimateLength())} 秒", "時間の条件だけで進んだとして、各段階を最初に 1 度出し終えるまでの秒数(全滅・被弾・HP でしか始まらない段階は数えない)", PPWaveEditorStyles.TextColor);
+                DrawPill($"長さ 約 {Mathf.RoundToInt(wave.EstimateLength())} 秒", "時間の条件だけで進んだとして、各段階を最初に 1 度出し終えるまでの秒数(全滅・被弾・HP・層の深さでしか始まらない段階は数えない)", PPWaveEditorStyles.TextColor);
                 DrawPill(wave.HasInfinite() ? "無限 あり" : "無限 なし", "数が 0(無限)の敵を出す段階があるか", PPWaveEditorStyles.TextColor);
                 bool hasProblem = mProblems.Count > 0;
                 if (DrawPill(hasProblem ? $"! 誤り {mProblems.Count}" : "✓ 誤り 0", "押すと誤りの一覧を出し入れします", hasProblem ? PPWaveEditorStyles.ErrorColor : PPWaveEditorStyles.OkColor)) RunAfterCommit(() => mShowsProblems = !mShowsProblems);
@@ -581,6 +583,8 @@ namespace PPCore
             aCondition.FindPropertyRelative("mStageId").stringValue = aStageId ?? string.Empty;
             aCondition.FindPropertyRelative("mSide").enumValueIndex = (int)BattleSide.Enemy;
             aCondition.FindPropertyRelative("mPercent").floatValue = DefaultPercent;
+            aCondition.FindPropertyRelative("mDepthCompare").enumValueIndex = (int)PPWaveDepthCompare.AtLeast;
+            aCondition.FindPropertyRelative("mDepth").intValue = DefaultDepth;
             aCondition.FindPropertyRelative("mIsOnce").boolValue = false;
         }
 

@@ -140,7 +140,7 @@ namespace PPCore
             }
         }
 
-        // 戦うバトル定義と、マスの深さの代わりに割り振るレベルを選ぶ
+        // 戦うバトル定義と、マスの深さの代わりに割り振るレベル・層の深さを選ぶ
         private void DrawStage()
         {
             EditorGUILayout.LabelField("敵", EditorStyles.boldLabel);
@@ -149,6 +149,7 @@ namespace PPCore
             stage = (PPBattleDefinition)EditorGUILayout.ObjectField("バトル定義", stage, typeof(PPBattleDefinition), false);
             mSettings.BattleGuid = GetGuid(stage);
             mSettings.LevelPoints = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("割り振るレベル", "マップでは (基底レベル - 1) + 深さごとに足すレベル を四捨五入した値。出てくる敵の種類へ 1 レベルずつ割り振る"), mSettings.LevelPoints));
+            mSettings.Depth = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("層の深さ", "ウェーブの「層の深さ」の条件が比べる値。マップの開始のマスが 0 で、1 層進むごとに +1(最初のバトルのマスは 1)"), mSettings.Depth));
             EditorGUI.indentLevel--;
         }
 

@@ -71,8 +71,9 @@ namespace PPCore
         private const float DelayWidth = 96f;
         private const float RemoveWidth = 22f;
         private const float ColumnGap = 6f;
-        private static readonly string[] KindNames = { "時間", "全滅", "被弾", "HP" };
-        private static readonly string[] KindMenuNames = { "時間が経ったら", "段階の敵が全滅したら", "拠点がダメージを受けたら", "拠点の HP が x% 以下になったら" };
+        private static readonly string[] KindNames = { "時間", "全滅", "被弾", "HP", "深さ" };
+        private static readonly string[] KindMenuNames = { "時間が経ったら", "段階の敵が全滅したら", "拠点がダメージを受けたら", "拠点の HP が x% 以下になったら", "層の深さが x のとき" };
+        private static readonly string[] DepthCompareNames = { "以上", "以下", "ちょうど" };
         private static readonly string[] SideNames = { "味方", "敵" };
         private static readonly string[] TimingNames = { "出し始めたら", "出し終えたら", "全滅したら" };
         private static readonly string[] NextConditionNames = { "いつでも進む", "HP が x% 以下なら", "HP が x% より上なら" };
@@ -230,6 +231,11 @@ namespace PPCore
                         DrawFloatField(aCondition.FindPropertyRelative("mPercent"), 0f, 40f);
                         GUILayout.Label("% 以下", GUILayout.ExpandWidth(false));
                         break;
+                    case PPWaveStartKind.Depth:
+                        GUILayout.Label(new GUIContent("層の深さ", "マップの開始のマスが 0 で、1 層進むごとに +1 です"), GUILayout.ExpandWidth(false));
+                        DrawIntField(aCondition.FindPropertyRelative("mDepth"), 0, 40f);
+                        DrawPopup(aCondition.FindPropertyRelative("mDepthCompare"), DepthCompareNames, 72f);
+                        break;
                 }
                 GUILayout.FlexibleSpace();
                 var once = aCondition.FindPropertyRelative("mIsOnce");
@@ -318,6 +324,13 @@ namespace PPCore
             EditorGUI.BeginChangeCheck();
             int value = EditorGUILayout.Popup(aEnum.enumValueIndex, aNames, GUILayout.Width(aWidth));
             if (EditorGUI.EndChangeCheck()) aEnum.enumValueIndex = value;
+        }
+
+        private static void DrawIntField(SerializedProperty aValue, int aMin, float aWidth)
+        {
+            EditorGUI.BeginChangeCheck();
+            int value = EditorGUILayout.IntField(aValue.intValue, GUILayout.Width(aWidth));
+            if (EditorGUI.EndChangeCheck()) aValue.intValue = Mathf.Max(aMin, value);
         }
 
         private static void DrawFloatField(SerializedProperty aValue, float aMin, float aWidth)

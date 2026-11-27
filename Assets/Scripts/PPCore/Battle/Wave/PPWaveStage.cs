@@ -27,6 +27,20 @@ namespace PPCore
         BaseDamaged,
         [InspectorName("拠点の HP が x% 以下になったら")]
         BaseHp,
+        // マップの層の深さ(開始のマスが 0、1 層進むごとに +1)が、指定の値と比べて成り立つなら。バトルの間は変わらない
+        [InspectorName("層の深さが x のとき")]
+        Depth,
+    }
+
+    // 層の深さの条件の比べ方
+    public enum PPWaveDepthCompare
+    {
+        [InspectorName("以上")]
+        AtLeast,
+        [InspectorName("以下")]
+        AtMost,
+        [InspectorName("ちょうど")]
+        Exactly,
     }
 
     // 行き先へ進むとき
@@ -114,6 +128,12 @@ namespace PPCore
         [Label("HP の割合(%)")]
         [Min(0f)]
         [SerializeField] private float mPercent = 50f;
+        // 深さ: 開始のマスを 0 として数えた層。単体の Play やデバッグバトルでは、その設定の値
+        [Label("深さの比べ方")]
+        [SerializeField] private PPWaveDepthCompare mDepthCompare = PPWaveDepthCompare.AtLeast;
+        [Label("層の深さ")]
+        [Min(0)]
+        [SerializeField] private int mDepth = 1;
         // 入れると、この条件で 1 度始まったら、以降は待ち直してもこの条件では始まらない
         [Label("1 度だけ")]
         [SerializeField] private bool mIsOnce = false;
@@ -125,6 +145,8 @@ namespace PPCore
         public string StageId => mStageId;
         public BattleSide Side => mSide;
         public float Percent => Mathf.Clamp(mPercent, 0f, 100f);
+        public PPWaveDepthCompare DepthCompare => mDepthCompare;
+        public int Depth => Mathf.Max(0, mDepth);
         public bool IsOnce => mIsOnce;
 
         /* static 関数 */
@@ -137,11 +159,27 @@ namespace PPCore
 
         public static PPWaveStartCondition BaseHp(BattleSide aSide, float aPercent, bool aIsOnce = false) => new() { mKind = PPWaveStartKind.BaseHp, mSide = aSide, mPercent = aPercent, mIsOnce = aIsOnce };
 
+        public static PPWaveStartCondition AtDepth(PPWaveDepthCompare aCompare, int aDepth, bool aIsOnce = false) => new() { mKind = PPWaveStartKind.Depth, mDepthCompare = aCompare, mDepth = aDepth, mIsOnce = aIsOnce };
+
         // 拠点の呼び名(「敵拠点」など)
         public static string GetBaseName(BattleSide aSide) => aSide == BattleSide.Ally ? "味方拠点" : "敵拠点";
 
         // 秒数・割合を文に入れる形(小数は 2 桁まで、末尾の 0 は省く)
         public static string FormatNumber(float aValue) => aValue.ToString("0.##");
+
+        /* 評価・判定 */
+
+        // 層の深さの条件が、aCurrentDepth(開始のマスが 0)で成り立つか。深さの条件でなければ false
+        public bool IsDepthMet(int aCurrentDepth)
+        {
+            if (mKind != PPWaveStartKind.Depth) return false;
+            return mDepthCompare switch
+            {
+                PPWaveDepthCompare.AtMost => aCurrentDepth <= Depth,
+                PPWaveDepthCompare.Exactly => aCurrentDepth == Depth,
+                _ => aCurrentDepth >= Depth,
+            };
+        }
 
         /* 説明文 */
 
@@ -154,11 +192,20 @@ namespace PPCore
                 PPWaveStartKind.StageWiped => aIsShort ? $"{aWave.GetStageName(mStageId)}が全滅" : $"「{aWave.GetStageLabel(mStageId)}」が全滅",
                 PPWaveStartKind.BaseDamaged => $"{GetBaseName(mSide)}が被弾",
                 PPWaveStartKind.BaseHp => $"{GetBaseName(mSide)}の HP {FormatNumber(Percent)}% 以下",
+                PPWaveStartKind.Depth => $"{(aIsShort ? "深さ" : "層の深さ")} {Depth}{GetDepthCompareText(mDepthCompare)}",
                 _ => mKind.ToString(),
             };
             return mIsOnce ? $"{text}(1 度だけ)" : text;
         }
 
+        /* ヘルパー */
+
+        private static string GetDepthCompareText(PPWaveDepthCompare aCompare) => aCompare switch
+        {
+            PPWaveDepthCompare.AtMost => " 以下",
+            PPWaveDepthCompare.Exactly => " ちょうど",
+            _ => " 以上",
+        };
     }
 
     // 段階のあとに待ち始めさせる段階(行き先)1 つ。進むときに条件があれば、その場で判定して成り立つときだけ進む

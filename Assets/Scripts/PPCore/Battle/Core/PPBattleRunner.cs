@@ -71,6 +71,10 @@ namespace PPCore
         [Label("割り振るレベル")]
         [Min(0)]
         [SerializeField] private int mLevelPoints = 0;
+        // マップのマスの層の深さの代わりに、ウェーブの「層の深さ」の条件が比べる値(開始のマスが 0。マップの最初のバトルは 1)
+        [Label("層の深さ")]
+        [Min(0)]
+        [SerializeField] private int mDepth = 1;
 
         // 決着してから、マップへ戻るか結果画面を出すまでの秒数
         [Header("ステージ")]
@@ -96,6 +100,7 @@ namespace PPCore
         // このバトルで戦うバトル定義と、深さで割り振るレベルと、味方の拠点。コンテキストを作るときに決める
         private PPBattleDefinition mBattle;
         private int mBattleLevelPoints;
+        private int mBattleDepth;
         private PPBaseSettings mBattleAllyBase;
         // ウェーブの進行。バトル定義が無いバトルでは null
         private PPWaveRunner mWaveRunner;
@@ -150,6 +155,7 @@ namespace PPCore
                 context.AllyParty = stage.CreateAllyParty();
                 mBattle = stageBattle.Battle;
                 mBattleLevelPoints = stage.Definition.GetLevelPoints(stageBattle.Depth);
+                mBattleDepth = stageBattle.Depth;
                 mBattleAllyBase = stage.Definition.AllyBase;
             }
             else if (debugBattle != null)
@@ -157,12 +163,14 @@ namespace PPCore
                 context.AllyParty = debugBattle.CreateAllyParty();
                 mBattle = debugBattle.Battle;
                 mBattleLevelPoints = debugBattle.LevelPoints;
+                mBattleDepth = debugBattle.Depth;
             }
             else
             {
                 context.AllyParty = PPPartyFactory.CreateFromMembers(mAllyMembers, BattleSide.Ally);
                 mBattle = mBattleDefinition;
                 mBattleLevelPoints = mLevelPoints;
+                mBattleDepth = mDepth;
             }
             // 道の長さはバトル定義のもの。道の状態と表示は、この長さで作る
             if (mField != null)
@@ -171,7 +179,7 @@ namespace PPCore
                 context.Field = new PPBattleFieldState(mField.Length, mField.BaseFrontDistance, mField.KnockbackDistance, mField.KnockbackSpeed);
             }
             string source = stageBattle != null ? "マップのマス" : debugBattle != null ? "デバッグバトル" : "単体の Play";
-            CustomConsoleLog.Log("Battle", $"バトル: {source}。バトル定義={(mBattle != null ? mBattle.name : "なし")} 割り振るレベル={mBattleLevelPoints} 道の長さ={(mField != null ? mField.Length : 0f)}");
+            CustomConsoleLog.Log("Battle", $"バトル: {source}。バトル定義={(mBattle != null ? mBattle.name : "なし")} 割り振るレベル={mBattleLevelPoints} 層の深さ={mBattleDepth} 道の長さ={(mField != null ? mField.Length : 0f)}");
             return context;
         }
 
@@ -219,7 +227,7 @@ namespace PPCore
                 return;
             }
             float position = Mathf.Max(field.Length - mField.EnemySpawnDistance, field.GetStopLine(BattleSide.Ally));
-            mWaveRunner = new PPWaveRunner(mBattle.Wave, mBattleManager, position, mBattleLevelPoints);
+            mWaveRunner = new PPWaveRunner(mBattle.Wave, mBattleManager, position, mBattleLevelPoints, mBattleDepth);
             foreach (var pair in mWaveRunner.LevelBonus)
             {
                 if (pair.Value > 0) CustomConsoleLog.Log("Battle", $"ウェーブ: {pair.Key.DisplayName} に +{pair.Value} レベル");
