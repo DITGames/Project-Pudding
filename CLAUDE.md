@@ -34,7 +34,6 @@ Assets/
 │   ├── RecentAssetsWindow/  # 最近開いたアセットのエディタ拡張
 │   └── *.cs                 # 旧プッシャーの初期プロトタイプ（Coin*, PusherTableController 等）。Prototype のシーン専用
 ├── GameData/                # ScriptableObject 実データ（エフェクト・カタログ・パーティ・ユニット・ステージ）
-├── Content/Sample/          # サンプルユニット定義アセット
 ├── Prefab/, Scenes/, Texture/, Settings/, PysicsMaterials/
 Packages/, ProjectSettings/
 ```

@@ -125,7 +125,7 @@ MonoBehaviour:
     mInstantiateMaterial: 0
     mDefaultVisible: 1
   - mObjectId: T_Icon_Monster_0
-    mSprite: {fileID: -935554532, guid: 9d14dc6b17639974ba12c044cfb252ad, type: 3}
+    mSprite: {fileID: 0}
     mPosition: {x: 319.1352, y: -118.70275}
     mScale: {x: 1, y: 1}
     mRotation: {x: 0, y: 0, z: 0}
@@ -134,7 +134,7 @@ MonoBehaviour:
     mInstantiateMaterial: 0
     mDefaultVisible: 1
   - mObjectId: T_Icon_Hero_0
-    mSprite: {fileID: 705052327, guid: 6d9eab3de771c714faf5227348812bee, type: 3}
+    mSprite: {fileID: 0}
     mPosition: {x: 65, y: -225}
     mScale: {x: 1, y: 1}
     mRotation: {x: 0, y: 0, z: 0}
