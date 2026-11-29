@@ -3,7 +3,7 @@
  * @file PPWaveStage.cs
  * @author hqrse
  * @date 2026/11/26
- * @brief ウェーブの段階(出す敵の表・始まる条件・この段階のあとの行き先)と、その要約の文
+ * @brief ウェーブの段階(出す敵の表・始まる条件・この段階のあとの行き先)と、行き先の要約の文
  * =====================================*/
 
 using System;
@@ -13,22 +13,6 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // 段階が始まる条件の種類
-    public enum PPWaveStartKind
-    {
-        // 待ち始めてから指定の秒数が経ったら
-        [InspectorName("時間が経ったら")]
-        Elapsed,
-        // 指定の段階の最新の回が、出し終えたうえで全滅したら
-        [InspectorName("段階の敵が全滅したら")]
-        StageWiped,
-        // 待ち始めてから、指定の陣営の拠点がダメージを受けたら
-        [InspectorName("拠点がダメージを受けたら")]
-        BaseDamaged,
-        [InspectorName("拠点の HP が x% 以下になったら")]
-        BaseHp,
-    }
-
     // 行き先へ進むとき
     public enum PPWaveNextTiming
     {
@@ -92,73 +76,6 @@ namespace PPCore
             mInterval = aInterval;
             mFirstDelay = aFirstDelay;
         }
-    }
-
-    // 段階が始まる条件 1 つ。種類ごとに使う欄が違う(使わない欄は無視する)
-    [Serializable]
-    public class PPWaveStartCondition
-    {
-        /* インスペクタ設定 */
-
-        [Label("種類")]
-        [SerializeField] private PPWaveStartKind mKind = PPWaveStartKind.Elapsed;
-        // 時間: バトル専用の時計で数えるため、メニューを開いている間は進まない
-        [Label("待ち始めてからの秒数")]
-        [Min(0f)]
-        [SerializeField] private float mSeconds = 20f;
-        // 全滅: 対象の段階の識別子
-        [Label("対象の段階")]
-        [SerializeField] private string mStageId;
-        [Label("拠点")]
-        [SerializeField] private BattleSide mSide = BattleSide.Enemy;
-        [Label("HP の割合(%)")]
-        [Min(0f)]
-        [SerializeField] private float mPercent = 50f;
-        // 入れると、この条件で 1 度始まったら、以降は待ち直してもこの条件では始まらない
-        [Label("1 度だけ")]
-        [SerializeField] private bool mIsOnce = false;
-
-        /* プロパティ */
-
-        public PPWaveStartKind Kind => mKind;
-        public float Seconds => Mathf.Max(0f, mSeconds);
-        public string StageId => mStageId;
-        public BattleSide Side => mSide;
-        public float Percent => Mathf.Clamp(mPercent, 0f, 100f);
-        public bool IsOnce => mIsOnce;
-
-        /* static 関数 */
-
-        public static PPWaveStartCondition Elapsed(float aSeconds, bool aIsOnce = false) => new() { mKind = PPWaveStartKind.Elapsed, mSeconds = aSeconds, mIsOnce = aIsOnce };
-
-        public static PPWaveStartCondition StageWiped(string aStageId, bool aIsOnce = false) => new() { mKind = PPWaveStartKind.StageWiped, mStageId = aStageId, mIsOnce = aIsOnce };
-
-        public static PPWaveStartCondition BaseDamaged(BattleSide aSide, bool aIsOnce = false) => new() { mKind = PPWaveStartKind.BaseDamaged, mSide = aSide, mIsOnce = aIsOnce };
-
-        public static PPWaveStartCondition BaseHp(BattleSide aSide, float aPercent, bool aIsOnce = false) => new() { mKind = PPWaveStartKind.BaseHp, mSide = aSide, mPercent = aPercent, mIsOnce = aIsOnce };
-
-        // 拠点の呼び名(「敵拠点」など)
-        public static string GetBaseName(BattleSide aSide) => aSide == BattleSide.Ally ? "味方拠点" : "敵拠点";
-
-        // 秒数・割合を文に入れる形(小数は 2 桁まで、末尾の 0 は省く)
-        public static string FormatNumber(float aValue) => aValue.ToString("0.##");
-
-        /* 説明文 */
-
-        // 条件の文。aIsShort なら段階の一覧に並べる短い形。時間の起点は、段階がいつ待ち始めるかで言い分ける
-        public string Describe(PPWaveDefinition aWave, PPWaveStage aOwner, bool aIsShort)
-        {
-            string text = mKind switch
-            {
-                PPWaveStartKind.Elapsed => aIsShort ? $"{FormatNumber(Seconds)} 秒" : $"{aWave.GetWaitOriginText(aOwner)}から {FormatNumber(Seconds)} 秒",
-                PPWaveStartKind.StageWiped => aIsShort ? $"{aWave.GetStageName(mStageId)}が全滅" : $"「{aWave.GetStageLabel(mStageId)}」が全滅",
-                PPWaveStartKind.BaseDamaged => $"{GetBaseName(mSide)}が被弾",
-                PPWaveStartKind.BaseHp => $"{GetBaseName(mSide)}の HP {FormatNumber(Percent)}% 以下",
-                _ => mKind.ToString(),
-            };
-            return mIsOnce ? $"{text}(1 度だけ)" : text;
-        }
-
     }
 
     // 段階のあとに待ち始めさせる段階(行き先)1 つ。進むときに条件があれば、その場で判定して成り立つときだけ進む
@@ -236,7 +153,7 @@ namespace PPCore
         }
     }
 
-    // ウェーブの段階 1 つ。待ち始めたら、始まる条件のどれか 1 つを満たしたときに 1 回分の敵を出し、行き先の段階を待ち始めさせる
+    // ウェーブの段階 1 つ。待ち始めたら、始まる条件の組のどれかを満たしたときに 1 回分の敵を出し、行き先の段階を待ち始めさせる
     // 条件が無ければ、待ち始めたらすぐ始まる。定義アセットで共有されるため、実行中の状態は持たない(ランナーが持つ)
     [Serializable]
     public class PPWaveStage
@@ -253,7 +170,8 @@ namespace PPCore
         [SerializeField] private bool mWaitsFromBattleStart;
         [Label("出す敵", true)]
         [SerializeField] private List<PPWaveSpawn> mSpawns = new();
-        [Label("始まる条件(どれか 1 つ)", true)]
+        // かつ でつながった行が 1 つの組で、組どうしは または(PPWaveConditionGroups)
+        [Label("始まる条件", true)]
         [SerializeField] private List<PPWaveStartCondition> mStartConditions = new();
         [Label("この段階のあと", true)]
         [SerializeField] private List<PPWaveNext> mNexts = new();
