@@ -397,8 +397,7 @@ namespace PPCore
             return isInstantTiming && (aNext.Condition == PPWaveNextCondition.None || aIncludesPossible);
         }
 
-        // 待ち始めたその場で始まり得る段階か。条件が無いか、すべての行が待ち始めた瞬間に必ず成り立つ組があれば必ず始まる
-        // aIncludesPossible なら、状況によっては成り立つ行(HP・深さ・全滅の否定など。PPWaveConditionGroups.IsPossibleAtArm)の組も数える
+        // 待ち始めたその場で始まり得る段階か(条件なしか、待ち始めた瞬間に成り立つ組がある)。aIncludesPossible なら状況によって成り立つ組も数える
         // 「1 度だけ」の行を含む組は繰り返しを続けられないため数えない
         private static bool CanStartInstantly(PPWaveStage aStage, bool aIncludesPossible)
         {

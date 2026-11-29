@@ -227,7 +227,8 @@ namespace PPCore
             return true;
         }
 
-        // 選んでいる段階を消す。その段階への行き先と、その段階の全滅を見る条件の行も一緒に消す(組の分かれ方は保つ)
+        // 選んでいる段階を消す。その段階への行き先と、その段階の全滅を見る条件も一緒に消す
+        // 「全滅」の行は対象が無いと決して成り立たないため組ごと、「まだ全滅していない」の行は常に成り立つため行だけ消す
         public bool DeleteStage()
         {
             int selected = SelectedIndex;
@@ -242,7 +243,10 @@ namespace PPCore
                 for (int c = conditions.arraySize - 1; c >= 0; c--)
                 {
                     var condition = conditions.GetArrayElementAtIndex(c);
-                    if (condition.FindPropertyRelative("mKind").enumValueIndex == (int)PPWaveStartKind.StageWiped && condition.FindPropertyRelative("mStageId").stringValue == id) RemoveConditionRow(conditions, c);
+                    if (condition.FindPropertyRelative("mKind").enumValueIndex != (int)PPWaveStartKind.StageWiped || condition.FindPropertyRelative("mStageId").stringValue != id) continue;
+                    // 組ごと消したら、その組の先頭の前から調べ続ける
+                    if (condition.FindPropertyRelative("mIsNegated").boolValue) RemoveConditionRow(conditions, c);
+                    else c = RemoveConditionGroupAt(conditions, c);
                 }
             }
             int next = Mathf.Min(selected, stages.arraySize - 1);
@@ -315,8 +319,7 @@ namespace PPCore
             var rows = mTarget.Wave.Stages[selected].StartConditions;
             int start = PPWaveConditionGroups.GetGroupStart(rows, aGroupIndex);
             if (start < 0) return false;
-            var conditions = stage.FindPropertyRelative("mStartConditions");
-            for (int i = PPWaveConditionGroups.GetGroupEnd(rows, start) - 1; i >= start; i--) conditions.DeleteArrayElementAtIndex(i);
+            RemoveConditionGroupAt(stage.FindPropertyRelative("mStartConditions"), start);
             EndEdit("条件の組を消す");
             return true;
         }
@@ -617,6 +620,20 @@ namespace PPCore
             if (isHead && aIndex + 1 < aConditions.arraySize) aConditions.GetArrayElementAtIndex(aIndex + 1).FindPropertyRelative("mJoin").enumValueIndex = (int)PPWaveConditionJoin.Or;
             aConditions.DeleteArrayElementAtIndex(aIndex);
         }
+
+        // 行 aIndex を含む組の行をまとめて消し、組の先頭の番号を返す。次の組の先頭はもともと「または」のため直さなくてよい
+        private static int RemoveConditionGroupAt(SerializedProperty aConditions, int aIndex)
+        {
+            int start = aIndex;
+            while (start > 0 && IsJoinedWithAnd(aConditions, start)) start--;
+            int end = aIndex + 1;
+            while (end < aConditions.arraySize && IsJoinedWithAnd(aConditions, end)) end++;
+            for (int i = end - 1; i >= start; i--) aConditions.DeleteArrayElementAtIndex(i);
+            return start;
+        }
+
+        private static bool IsJoinedWithAnd(SerializedProperty aConditions, int aIndex)
+            => aConditions.GetArrayElementAtIndex(aIndex).FindPropertyRelative("mJoin").enumValueIndex == (int)PPWaveConditionJoin.And;
 
         private static void InitializeCondition(SerializedProperty aCondition, PPWaveStartKind aKind, string aStageId, PPWaveConditionJoin aJoin)
         {
