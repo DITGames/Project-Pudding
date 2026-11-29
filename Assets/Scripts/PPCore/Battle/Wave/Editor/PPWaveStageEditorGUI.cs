@@ -3,7 +3,7 @@
  * @file PPWaveStageEditorGUI.cs
  * @author hqrse
  * @date 2026/11/26
- * @brief ウェーブエディタの中央の欄(段階の名前・目安・出す敵の表・始まる条件・この段階のあと)と、画面の色と文字の形
+ * @brief ウェーブエディタの中央の欄(段階の名前・目安・出す敵の表・この段階のあと。始まる条件は PPWaveConditionEditorGUI)と、画面の色と文字の形
  * =====================================*/
 
 using System.Collections.Generic;
@@ -29,6 +29,10 @@ namespace PPCore
         private static GUIStyle sTag;
         private static GUIStyle sRowBox;
         private static GUIStyle sHeadingField;
+        private static GUIStyle sGroupBox;
+        private static GUIStyle sOrLabel;
+        private static GUIStyle sAndLabel;
+        private static GUIStyle sConditionSummary;
 
         /* プロパティ */
 
@@ -44,6 +48,10 @@ namespace PPCore
         public static Color BoxColor => EditorGUIUtility.isProSkin ? new Color(0.25f, 0.25f, 0.25f) : new Color(0.9f, 0.9f, 0.9f);
         public static Color LineColor => EditorGUIUtility.isProSkin ? new Color(0.6f, 0.6f, 0.6f) : new Color(0.35f, 0.35f, 0.35f);
         public static Color FlowBackColor => EditorGUIUtility.isProSkin ? new Color(0.17f, 0.17f, 0.17f) : new Color(0.8f, 0.8f, 0.8f);
+        // 否定のボタンを押しているときの色。ボタンの地の色に掛けるため明るめにする
+        public static Color NegatedColor => new(1f, 0.55f, 0.25f);
+        public static Color OrColor => EditorGUIUtility.isProSkin ? new Color(0.95f, 0.75f, 0.35f) : new Color(0.65f, 0.4f, 0.05f);
+        public static Color SummaryColor => EditorGUIUtility.isProSkin ? new Color(0.55f, 0.75f, 1f) : new Color(0.1f, 0.3f, 0.6f);
 
         public static GUIStyle Pill => sPill ??= new GUIStyle(EditorStyles.toolbarButton) { fontSize = 11, alignment = TextAnchor.MiddleCenter };
         public static GUIStyle ProblemRow => sProblemRow ??= new GUIStyle(EditorStyles.helpBox) { fontSize = 11, wordWrap = true, normal = { textColor = ErrorColor } };
@@ -57,6 +65,10 @@ namespace PPCore
         public static GUIStyle Tag => sTag ??= new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(0.95f, 0.83f, 0.65f) } };
         public static GUIStyle HeadingField => sHeadingField ??= new GUIStyle(EditorStyles.textField) { fontSize = 14, fontStyle = FontStyle.Bold, fixedHeight = 22f };
         public static GUIStyle RowBox => sRowBox ??= new GUIStyle(EditorStyles.helpBox) { padding = new RectOffset(6, 6, 4, 4), margin = new RectOffset(0, 0, 2, 2) };
+        public static GUIStyle GroupBox => sGroupBox ??= new GUIStyle(EditorStyles.helpBox) { padding = new RectOffset(8, 8, 4, 6), margin = new RectOffset(0, 0, 2, 2) };
+        public static GUIStyle OrLabel => sOrLabel ??= new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleCenter, normal = { textColor = OrColor } };
+        public static GUIStyle AndLabel => sAndLabel ??= new GUIStyle(EditorStyles.miniBoldLabel) { padding = new RectOffset(28, 0, 0, 0), normal = { textColor = SubTextColor } };
+        public static GUIStyle ConditionSummary => sConditionSummary ??= new GUIStyle(EditorStyles.helpBox) { fontSize = 12, wordWrap = true, padding = new RectOffset(8, 8, 5, 5), normal = { textColor = SummaryColor } };
     }
 
     // ウェーブエディタの中央の欄を描く。値はすべて SerializedProperty で読み書きし、変更は呼び出し元がまとめて確定させる
@@ -65,22 +77,19 @@ namespace PPCore
     {
         /* 定数 */
 
+        internal const float RemoveWidth = 22f;
         private const float RowHeight = 20f;
         private const float CountWidth = 90f;
         private const float IntervalWidth = 80f;
         private const float DelayWidth = 96f;
-        private const float RemoveWidth = 22f;
         private const float ColumnGap = 6f;
-        private static readonly string[] KindNames = { "時間", "全滅", "被弾", "HP", "深さ" };
-        private static readonly string[] KindMenuNames = { "時間が経ったら", "段階の敵が全滅したら", "拠点がダメージを受けたら", "拠点の HP が x% 以下になったら", "層の深さが x のとき" };
-        private static readonly string[] DepthCompareNames = { "以上", "以下", "ちょうど" };
         private static readonly string[] SideNames = { "味方", "敵" };
         private static readonly string[] TimingNames = { "出し始めたら", "出し終えたら", "全滅したら" };
         private static readonly string[] NextConditionNames = { "いつでも進む", "HP が x% 以下なら", "HP が x% より上なら" };
 
         /* 描画 */
 
-        // 番号 aIndex の段階 aStage を描く
+        // 番号 aIndex の段階 aStage を描く。上から名前・目安・出す敵の表・始まる条件・この段階のあと(どれも全幅)
         public static void Draw(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, int aIndex, SerializedProperty aStage)
         {
             var stage = aWave.Stages[aIndex];
@@ -88,18 +97,9 @@ namespace PPCore
             EditorGUILayout.Space(6f);
             DrawSpawnTable(aWindow, aStage.FindPropertyRelative("mSpawns"));
             EditorGUILayout.Space(8f);
-            using (new EditorGUILayout.HorizontalScope())
-            {
-                using (new EditorGUILayout.VerticalScope(GUILayout.MinWidth(200f)))
-                {
-                    DrawConditions(aWindow, aWave, stage, aStage);
-                }
-                GUILayout.Space(12f);
-                using (new EditorGUILayout.VerticalScope(GUILayout.MinWidth(200f)))
-                {
-                    DrawNexts(aWindow, aWave, aStage.FindPropertyRelative("mNexts"));
-                }
-            }
+            PPWaveConditionEditorGUI.Draw(aWindow, aWave, stage, aStage);
+            EditorGUILayout.Space(8f);
+            DrawNexts(aWindow, aWave, aStage.FindPropertyRelative("mNexts"));
         }
 
         private static void DrawHeader(PPWaveDefinition aWave, int aIndex, PPWaveStage aStage, SerializedProperty aProperty)
@@ -171,81 +171,6 @@ namespace PPCore
             if (GUI.Button(removeRect, new GUIContent("×", "この行を消す"), EditorStyles.miniButton)) aWindow.RunAfterCommit(() => aWindow.RemoveSpawnRow(aRow));
         }
 
-        // 始まる条件(どれか 1 つ)。「バトル開始から待つ」と条件の行
-        private static void DrawConditions(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aProperty)
-        {
-            GUILayout.Label("始まる条件(どれか 1 つ)", PPWaveEditorStyles.Section);
-            var waits = aProperty.FindPropertyRelative("mWaitsFromBattleStart");
-            EditorGUI.BeginChangeCheck();
-            bool waitsValue = EditorGUILayout.ToggleLeft(new GUIContent("バトル開始から待つ", "入れると、バトル開始から待ち始めます。入れなければ、他の段階の行き先にされたときから待ちます"), waits.boolValue);
-            if (EditorGUI.EndChangeCheck()) waits.boolValue = waitsValue;
-
-            var conditions = aProperty.FindPropertyRelative("mStartConditions");
-            if (conditions.arraySize == 0) GUILayout.Label(aStage.WaitsFromBattleStart && !aWave.HasIncoming(aStage) ? "条件なし: バトル開始ですぐ始まる" : "条件なし: 待ち始めたらすぐ始まる", PPWaveEditorStyles.SubLabel);
-            for (int i = 0; i < conditions.arraySize; i++)
-            {
-                DrawCondition(aWindow, aWave, aStage, conditions.GetArrayElementAtIndex(i), i);
-            }
-            if (EditorGUILayout.DropdownButton(new GUIContent("+ 条件"), FocusType.Passive, GUILayout.Width(70f)))
-            {
-                // 条件の行が増えると後ろの欄の位置がずれるため、メニューを出す前に入力中の欄を閉じる
-                GUI.FocusControl(null);
-                var menu = new GenericMenu();
-                for (int k = 0; k < KindMenuNames.Length; k++)
-                {
-                    var kind = (PPWaveStartKind)k;
-                    menu.AddItem(new GUIContent(KindMenuNames[k]), false, () => aWindow.AddCondition(kind));
-                }
-                menu.ShowAsContext();
-            }
-        }
-
-        // 条件 1 行。種類・種類ごとの欄・1 度だけ・消すボタン
-        private static void DrawCondition(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aCondition, int aIndex)
-        {
-            using (new EditorGUILayout.HorizontalScope(PPWaveEditorStyles.RowBox))
-            {
-                var kind = aCondition.FindPropertyRelative("mKind");
-                EditorGUI.BeginChangeCheck();
-                int kindValue = EditorGUILayout.Popup(kind.enumValueIndex, KindNames, GUILayout.Width(52f));
-                if (EditorGUI.EndChangeCheck()) kind.enumValueIndex = kindValue;
-
-                switch ((PPWaveStartKind)kind.enumValueIndex)
-                {
-                    case PPWaveStartKind.Elapsed:
-                        GUILayout.Label($"{aWave.GetWaitOriginText(aStage)}から", GUILayout.ExpandWidth(false));
-                        DrawFloatField(aCondition.FindPropertyRelative("mSeconds"), 0f, 48f);
-                        GUILayout.Label("秒", GUILayout.ExpandWidth(false));
-                        break;
-                    case PPWaveStartKind.StageWiped:
-                        DrawStagePopup(aWave, aCondition.FindPropertyRelative("mStageId"), 120f);
-                        GUILayout.Label("が全滅", GUILayout.ExpandWidth(false));
-                        break;
-                    case PPWaveStartKind.BaseDamaged:
-                        DrawSidePopup(aCondition.FindPropertyRelative("mSide"));
-                        GUILayout.Label("拠点が被弾", GUILayout.ExpandWidth(false));
-                        break;
-                    case PPWaveStartKind.BaseHp:
-                        DrawSidePopup(aCondition.FindPropertyRelative("mSide"));
-                        GUILayout.Label("拠点の HP", GUILayout.ExpandWidth(false));
-                        DrawFloatField(aCondition.FindPropertyRelative("mPercent"), 0f, 40f);
-                        GUILayout.Label("% 以下", GUILayout.ExpandWidth(false));
-                        break;
-                    case PPWaveStartKind.Depth:
-                        GUILayout.Label(new GUIContent("層の深さ", "マップの開始のマスが 0 で、1 層進むごとに +1 です"), GUILayout.ExpandWidth(false));
-                        DrawIntField(aCondition.FindPropertyRelative("mDepth"), 0, 40f);
-                        DrawPopup(aCondition.FindPropertyRelative("mDepthCompare"), DepthCompareNames, 72f);
-                        break;
-                }
-                GUILayout.FlexibleSpace();
-                var once = aCondition.FindPropertyRelative("mIsOnce");
-                EditorGUI.BeginChangeCheck();
-                bool onceValue = GUILayout.Toggle(once.boolValue, new GUIContent("1 度だけ", "この条件で 1 度始まったら、以降は待ち直してもこの条件では始まりません"), GUILayout.ExpandWidth(false));
-                if (EditorGUI.EndChangeCheck()) once.boolValue = onceValue;
-                if (GUILayout.Button(new GUIContent("×", "この条件を消す"), EditorStyles.miniButton, GUILayout.Width(RemoveWidth))) aWindow.RunAfterCommit(() => aWindow.RemoveCondition(aIndex));
-            }
-        }
-
         // この段階のあと(行き先)。2 つ目からは別の流れとして札を付ける
         private static void DrawNexts(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, SerializedProperty aNexts)
         {
@@ -261,47 +186,39 @@ namespace PPCore
             }
         }
 
-        // 行き先 1 つ。1 行目にいつ・行き先・札・消すボタン、2 行目に進むときの条件
+        // 行き先 1 つ。1 行にいつ・行き先・進むときの条件・札・消すボタン
         private static void DrawNext(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, SerializedProperty aNext, int aIndex)
         {
-            bool isRemoved;
-            using (new EditorGUILayout.VerticalScope(PPWaveEditorStyles.RowBox))
+            using (new EditorGUILayout.HorizontalScope(PPWaveEditorStyles.RowBox))
             {
-                using (new EditorGUILayout.HorizontalScope())
+                DrawPopup(aNext.FindPropertyRelative("mTiming"), TimingNames, 92f);
+                GUILayout.Label("→", GUILayout.ExpandWidth(false));
+                DrawStagePopup(aWave, aNext.FindPropertyRelative("mTargetId"), 130f);
+                GUILayout.Label("へ", GUILayout.ExpandWidth(false));
+                var condition = aNext.FindPropertyRelative("mCondition");
+                DrawPopup(condition, NextConditionNames, 140f);
+                if (condition.enumValueIndex != (int)PPWaveNextCondition.None)
                 {
-                    DrawPopup(aNext.FindPropertyRelative("mTiming"), TimingNames, 92f);
-                    GUILayout.Label("→", GUILayout.ExpandWidth(false));
-                    DrawStagePopup(aWave, aNext.FindPropertyRelative("mTargetId"), 130f);
-                    if (aIndex > 0)
-                    {
-                        var tagRect = GUILayoutUtility.GetRect(new GUIContent("別の流れ"), PPWaveEditorStyles.Tag, GUILayout.Width(56f));
-                        if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(tagRect, PPWaveEditorStyles.SideFlowColor);
-                        GUI.Label(tagRect, new GUIContent("別の流れ", "2 つ目からの行き先は、1 つ目と並んで別に進みます"), PPWaveEditorStyles.Tag);
-                    }
-                    GUILayout.FlexibleSpace();
-                    isRemoved = GUILayout.Button(new GUIContent("×", "この行き先を消す"), EditorStyles.miniButton, GUILayout.Width(RemoveWidth));
+                    DrawSidePopup(aNext.FindPropertyRelative("mSide"));
+                    GUILayout.Label("拠点", GUILayout.ExpandWidth(false));
+                    DrawFloatField(aNext.FindPropertyRelative("mPercent"), 0f, 40f);
+                    GUILayout.Label("%", GUILayout.ExpandWidth(false));
                 }
-                using (new EditorGUILayout.HorizontalScope())
+                if (aIndex > 0)
                 {
-                    var condition = aNext.FindPropertyRelative("mCondition");
-                    DrawPopup(condition, NextConditionNames, 140f);
-                    if (condition.enumValueIndex != (int)PPWaveNextCondition.None)
-                    {
-                        DrawSidePopup(aNext.FindPropertyRelative("mSide"));
-                        GUILayout.Label("拠点", GUILayout.ExpandWidth(false));
-                        DrawFloatField(aNext.FindPropertyRelative("mPercent"), 0f, 40f);
-                        GUILayout.Label("%", GUILayout.ExpandWidth(false));
-                    }
-                    GUILayout.FlexibleSpace();
+                    var tagRect = GUILayoutUtility.GetRect(new GUIContent("別の流れ"), PPWaveEditorStyles.Tag, GUILayout.Width(56f));
+                    if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(tagRect, PPWaveEditorStyles.SideFlowColor);
+                    GUI.Label(tagRect, new GUIContent("別の流れ", "2 つ目からの行き先は、1 つ目と並んで別に進みます"), PPWaveEditorStyles.Tag);
                 }
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button(new GUIContent("×", "この行き先を消す"), EditorStyles.miniButton, GUILayout.Width(RemoveWidth))) aWindow.RunAfterCommit(() => aWindow.RemoveNext(aIndex));
             }
-            if (isRemoved) aWindow.RunAfterCommit(() => aWindow.RemoveNext(aIndex));
         }
 
         /* ヘルパー */
 
-        // 段階を選ぶ欄。値は段階の識別子。見つからない識別子なら「(見つからない段階)」を出す
-        private static void DrawStagePopup(PPWaveDefinition aWave, SerializedProperty aId, float aWidth)
+        // 段階を選ぶ欄。値は段階の識別子。見つからない識別子なら「(見つからない段階)」を出す。以下の欄の描画は始まる条件の欄と共有する
+        internal static void DrawStagePopup(PPWaveDefinition aWave, SerializedProperty aId, float aWidth)
         {
             var labels = new List<string>();
             // "/" はドロップダウンの階層の区切りになるため、見た目の近い文字に置き換える
@@ -317,23 +234,23 @@ namespace PPCore
             if (EditorGUI.EndChangeCheck() && picked < aWave.Stages.Count) aId.stringValue = aWave.Stages[picked].Id;
         }
 
-        private static void DrawSidePopup(SerializedProperty aSide) => DrawPopup(aSide, SideNames, 48f);
+        internal static void DrawSidePopup(SerializedProperty aSide) => DrawPopup(aSide, SideNames, 48f);
 
-        private static void DrawPopup(SerializedProperty aEnum, string[] aNames, float aWidth)
+        internal static void DrawPopup(SerializedProperty aEnum, string[] aNames, float aWidth)
         {
             EditorGUI.BeginChangeCheck();
             int value = EditorGUILayout.Popup(aEnum.enumValueIndex, aNames, GUILayout.Width(aWidth));
             if (EditorGUI.EndChangeCheck()) aEnum.enumValueIndex = value;
         }
 
-        private static void DrawIntField(SerializedProperty aValue, int aMin, float aWidth)
+        internal static void DrawIntField(SerializedProperty aValue, int aMin, float aWidth)
         {
             EditorGUI.BeginChangeCheck();
             int value = EditorGUILayout.IntField(aValue.intValue, GUILayout.Width(aWidth));
             if (EditorGUI.EndChangeCheck()) aValue.intValue = Mathf.Max(aMin, value);
         }
 
-        private static void DrawFloatField(SerializedProperty aValue, float aMin, float aWidth)
+        internal static void DrawFloatField(SerializedProperty aValue, float aMin, float aWidth)
         {
             EditorGUI.BeginChangeCheck();
             float value = EditorGUILayout.FloatField(aValue.floatValue, GUILayout.Width(aWidth));

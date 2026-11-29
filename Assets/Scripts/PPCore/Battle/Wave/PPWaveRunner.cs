@@ -3,7 +3,7 @@
  * @file PPWaveRunner.cs
  * @author hqrse
  * @date 2026/11/24
- * @brief ウェーブの進行(段階の待ち・始まり・行き先に沿った敵の出現)と、マスの深さによるレベルの割り振り
+ * @brief ウェーブの進行(段階の待ち・条件の組での始まり・行き先に沿った敵の出現)と、マスの深さによるレベルの割り振り
  * =====================================*/
 
 using System;
@@ -46,22 +46,22 @@ namespace PPCore
         public int RunningCount { get; }
         // これまでに出した敵の数(すべての回の合計)
         public int SpawnedCount { get; }
-        // 最後に始めたときに満たした条件の番号(0 から)。条件なしで始めたら -1、まだ始めていなければ -2
-        public int LastConditionIndex { get; }
+        // 最後に始めたときに満たした条件の組の番号(0 から)。条件なしで始めたら -1、まだ始めていなければ -2
+        public int LastGroupIndex { get; }
 
         /* 生成 */
 
-        public PPWaveStageStatus(bool aIsWaiting, int aStartCount, int aRunningCount, int aSpawnedCount, int aLastConditionIndex)
+        public PPWaveStageStatus(bool aIsWaiting, int aStartCount, int aRunningCount, int aSpawnedCount, int aLastGroupIndex)
         {
             IsWaiting = aIsWaiting;
             StartCount = aStartCount;
             RunningCount = aRunningCount;
             SpawnedCount = aSpawnedCount;
-            LastConditionIndex = aLastConditionIndex;
+            LastGroupIndex = aLastGroupIndex;
         }
     }
 
-    // バトル 1 回分のウェーブの進行。待っている段階を条件で始め、出し始め・出し終え・全滅で行き先の段階を待ち始めさせる
+    // バトル 1 回分のウェーブの進行。待っている段階を条件の組で始め、出し始め・出し終え・全滅で行き先の段階を待ち始めさせる
     // バトル専用の時計で進めるため、メニューを開いている間は止まる
     public class PPWaveRunner
     {
@@ -72,18 +72,20 @@ namespace PPCore
         {
             public readonly PPWaveStage Stage;
             public bool IsWaiting;
-            // 待ち始めた時刻と、待ち始めた時点で各拠点がダメージを受けていた回数
+            // 待ち始めた時刻と、待ち始めた時点で各拠点がダメージを受けていた回数・各陣営のユニットが道に出ていた数
             public float ArmedTime;
             public int AllyDamageCountAtArm;
             public int EnemyDamageCountAtArm;
-            // 条件ごとの「1 度だけ」を使ったか
+            public int AllySpawnCountAtArm;
+            public int EnemySpawnCountAtArm;
+            // 行ごとの「1 度だけ」を使ったか
             public readonly bool[] IsConditionUsed;
-            // 条件ごとの、段階が始まった時点ですでに全滅していた対象の回の番号。同じ全滅では 2 度始めない
+            // 行ごとの、段階が始まった時点ですでに全滅していた対象の回の番号。同じ全滅では 2 度始めない
             public readonly int[] LastWipedRunNumber;
             public int StartCount;
             public int RunningCount;
             public int SpawnedCount;
-            public int LastConditionIndex = NotStarted;
+            public int LastGroupIndex = NotStarted;
             public SpawnRun LatestRun;
             public int StartedFrame = -1;
             // 続けて始めたフレーム数。待ちのない繰り返しの警告に使う
@@ -164,7 +166,7 @@ namespace PPCore
 
         /* 定数 */
 
-        // LastConditionIndex の値。条件なしで始めた / まだ始めていない
+        // LastGroupIndex の値。条件なしで始めた / まだ始めていない
         public const int StartedWithoutCondition = -1;
         public const int NotStarted = -2;
         private const string LogTag = "Battle";
@@ -184,13 +186,16 @@ namespace PPCore
         private readonly Dictionary<string, StageState> mStatesById = new();
         // 出している最中か、まだ全滅し得る回
         private readonly List<SpawnRun> mRuns = new();
-        // 1 回の判定で始める段階と、満たした条件の番号
-        private readonly List<(StageState State, int Condition)> mStartBatch = new();
+        // 1 回の判定で始める段階と、満たした組の番号
+        private readonly List<(StageState State, int Group)> mStartBatch = new();
         // 行き先にされて、まだ待ち始めさせていない段階と、行き先にした段階。始まりや出し終えをまとめて処理したあとに待ち始めさせる
         private readonly List<(StageState Target, StageState Source)> mPendingArms = new();
         private int mFrame;
         private int mAllyBaseDamageCount;
         private int mEnemyBaseDamageCount;
+        // 道に出た各陣営のユニットの累計(倒されたものも含む。拠点は含まない)
+        private int mAllySpawnCount;
+        private int mEnemySpawnCount;
 
         /* プロパティ */
 
@@ -205,7 +210,7 @@ namespace PPCore
 
         // 段階が待ち始めたとき(段階, 行き先にした段階。バトル開始なら null)
         public event Action<PPWaveStage, PPWaveStage> OnStageArmed;
-        // 段階が始まったとき(段階, 満たした条件の番号。条件なしなら -1, 回の番号)
+        // 段階が始まったとき(段階, 満たした条件の組の番号。条件なしなら -1, 回の番号)
         public event Action<PPWaveStage, int, int> OnStageStarted;
         // 段階の回が出し終えたとき(段階, 回の番号)
         public event Action<PPWaveStage, int> OnStageFinished;
@@ -235,6 +240,11 @@ namespace PPCore
             {
                 if (fieldBase.Side == BattleSide.Ally) mAllyBaseDamageCount++;
                 else mEnemyBaseDamageCount++;
+            };
+            aManager.OnFieldUnitSpawned += fieldUnit =>
+            {
+                if (fieldUnit.Side == BattleSide.Ally) mAllySpawnCount++;
+                else mEnemySpawnCount++;
             };
         }
 
@@ -281,53 +291,66 @@ namespace PPCore
                 foreach (var state in mStates)
                 {
                     if (!state.IsWaiting || state.StartedFrame == mFrame) continue;
-                    int condition = FindSatisfiedCondition(state);
-                    if (condition != NotStarted) mStartBatch.Add((state, condition));
+                    int group = FindSatisfiedGroup(state);
+                    if (group != NotStarted) mStartBatch.Add((state, group));
                 }
-                foreach (var (state, condition) in mStartBatch) Start(state, condition, aNow);
+                foreach (var (state, group) in mStartBatch) Start(state, group, aNow);
                 FlushPendingArms();
             }
             while (mStartBatch.Count > 0);
         }
 
-        // 段階を待ち始めさせ、待ち始めた時刻と拠点の被ダメージ回数を覚える。待っている途中なら、待ち始めをやり直す
+        // 段階を待ち始めさせ、待ち始めた時刻・拠点の被ダメージ回数・ユニットの出た数を覚える。待っている途中なら、待ち始めをやり直す
         private void Arm(StageState aState, StageState aSource)
         {
             aState.IsWaiting = true;
             aState.ArmedTime = Now;
             aState.AllyDamageCountAtArm = mAllyBaseDamageCount;
             aState.EnemyDamageCountAtArm = mEnemyBaseDamageCount;
+            aState.AllySpawnCountAtArm = mAllySpawnCount;
+            aState.EnemySpawnCountAtArm = mEnemySpawnCount;
             OnStageArmed?.Invoke(aState.Stage, aSource?.Stage);
         }
 
-        // 段階の新しい回を始め、「出し始めたら」の行き先を待ち始めさせる予定に入れる
-        private void Start(StageState aState, int aConditionIndex, float aNow)
+        // 段階の新しい回を始め、「出し始めたら」の行き先を待ち始めさせる予定に入れる。始めた組の「1 度だけ」の行はすべて使用済みにする
+        private void Start(StageState aState, int aGroupIndex, float aNow)
         {
             aState.IsWaiting = false;
-            if (aConditionIndex >= 0 && aState.Stage.StartConditions[aConditionIndex].IsOnce) aState.IsConditionUsed[aConditionIndex] = true;
+            var rows = aState.Stage.StartConditions;
+            int groupStart = aGroupIndex >= 0 ? PPWaveConditionGroups.GetGroupStart(rows, aGroupIndex) : -1;
+            int groupEnd = groupStart >= 0 ? PPWaveConditionGroups.GetGroupEnd(rows, groupStart) : -1;
+            for (int i = Mathf.Max(0, groupStart); i < groupEnd; i++)
+            {
+                if (rows[i] != null && rows[i].IsOnce) aState.IsConditionUsed[i] = true;
+            }
             RememberSeenWipes(aState);
             WarnIfLooping(aState);
             aState.StartedFrame = mFrame;
             aState.StartCount++;
             aState.RunningCount++;
-            aState.LastConditionIndex = aConditionIndex;
+            aState.LastGroupIndex = aGroupIndex;
             var run = new SpawnRun(aState, aState.StartCount, aNow);
             aState.LatestRun = run;
             mRuns.Add(run);
 
-            string cause = aConditionIndex >= 0 ? aState.Stage.StartConditions[aConditionIndex].Describe(mWave, aState.Stage, false) : "条件なし";
+            string cause = "条件なし";
+            if (groupStart >= 0)
+            {
+                cause = PPWaveConditionGroups.DescribeGroup(mWave, aState.Stage, groupStart, groupEnd, false);
+                if (PPWaveConditionGroups.CountGroups(rows) > 1) cause = $"組 {aGroupIndex + 1}: {cause}";
+            }
             CustomConsoleLog.Log(LogTag, $"ウェーブ: 「{GetName(aState)}」を出し始める(時刻 {aNow:F1} {run.Number} 回目 きっかけ={cause})");
-            OnStageStarted?.Invoke(aState.Stage, aConditionIndex, run.Number);
+            OnStageStarted?.Invoke(aState.Stage, aGroupIndex, run.Number);
             ApplyNexts(aState, PPWaveNextTiming.Started);
         }
 
-        // 全滅の条件ごとに、始まった時点ですでに全滅していた対象の回を覚える。どの条件で始めても、同じ全滅ではもう始めない
+        // 全滅の行(否定でないもの)ごとに、始まった時点ですでに全滅していた対象の回を覚える。どの組で始めても、同じ全滅ではもう始めない
         private void RememberSeenWipes(StageState aState)
         {
             var conditions = aState.Stage.StartConditions;
             for (int i = 0; i < conditions.Count; i++)
             {
-                if (conditions[i].Kind != PPWaveStartKind.StageWiped) continue;
+                if (conditions[i] == null || conditions[i].Kind != PPWaveStartKind.StageWiped || conditions[i].IsNegated) continue;
                 if (mStatesById.TryGetValue(conditions[i].StageId ?? string.Empty, out var target) && target.LatestRun != null && target.LatestRun.IsWiped)
                 {
                     aState.LastWipedRunNumber[i] = target.LatestRun.Number;
@@ -412,45 +435,84 @@ namespace PPCore
 
         /* 評価・判定 */
 
-        // 満たした条件の番号を返す。条件が無ければ StartedWithoutCondition、どれも満たさなければ NotStarted
-        private int FindSatisfiedCondition(StageState aState)
+        // 待っている段階の条件 1 行が、否定を含めて今成り立つか。aSpawnedCount は数え始めから、行の数えるユニットが道に出た数
+        // 全滅の否定は「対象の最新の回が今全滅していない」で見る(同じ全滅で 2 度始めない決まりは、否定でない行だけに当てる)
+        protected virtual bool IsConditionSatisfied(PPWaveStartCondition aCondition, float aArmedTime, int aDamageCountSinceArmed, int aLastWipedRunNumber, int aSpawnedCount)
         {
-            var conditions = aState.Stage.StartConditions;
-            if (conditions.Count == 0) return StartedWithoutCondition;
-            for (int i = 0; i < conditions.Count; i++)
+            bool isMet;
+            switch (aCondition.Kind)
             {
-                if (IsConditionSatisfied(aState, i)) return i;
+                case PPWaveStartKind.Elapsed:
+                    isMet = Now - aArmedTime >= aCondition.Seconds - CompareEpsilon;
+                    break;
+                case PPWaveStartKind.StageWiped:
+                    bool isWiped = mStatesById.TryGetValue(aCondition.StageId ?? string.Empty, out var target) && target.LatestRun != null && target.LatestRun.IsWiped;
+                    if (aCondition.IsNegated) return !isWiped;
+                    isMet = isWiped && target.LatestRun.Number != aLastWipedRunNumber;
+                    break;
+                case PPWaveStartKind.BaseDamaged:
+                    isMet = aDamageCountSinceArmed > 0;
+                    break;
+                case PPWaveStartKind.BaseHp:
+                    isMet = GetBaseHpRatio(aCondition.Side) <= aCondition.Percent / 100f + CompareEpsilon;
+                    break;
+                case PPWaveStartKind.Depth:
+                    isMet = aCondition.IsDepthMet(mDepth);
+                    break;
+                case PPWaveStartKind.SpawnedCount:
+                    isMet = aSpawnedCount >= aCondition.UnitCount;
+                    break;
+                default:
+                    return false;
+            }
+            return isMet != aCondition.IsNegated;
+        }
+
+        // 上の組から見て、すべての行が成り立つ最初の組の番号を返す。条件が無ければ StartedWithoutCondition、どの組も満たさなければ NotStarted
+        private int FindSatisfiedGroup(StageState aState)
+        {
+            var rows = aState.Stage.StartConditions;
+            if (rows.Count == 0) return StartedWithoutCondition;
+            int group = 0;
+            for (int start = 0; start < rows.Count; group++)
+            {
+                int end = PPWaveConditionGroups.GetGroupEnd(rows, start);
+                if (IsGroupSatisfied(aState, start, end)) return group;
+                start = end;
             }
             return NotStarted;
         }
 
-        // 待っている段階の条件 1 つが、今成り立つか。「1 度だけ」を使った条件は成り立たない
-        protected virtual bool IsConditionSatisfied(PPWaveStartCondition aCondition, float aArmedTime, int aDamageCountSinceArmed, int aLastWipedRunNumber)
+        private bool IsGroupSatisfied(StageState aState, int aStart, int aEnd)
         {
-            switch (aCondition.Kind)
+            for (int i = aStart; i < aEnd; i++)
             {
-                case PPWaveStartKind.Elapsed:
-                    return Now - aArmedTime >= aCondition.Seconds - CompareEpsilon;
-                case PPWaveStartKind.StageWiped:
-                    return mStatesById.TryGetValue(aCondition.StageId ?? string.Empty, out var target) && target.LatestRun != null
-                        && target.LatestRun.IsWiped && target.LatestRun.Number != aLastWipedRunNumber;
-                case PPWaveStartKind.BaseDamaged:
-                    return aDamageCountSinceArmed > 0;
-                case PPWaveStartKind.BaseHp:
-                    return GetBaseHpRatio(aCondition.Side) <= aCondition.Percent / 100f + CompareEpsilon;
-                case PPWaveStartKind.Depth:
-                    return aCondition.IsDepthMet(mDepth);
-                default:
-                    return false;
+                if (!IsConditionSatisfied(aState, i)) return false;
             }
+            return true;
         }
 
+        // 行 aIndex が今成り立つか。「1 度だけ」を使った行は(否定でも)成り立たない
         private bool IsConditionSatisfied(StageState aState, int aIndex)
         {
-            if (aState.IsConditionUsed[aIndex]) return false;
             var condition = aState.Stage.StartConditions[aIndex];
+            if (condition == null || aState.IsConditionUsed[aIndex]) return false;
             int damageCount = condition.Side == BattleSide.Ally ? mAllyBaseDamageCount - aState.AllyDamageCountAtArm : mEnemyBaseDamageCount - aState.EnemyDamageCountAtArm;
-            return IsConditionSatisfied(condition, aState.ArmedTime, damageCount, aState.LastWipedRunNumber[aIndex]);
+            return IsConditionSatisfied(condition, aState.ArmedTime, damageCount, aState.LastWipedRunNumber[aIndex], GetSpawnedCount(aState, condition));
+        }
+
+        // 行の数えるユニットが、数え始めから道に出た数
+        private int GetSpawnedCount(StageState aState, PPWaveStartCondition aCondition)
+        {
+            bool isFromArm = aCondition.CountOrigin == PPWaveCountOrigin.Armed;
+            int ally = mAllySpawnCount - (isFromArm ? aState.AllySpawnCountAtArm : 0);
+            int enemy = mEnemySpawnCount - (isFromArm ? aState.EnemySpawnCountAtArm : 0);
+            return aCondition.UnitScope switch
+            {
+                PPWaveUnitScope.Ally => ally,
+                PPWaveUnitScope.Enemy => enemy,
+                _ => ally + enemy,
+            };
         }
 
         /* 問い合わせ */
@@ -459,15 +521,27 @@ namespace PPCore
         public PPWaveStageStatus GetStatus(string aStageId)
         {
             if (string.IsNullOrEmpty(aStageId) || !mStatesById.TryGetValue(aStageId, out var state)) return new PPWaveStageStatus(false, 0, 0, 0, NotStarted);
-            return new PPWaveStageStatus(state.IsWaiting, state.StartCount, state.RunningCount, state.SpawnedCount, state.LastConditionIndex);
+            return new PPWaveStageStatus(state.IsWaiting, state.StartCount, state.RunningCount, state.SpawnedCount, state.LastGroupIndex);
         }
 
-        // 識別子の段階の条件(番号は 0 から)が、最後に待ち始めた時点から見て今成り立つか
+        // 識別子の段階の条件の行(番号は 0 から)が、否定を含めて、最後に待ち始めた時点から見て今成り立つか
         public bool IsConditionSatisfied(string aStageId, int aIndex)
         {
             if (string.IsNullOrEmpty(aStageId) || !mStatesById.TryGetValue(aStageId, out var state)) return false;
             return aIndex >= 0 && aIndex < state.Stage.StartConditions.Count && IsConditionSatisfied(state, aIndex);
         }
+
+        // 識別子の段階の条件の組(番号は 0 から)のすべての行が、最後に待ち始めた時点から見て今成り立つか
+        public bool IsGroupSatisfied(string aStageId, int aGroupIndex)
+        {
+            if (string.IsNullOrEmpty(aStageId) || !mStatesById.TryGetValue(aStageId, out var state)) return false;
+            var rows = state.Stage.StartConditions;
+            int start = PPWaveConditionGroups.GetGroupStart(rows, aGroupIndex);
+            return start >= 0 && IsGroupSatisfied(state, start, PPWaveConditionGroups.GetGroupEnd(rows, start));
+        }
+
+        // 道に出た、その陣営のユニットの累計(倒されたものも含む。拠点は含まない)
+        public int GetSpawnedCount(BattleSide aSide) => aSide == BattleSide.Ally ? mAllySpawnCount : mEnemySpawnCount;
 
         // その陣営の拠点の HP の割合(0〜1)。拠点が無ければ 1
         public float GetBaseHpRatio(BattleSide aSide)

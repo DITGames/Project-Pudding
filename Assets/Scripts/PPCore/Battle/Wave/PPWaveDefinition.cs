@@ -124,7 +124,7 @@ namespace PPCore
             return false;
         }
 
-        // 長さの目安(秒)。時間の条件だけで進んだとして、各段階を最初に 1 度出し終えるまで。全滅・被弾・HP・層の深さでしか始まらない段階は数えない
+        // 長さの目安(秒)。時間の条件だけでできた組で進んだとして、各段階を最初に 1 度出し終えるまで。ほかの条件の組でしか始まらない段階は数えない
         public float EstimateLength()
         {
             var startTimes = EstimateStartTimes();
@@ -177,14 +177,15 @@ namespace PPCore
             return starts;
         }
 
-        // 時間の条件だけを見たときの、待ち始めてから始まるまでの秒数。条件が無ければ 0、時間の条件が無ければ +∞
+        // 時間の条件だけでできた組を見たときの、待ち始めてから始まるまでの秒数。条件が無ければ 0、そのような組が無ければ +∞
         private static float GetTimeOnlyWait(PPWaveStage aStage)
         {
-            if (aStage.StartConditions.Count == 0) return 0f;
+            var rows = aStage.StartConditions;
+            if (rows.Count == 0) return 0f;
             float wait = float.PositiveInfinity;
-            foreach (var condition in aStage.StartConditions)
+            for (int start = 0; start < rows.Count; start = PPWaveConditionGroups.GetGroupEnd(rows, start))
             {
-                if (condition != null && condition.Kind == PPWaveStartKind.Elapsed) wait = Mathf.Min(wait, condition.Seconds);
+                wait = Mathf.Min(wait, PPWaveConditionGroups.GetTimeOnlyWait(rows, start, PPWaveConditionGroups.GetGroupEnd(rows, start)));
             }
             return wait;
         }
@@ -224,9 +225,7 @@ namespace PPCore
             }
             else
             {
-                var parts = new List<string>();
-                foreach (var condition in aStage.StartConditions) parts.Add(condition.Describe(this, aStage, true));
-                text = string.Join(" か ", parts);
+                text = PPWaveConditionGroups.DescribeAll(this, aStage, true);
                 if (aStage.WaitsFromBattleStart) text = $"バトル開始から {text}";
             }
             if (!aStage.WaitsFromBattleStart && !HasIncoming(aStage)) text += "(どこからも始まらない)";
@@ -273,8 +272,10 @@ namespace PPCore
                     if (condition == null || condition.Kind != PPWaveStartKind.StageWiped) continue;
                     var target = FindStage(condition.StageId);
                     if (target == null) aProblems.Add(new PPWaveProblem($"{label}: 始まる条件「全滅」の対象の段階が見つかりません", stage.Id));
-                    else if (target.IsInfinite) aProblems.Add(new PPWaveProblem($"{label}: 始まる条件の「{GetStageLabel(target.Id)}」は数が無限の敵を出すため、全滅しません", stage.Id));
+                    // 無限の段階の「まだ全滅していない」は常に成り立つだけなので誤りにしない
+                    else if (target.IsInfinite && !condition.IsNegated) aProblems.Add(new PPWaveProblem($"{label}: 始まる条件の「{GetStageLabel(target.Id)}」は数が無限の敵を出すため、全滅しません", stage.Id));
                 }
+                ValidateConditionGroups(stage, label, aProblems);
                 for (int n = 0; n < stage.Nexts.Count; n++)
                 {
                     var next = stage.Nexts[n];
@@ -303,7 +304,33 @@ namespace PPCore
             var mayLoop = FindInstantLoopStage(true);
             if (mayLoop != null)
             {
-                aProblems.Add(new PPWaveProblem($"段階「{GetStageName(mayLoop.Id)}」を通る繰り返しは、条件によっては待ちがなくなり、1 フレームに 1 回ずつ始まり続けます(待ち始めた時点で満たしている拠点の HP や層の深さの条件や、すぐ出し終える段階を通るとき)。時間の条件などを足してください", mayLoop.Id));
+                aProblems.Add(new PPWaveProblem($"段階「{GetStageName(mayLoop.Id)}」を通る繰り返しは、条件によっては待ちがなくなり、1 フレームに 1 回ずつ始まり続けます(待ち始めた時点で満たしている拠点の HP・層の深さ・出現数の条件や否定の条件や、すぐ出し終える段階を通るとき)。時間の条件などを足してください", mayLoop.Id));
+            }
+        }
+
+        // 始まる条件の組ごとの誤り(決して成り立たない組・否定だけで待ち始めたその場で成り立つ組)と、どの深さでも成り立つ深さの条件
+        private void ValidateConditionGroups(PPWaveStage aStage, string aLabel, List<PPWaveProblem> aProblems)
+        {
+            var rows = aStage.StartConditions;
+            bool hasMany = PPWaveConditionGroups.CountGroups(rows) > 1;
+            int group = 0;
+            for (int start = 0; start < rows.Count; group++)
+            {
+                int end = PPWaveConditionGroups.GetGroupEnd(rows, start);
+                string name = $"{(hasMany ? $"始まる条件の組 {group + 1}" : "始まる条件")}「{PPWaveConditionGroups.DescribeGroup(this, aStage, start, end, true)}」";
+                if (PPWaveConditionGroups.IsNeverSatisfied(rows, start, end))
+                {
+                    aProblems.Add(new PPWaveProblem($"{aLabel}: {name}は、同じものを見る条件どうしが食い違っているため、決して成り立ちません", aStage.Id));
+                }
+                else if (PPWaveConditionGroups.IsAllNegated(rows, start, end) && PPWaveConditionGroups.IsGroupInstant(rows, start, end, false))
+                {
+                    aProblems.Add(new PPWaveProblem($"{aLabel}: {name}は否定の条件だけで、待ち始めたその場で成り立つため、すぐ始まります(条件なしと同じ)。時間などの条件と「かつ」で組んでください", aStage.Id));
+                }
+                start = end;
+            }
+            if (PPWaveConditionGroups.IsDepthAlwaysMet(rows))
+            {
+                aProblems.Add(new PPWaveProblem($"{aLabel}: 層の深さの条件を「または」でつないでいるため、どの深さでも成り立ちます。範囲にするなら「かつ」でつないでください", aStage.Id));
             }
         }
 
@@ -370,16 +397,17 @@ namespace PPCore
             return isInstantTiming && (aNext.Condition == PPWaveNextCondition.None || aIncludesPossible);
         }
 
-        // 待ち始めたその場で始まり得る段階か。条件が無いか、0 秒の時間の条件があれば必ず始まる
-        // aIncludesPossible なら、拠点の HP の条件と層の深さの条件(深さは定義では分からない)も数える。「1 度だけ」の条件は繰り返しを続けられないため数えない
+        // 待ち始めたその場で始まり得る段階か。条件が無いか、すべての行が待ち始めた瞬間に必ず成り立つ組があれば必ず始まる
+        // aIncludesPossible なら、状況によっては成り立つ行(HP・深さ・全滅の否定など。PPWaveConditionGroups.IsPossibleAtArm)の組も数える
+        // 「1 度だけ」の行を含む組は繰り返しを続けられないため数えない
         private static bool CanStartInstantly(PPWaveStage aStage, bool aIncludesPossible)
         {
-            if (aStage.StartConditions.Count == 0) return true;
-            foreach (var condition in aStage.StartConditions)
+            var rows = aStage.StartConditions;
+            if (rows.Count == 0) return true;
+            for (int start = 0; start < rows.Count; start = PPWaveConditionGroups.GetGroupEnd(rows, start))
             {
-                if (condition == null || condition.IsOnce) continue;
-                if (condition.Kind == PPWaveStartKind.Elapsed && condition.Seconds <= 0f) return true;
-                if (aIncludesPossible && (condition.Kind == PPWaveStartKind.BaseHp || condition.Kind == PPWaveStartKind.Depth)) return true;
+                int end = PPWaveConditionGroups.GetGroupEnd(rows, start);
+                if (!PPWaveConditionGroups.HasOnce(rows, start, end) && PPWaveConditionGroups.IsGroupInstant(rows, start, end, aIncludesPossible)) return true;
             }
             return false;
         }

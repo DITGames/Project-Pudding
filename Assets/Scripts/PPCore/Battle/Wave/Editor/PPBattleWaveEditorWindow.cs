@@ -29,6 +29,7 @@ namespace PPCore
         private const float DefaultPercent = 50f;
         // 層の深さの条件の既定。マップの最初のバトルのマス
         private const int DefaultDepth = 1;
+        private const int DefaultUnitCount = 10;
         private static readonly Vector2 MinWindowSize = new(820f, 560f);
 
         /* static 変数 */
@@ -199,7 +200,7 @@ namespace PPCore
             stage.FindPropertyRelative("mNexts").ClearArray();
             var conditions = stage.FindPropertyRelative("mStartConditions");
             conditions.ClearArray();
-            if (stages.arraySize > 1) InitializeCondition(AppendElement(conditions), PPWaveStartKind.Elapsed, null);
+            if (stages.arraySize > 1) InitializeCondition(AppendElement(conditions), PPWaveStartKind.Elapsed, null, PPWaveConditionJoin.Or);
             if (selected >= 0)
             {
                 var nexts = stages.GetArrayElementAtIndex(selected).FindPropertyRelative("mNexts");
@@ -226,7 +227,7 @@ namespace PPCore
             return true;
         }
 
-        // 選んでいる段階を消す。その段階への行き先と、その段階の全滅を待つ条件も一緒に消す
+        // 選んでいる段階を消す。その段階への行き先と、その段階の全滅を見る条件の行も一緒に消す(組の分かれ方は保つ)
         public bool DeleteStage()
         {
             int selected = SelectedIndex;
@@ -237,8 +238,12 @@ namespace PPCore
             {
                 var stage = stages.GetArrayElementAtIndex(i);
                 RemoveWhere(stage.FindPropertyRelative("mNexts"), aNext => aNext.FindPropertyRelative("mTargetId").stringValue == id);
-                RemoveWhere(stage.FindPropertyRelative("mStartConditions"), aCondition =>
-                    aCondition.FindPropertyRelative("mKind").enumValueIndex == (int)PPWaveStartKind.StageWiped && aCondition.FindPropertyRelative("mStageId").stringValue == id);
+                var conditions = stage.FindPropertyRelative("mStartConditions");
+                for (int c = conditions.arraySize - 1; c >= 0; c--)
+                {
+                    var condition = conditions.GetArrayElementAtIndex(c);
+                    if (condition.FindPropertyRelative("mKind").enumValueIndex == (int)PPWaveStartKind.StageWiped && condition.FindPropertyRelative("mStageId").stringValue == id) RemoveConditionRow(conditions, c);
+                }
             }
             int next = Mathf.Min(selected, stages.arraySize - 1);
             mSelectedStageId = next >= 0 ? stages.GetArrayElementAtIndex(next).FindPropertyRelative("mId").stringValue : null;
@@ -274,18 +279,47 @@ namespace PPCore
 
         public bool RemoveSpawnRow(int aRow) => RemoveSelectedElement("mSpawns", aRow, "敵を消す");
 
-        // 選んでいる段階に始まる条件を足す。全滅の対象は 1 つ前の段階にする
-        public bool AddCondition(PPWaveStartKind aKind)
+        // 選んでいる段階に始まる条件を足す。aGroupIndex の組があればその組の最後に「かつ」で、無ければ(-1 など)新しい組として最後に足す
+        // 全滅の対象は 1 つ前の段階にする
+        public bool AddCondition(PPWaveStartKind aKind, int aGroupIndex = -1)
         {
             int selected = SelectedIndex;
             if (!BeginEditSelected(out var stage)) return false;
+            var rows = mTarget.Wave.Stages[selected].StartConditions;
+            int groupStart = aGroupIndex >= 0 ? PPWaveConditionGroups.GetGroupStart(rows, aGroupIndex) : -1;
+            var conditions = stage.FindPropertyRelative("mStartConditions");
+            int index = groupStart >= 0 ? PPWaveConditionGroups.GetGroupEnd(rows, groupStart) : conditions.arraySize;
+            conditions.InsertArrayElementAtIndex(index);
             string previousId = selected > 0 ? mTarget.Wave.Stages[selected - 1].Id : null;
-            InitializeCondition(AppendElement(stage.FindPropertyRelative("mStartConditions")), aKind, previousId);
+            InitializeCondition(conditions.GetArrayElementAtIndex(index), aKind, previousId, groupStart >= 0 ? PPWaveConditionJoin.And : PPWaveConditionJoin.Or);
             EndEdit("条件を足す");
             return true;
         }
 
-        public bool RemoveCondition(int aIndex) => RemoveSelectedElement("mStartConditions", aIndex, "条件を消す");
+        // 選んでいる段階の条件の行を消す。組の先頭を消したら、同じ組の次の行を組の先頭にする
+        public bool RemoveCondition(int aIndex)
+        {
+            if (!BeginEditSelected(out var stage)) return false;
+            var conditions = stage.FindPropertyRelative("mStartConditions");
+            if (aIndex < 0 || aIndex >= conditions.arraySize) return false;
+            RemoveConditionRow(conditions, aIndex);
+            EndEdit("条件を消す");
+            return true;
+        }
+
+        // 選んでいる段階の条件の組(番号は 0 から)の行をまとめて消す
+        public bool RemoveConditionGroup(int aGroupIndex)
+        {
+            int selected = SelectedIndex;
+            if (!BeginEditSelected(out var stage)) return false;
+            var rows = mTarget.Wave.Stages[selected].StartConditions;
+            int start = PPWaveConditionGroups.GetGroupStart(rows, aGroupIndex);
+            if (start < 0) return false;
+            var conditions = stage.FindPropertyRelative("mStartConditions");
+            for (int i = PPWaveConditionGroups.GetGroupEnd(rows, start) - 1; i >= start; i--) conditions.DeleteArrayElementAtIndex(i);
+            EndEdit("条件の組を消す");
+            return true;
+        }
 
         // 選んでいる段階に行き先を足す。行き先は 1 つ後の段階(最後なら自分)にする
         public bool AddNext()
@@ -382,7 +416,7 @@ namespace PPCore
 
                 var wave = mTarget.Wave;
                 DrawPill($"敵 {wave.CountFiniteEnemies()} 体", "各段階を 1 回ずつ出したときの敵の数(数が無限の行は数えない)", PPWaveEditorStyles.TextColor);
-                DrawPill($"長さ 約 {Mathf.RoundToInt(wave.EstimateLength())} 秒", "時間の条件だけで進んだとして、各段階を最初に 1 度出し終えるまでの秒数(全滅・被弾・HP・層の深さでしか始まらない段階は数えない)", PPWaveEditorStyles.TextColor);
+                DrawPill($"長さ 約 {Mathf.RoundToInt(wave.EstimateLength())} 秒", "時間の条件だけでできた組で進んだとして、各段階を最初に 1 度出し終えるまでの秒数(ほかの条件の組でしか始まらない段階は数えない)", PPWaveEditorStyles.TextColor);
                 DrawPill(wave.HasInfinite() ? "無限 あり" : "無限 なし", "数が 0(無限)の敵を出す段階があるか", PPWaveEditorStyles.TextColor);
                 bool hasProblem = mProblems.Count > 0;
                 if (DrawPill(hasProblem ? $"! 誤り {mProblems.Count}" : "✓ 誤り 0", "押すと誤りの一覧を出し入れします", hasProblem ? PPWaveEditorStyles.ErrorColor : PPWaveEditorStyles.OkColor)) RunAfterCommit(() => mShowsProblems = !mShowsProblems);
@@ -576,8 +610,21 @@ namespace PPCore
             }
         }
 
-        private static void InitializeCondition(SerializedProperty aCondition, PPWaveStartKind aKind, string aStageId)
+        // 条件の行を消す。消す行が組の先頭で、次の行が同じ組なら、次の行のつなぎを「または」にして組の先頭にする
+        private static void RemoveConditionRow(SerializedProperty aConditions, int aIndex)
         {
+            bool isHead = aIndex == 0 || aConditions.GetArrayElementAtIndex(aIndex).FindPropertyRelative("mJoin").enumValueIndex == (int)PPWaveConditionJoin.Or;
+            if (isHead && aIndex + 1 < aConditions.arraySize) aConditions.GetArrayElementAtIndex(aIndex + 1).FindPropertyRelative("mJoin").enumValueIndex = (int)PPWaveConditionJoin.Or;
+            aConditions.DeleteArrayElementAtIndex(aIndex);
+        }
+
+        private static void InitializeCondition(SerializedProperty aCondition, PPWaveStartKind aKind, string aStageId, PPWaveConditionJoin aJoin)
+        {
+            aCondition.FindPropertyRelative("mJoin").enumValueIndex = (int)aJoin;
+            aCondition.FindPropertyRelative("mIsNegated").boolValue = false;
+            aCondition.FindPropertyRelative("mUnitScope").enumValueIndex = (int)PPWaveUnitScope.Enemy;
+            aCondition.FindPropertyRelative("mUnitCount").intValue = DefaultUnitCount;
+            aCondition.FindPropertyRelative("mCountOrigin").enumValueIndex = (int)PPWaveCountOrigin.BattleStart;
             aCondition.FindPropertyRelative("mKind").enumValueIndex = (int)aKind;
             aCondition.FindPropertyRelative("mSeconds").floatValue = DefaultSeconds;
             aCondition.FindPropertyRelative("mStageId").stringValue = aStageId ?? string.Empty;
