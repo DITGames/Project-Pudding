@@ -16,6 +16,17 @@ using CustomConsole;
 
 namespace PPCore
 {
+    // バトルの始まり方
+    public enum PPBattleStartSource
+    {
+        // マップのマスから来た
+        Map,
+        // Editor のデバッグバトルから始めた
+        DebugBattle,
+        // シーンを単体で Play した
+        Standalone,
+    }
+
     // プッシャーとバトルを組み立てるエントリポイント（本番用）
     // パーティ生成は PPPartyFactory を経由し、プッシャーの読み込みを待ってからバトルを始める
     public class PPBattleRunner : MonoBehaviour
@@ -101,6 +112,7 @@ namespace PPCore
         private PPBattleDefinition mBattle;
         private int mBattleLevelPoints;
         private int mBattleDepth;
+        private PPBattleStartSource mStartSource = PPBattleStartSource.Standalone;
         private PPBaseSettings mBattleAllyBase;
         // ウェーブの進行。バトル定義が無いバトルでは null
         private PPWaveRunner mWaveRunner;
@@ -109,8 +121,13 @@ namespace PPCore
 
         // プッシャーの読み込み中はまだバトルを組み立てていないため、Context が null
         public BattleManager BattleManager => mBattleManager;
-        // ウェーブの進行。ノードの動きを読むのに使う。バトルを組み立てる前と、バトル定義が無いバトルでは null
+        // ウェーブの進行。段階の動きを読むのに使う。バトルを組み立てる前と、バトル定義が無いバトルでは null
         public PPWaveRunner WaveRunner => mWaveRunner;
+        // 戦っているバトル定義(無ければ null)と、始まり方・深さで割り振るレベル・層の深さ。Start の最初に決まる
+        public PPBattleDefinition Battle => mBattle;
+        public PPBattleStartSource StartSource => mStartSource;
+        public int LevelPoints => mBattleLevelPoints;
+        public int Depth => mBattleDepth;
 
         /* Unity イベント */
 
@@ -178,6 +195,7 @@ namespace PPCore
                 if (mBattle != null) mField.SetLength(mBattle.FieldLength);
                 context.Field = new PPBattleFieldState(mField.Length, mField.BaseFrontDistance, mField.KnockbackDistance, mField.KnockbackSpeed);
             }
+            mStartSource = stageBattle != null ? PPBattleStartSource.Map : debugBattle != null ? PPBattleStartSource.DebugBattle : PPBattleStartSource.Standalone;
             string source = stageBattle != null ? "マップのマス" : debugBattle != null ? "デバッグバトル" : "単体の Play";
             CustomConsoleLog.Log("Battle", $"バトル: {source}。バトル定義={(mBattle != null ? mBattle.name : "なし")} 割り振るレベル={mBattleLevelPoints} 層の深さ={mBattleDepth} 道の長さ={(mField != null ? mField.Length : 0f)}");
             return context;
