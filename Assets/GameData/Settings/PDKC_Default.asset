@@ -25,11 +25,11 @@ MonoBehaviour:
     mGamepad2: 
   - mActionName: DropLeft
     mKeyboard1: <Keyboard>/a
-    mKeyboard2: <Keyboard>/leftArrow
-    mGamepad1: <Gamepad>/dpad/left
-    mGamepad2: <Gamepad>/leftStick/left
+    mKeyboard2: 
+    mGamepad1: <Gamepad>/leftStick/left
+    mGamepad2: <Gamepad>/leftShoulder
   - mActionName: DropRight
     mKeyboard1: <Keyboard>/d
-    mKeyboard2: <Keyboard>/rightArrow
-    mGamepad1: <Gamepad>/dpad/right
-    mGamepad2: <Gamepad>/leftStick/right
+    mKeyboard2: 
+    mGamepad1: <Gamepad>/leftStick/right
+    mGamepad2: <Gamepad>/rightShoulder

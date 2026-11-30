@@ -129,8 +129,6 @@ namespace PPCore
     {
         /* 定数 */
 
-        // 編成できるユニットコストの合計の上限
-        public const int MaxPartyCost = 100;
         // 編成の枠の数
         public const int MaxPartySize = PPPartyFactory.MaxMembers;
         private const string LogTag = "StageMap";
@@ -152,6 +150,8 @@ namespace PPCore
         private readonly List<PPMapOwnedUnit> mOwnedUnits = new();
         // 枠ごとの編成。添字は枠の番号(0 から)。空の枠は null
         private readonly PPMapOwnedUnit[] mFormation = new PPMapOwnedUnit[MaxPartySize];
+        // バトルの最初に落ちたコインを分配するユニット。null ならバランスで始める。編成にいるユニットだけを持つ
+        private PPMapOwnedUnit mStartUnit;
 
         /* プロパティ */
 
@@ -159,6 +159,7 @@ namespace PPCore
 
         public IReadOnlyList<Vector2Int> Path => mPath;
         public IReadOnlyList<PPMapOwnedUnit> OwnedUnits => mOwnedUnits;
+        public PPMapOwnedUnit StartUnit => mStartUnit;
         // まだマスを選んでいなければ null
         public Vector2Int? CurrentNode => mPath.Count > 0 ? mPath[^1] : null;
         // バトルのシーンで戦う内容。バトルのマスを選んでから決着するまでの間だけ null 以外
@@ -250,21 +251,17 @@ namespace PPCore
             return list;
         }
 
-        // 今の編成のユニットコストの合計
-        public int GetPartyCost()
+        // 開始時の供給先が、味方のパーティの何番目か(0 から。空の枠は数えない)。無ければバランスを表す -1
+        public int GetStartMemberIndex()
         {
-            int total = 0;
-            foreach (var owned in mFormation) total += GetCost(owned);
-            return total;
-        }
-
-        // 枠にユニットを置いた(入れ替えた)後も、ユニットコストの合計が上限以内に収まるか
-        public bool CanSetMember(int aSlot, PPMapOwnedUnit aUnit)
-        {
-            // 外すときと、編成済みのユニット同士の入れ替えは合計が増えない
-            if (aUnit == null || FindSlot(aUnit).HasValue) return true;
-            int after = GetPartyCost() - GetCost(GetMember(aSlot)) + GetCost(aUnit);
-            return after <= MaxPartyCost;
+            int index = 0;
+            foreach (var owned in mFormation)
+            {
+                if (owned == null) continue;
+                if (owned == mStartUnit) return index;
+                index++;
+            }
+            return PPCoinDistribution.BalanceIndex;
         }
 
         // 今の編成から味方のパーティを作る。枠の順に並べ、空の枠は飛ばす
@@ -281,7 +278,7 @@ namespace PPCore
         /* 編成 */
 
         // 枠にユニットを置く。ほかの枠にいたユニットなら、その枠と入れ替える。null を渡すと枠を空にする
-        // ユニットコストの合計が上限を超える置き方はしない
+        // 開始時の供給先はユニットについていき、そのユニットが編成から外れたら外す
         public void SetMember(int aSlot, PPMapOwnedUnit aUnit)
         {
             if (aSlot < 0 || aSlot >= MaxPartySize) return;
@@ -290,21 +287,25 @@ namespace PPCore
                 CustomConsoleLog.Error(LogTag, $"所持していないユニット {aUnit.Unit?.DisplayName} は編成できません");
                 return;
             }
-            if (!CanSetMember(aSlot, aUnit))
-            {
-                CustomConsoleLog.Warning(LogTag, $"ユニットコストの合計が上限 {MaxPartyCost} を超えるため、{aUnit.Unit?.DisplayName} を編成できません");
-                return;
-            }
 
             var previous = mFormation[aSlot];
             var from = FindSlot(aUnit);
             if (from.HasValue) mFormation[from.Value] = previous;
             mFormation[aSlot] = aUnit;
+            if (mStartUnit != null && !FindSlot(mStartUnit).HasValue) mStartUnit = null;
+        }
+
+        // 枠のユニットを開始時の供給先にする。すでに供給先のユニットなら外す。空の枠では何もしない
+        public void ToggleStartUnit(int aSlot)
+        {
+            var owned = GetMember(aSlot);
+            if (owned == null) return;
+            mStartUnit = mStartUnit == owned ? null : owned;
         }
 
         /* 所持ユニット */
 
-        // 所持ユニットに加え、編成に空きがあり、コストの上限にも収まれば前から最初の空きの枠に入れる
+        // 所持ユニットに加え、編成に空きがあれば前から最初の空きの枠に入れる
         public PPMapOwnedUnit AddUnit(PPUnitDefinition aUnit, int aLevel)
         {
             var owned = new PPMapOwnedUnit(aUnit, Mathf.Max(1, aLevel));
@@ -314,10 +315,9 @@ namespace PPCore
             return owned;
         }
 
-        // 編成の前から最初の空きの枠に置く。空きがないか、置くとユニットコストの合計が上限を超えるなら控えのまま
+        // 編成の前から最初の空きの枠に置く。空きがなければ控えのまま
         private void PlaceInFirstEmpty(PPMapOwnedUnit aUnit)
         {
-            if (GetPartyCost() + GetCost(aUnit) > MaxPartyCost) return;
             for (int i = 0; i < MaxPartySize; i++)
             {
                 if (mFormation[i] != null) continue;
@@ -372,7 +372,5 @@ namespace PPCore
         // Play を始めるたびに空に戻す。ドメインの再読み込みを切っているため、前回の Play の状態が残るのを防ぐ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetOnPlay() => sCurrent = null;
-
-        private static int GetCost(PPMapOwnedUnit aUnit) => aUnit != null && aUnit.Unit != null ? aUnit.Unit.UnitCost : 0;
     }
 }

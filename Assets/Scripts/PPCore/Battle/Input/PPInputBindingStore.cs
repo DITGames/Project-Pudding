@@ -43,7 +43,7 @@ namespace PPCore
     }
 
     // キー割り当ての窓口。各操作はキーボード 2 枠・ゲームパッド 2 枠を持ち、既定は PPRuntimeSettings、変更は PlayerPrefs に置く
-    // 左右・上下の操作とキー設定を開く操作は変更できない
+    // 左右・上下の操作とキー設定を開く操作は変更できない。投入位置の左右には、分配先の選択のキーを割り当てられない
     public static class PPInputBindingStore
     {
         /* 内部型 */
@@ -90,6 +90,14 @@ namespace PPCore
             new("Drop", "コインを投入", PPRebindCategory.Game),
         };
 
+        // 投入位置の左右(カーソル移動)の操作。分配先の選択と同時に動かないよう、下の場所を割り当てない
+        private static readonly string[] sCursorActions = { "DropLeft", "DropRight" };
+        // 分配先の選択(キー設定の対象外)が使う場所
+        private static readonly string[] sDistributionPaths =
+        {
+            "<Keyboard>/leftArrow", "<Keyboard>/rightArrow", "<Gamepad>/dpad/left", "<Gamepad>/dpad/right",
+        };
+
         // 操作の場所の名前を短く言い換える表。ゲームパッドは Xbox / PlayStation の両方の呼び名を並べる
         private static readonly Dictionary<string, string> sDisplayNames = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -123,6 +131,7 @@ namespace PPCore
         /* 保存・読み込み */
 
         // 既定の割り当てを当ててから、保存されている変更を読み込む。保存が無ければ既定のまま
+        // 投入位置の左右に分配先の選択のキーが保存されていたら、その枠は既定のままにする
         public static void Load(InputActionAsset aAsset)
         {
             ApplyDefaults(aAsset);
@@ -133,6 +142,11 @@ namespace PPCore
                 var saved = JsonUtility.FromJson<SavedBindings>(json);
                 foreach (var item in saved.Items)
                 {
+                    if (IsReservedForDistribution(item.Action, item.Path))
+                    {
+                        CustomConsoleLog.Log(LogTag, $"{item.Action} に保存された {item.Path} は分配先の選択に使うため、既定の割り当てに戻します");
+                        continue;
+                    }
                     var action = FindAction(aAsset, item.Action);
                     int index = action != null ? GetBindingIndex(action, item.IsGamepad, item.Slot) : -1;
                     if (index >= 0) action.ApplyBindingOverride(index, item.Path ?? string.Empty);
@@ -223,7 +237,7 @@ namespace PPCore
         /* 変更 */
 
         // 押したキー・ボタンで割り当てを変更する。完了・取り消しのどちらでも、終わったら aOnFinished を呼ぶ
-        // Esc で取り消し、一定時間何も押さなければ取り消す
+        // Esc で取り消し、一定時間何も押さなければ取り消す。投入位置の左右では分配先の選択のキーを押しても受け付けない
         public static InputActionRebindingExtensions.RebindingOperation StartRebind(InputActionAsset aAsset, InputAction aAction,
             int aBindingIndex, bool aIsGamepad, float aTimeout, Action aOnFinished)
         {
@@ -240,6 +254,10 @@ namespace PPCore
                 .WithCancelingThrough("<Keyboard>/escape")
                 .WithTimeout(aTimeout)
                 .OnMatchWaitForAnother(0.1f);
+            if (IsCursorAction(aAction.name))
+            {
+                foreach (var path in sDistributionPaths) operation.WithControlsExcluding(path);
+            }
             if (aIsGamepad)
             {
                 operation.WithControlsHavingToMatchPath("<Gamepad>");
@@ -268,7 +286,7 @@ namespace PPCore
         }
 
         // 新しく割り当てたキーを、同じ分類・同じデバイスのほかの枠が使っていたら、その枠へ元のキーを渡して入れ替える
-        // 分類が違う操作(UI 操作とゲーム操作)は、同じキーのまま残す
+        // 分類が違う操作(UI 操作とゲーム操作)は、同じキーのまま残す。渡す元のキーが投入位置の左右に使えないものなら、その枠は空にする
         private static void SwapDuplicate(InputActionAsset aAsset, InputAction aAction, int aBindingIndex, bool aIsGamepad, string aOldPath)
         {
             string newPath = aAction.bindings[aBindingIndex].effectivePath;
@@ -284,7 +302,8 @@ namespace PPCore
                     int index = GetBindingIndex(other, aIsGamepad, slot);
                     if (index < 0 || (other == aAction && index == aBindingIndex)) continue;
                     if (!SamePath(other.bindings[index].effectivePath, newPath)) continue;
-                    other.ApplyBindingOverride(index, aOldPath ?? string.Empty);
+                    string swapped = IsReservedForDistribution(other.name, aOldPath) ? string.Empty : aOldPath ?? string.Empty;
+                    other.ApplyBindingOverride(index, swapped);
                 }
             }
         }
@@ -316,6 +335,19 @@ namespace PPCore
                     }
                 }
             }
+        }
+
+        private static bool IsCursorAction(string aActionName) => Array.IndexOf(sCursorActions, aActionName) >= 0;
+
+        // 操作が投入位置の左右で、場所が分配先の選択に使うものか
+        private static bool IsReservedForDistribution(string aActionName, string aPath)
+        {
+            if (!IsCursorAction(aActionName)) return false;
+            foreach (var path in sDistributionPaths)
+            {
+                if (SamePath(path, aPath)) return true;
+            }
+            return false;
         }
 
         // 場所の文字列が同じか。未割り当ての null と空文字は同じとみなす

@@ -436,15 +436,13 @@ namespace PPCore
             if (mIsReportStale) EditorGUILayout.HelpBox("集計した後に設定を変えました。実測(括弧の中)は古い値です。集計し直してください", MessageType.Warning);
         }
 
-        // マップをプレイするときのパーティを 1 行ずつ、ユニット・レベル・コストで並べる
+        // マップをプレイするときのパーティを 1 行ずつ、ユニット・レベル・生成コストで並べる
         private void DrawPartyBand()
         {
             var members = mPlaySettings.Members;
             using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
             {
-                int cost = 0;
-                foreach (var member in members) cost += LoadByGuid<PPUnitDefinition>(member.UnitGuid)?.UnitCost ?? 0;
-                GUILayout.Label($"マップをプレイするときのパーティ。空ならマップ定義の初期パーティで始める。編成へは上から順に、ユニットコストの合計 {PPMapProgress.MaxPartyCost}・{PPMapProgress.MaxPartySize} 枠まで入り、残りは控えになる(今の合計 {cost})", EditorStyles.wordWrappedMiniLabel);
+                GUILayout.Label($"マップをプレイするときのパーティ。空ならマップ定義の初期パーティで始める。編成へは上から順に {PPMapProgress.MaxPartySize} 枠まで入り、残りは控えになる", EditorStyles.wordWrappedMiniLabel);
 
                 EditorGUI.BeginChangeCheck();
                 // 中身の高さに合わせ、上限を越える分だけスクロールさせる
@@ -460,7 +458,7 @@ namespace PPCore
                         members[i].UnitGuid = GetGuid(unit);
                         GUILayout.Label("Lv", GUILayout.Width(20f));
                         members[i].Level = Mathf.Max(1, EditorGUILayout.IntField(members[i].Level, GUILayout.Width(40f)));
-                        GUILayout.Label(unit != null ? $"コスト {unit.UnitCost}" : string.Empty, EditorStyles.miniLabel, GUILayout.Width(60f));
+                        GUILayout.Label(unit != null ? $"生成コスト {unit.SpawnCost}" : string.Empty, EditorStyles.miniLabel, GUILayout.Width(80f));
                         int index = i;
                         if (GUILayout.Button("外す", EditorStyles.miniButton, GUILayout.Width(44f))) Defer(() => RemovePartyMember(index));
                         GUILayout.FlexibleSpace();

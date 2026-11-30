@@ -103,7 +103,7 @@ PPCore/
 
 マスターデータはすべて ScriptableObject。`CreateRuntimeUnit()` でランタイムインスタンスを生成し、生成物は `SourceDefinition` に定義アセットへの参照を保持する（定義の値を引くため、**この参照設定を省略しない**）。
 
-- `UnitDefinition` → `PPUnitDefinition`（属性・きようさ・成長曲線・難易度の基本ポイントを追加。`CreateRuntimeUnit(int aLevel)` でレベル成長）
+- `UnitDefinition` → `PPUnitDefinition`（属性・きようさ・成長曲線・難易度の基本ポイント・生成コストを追加。`CreateRuntimeUnit(int aLevel)` でレベル成長）
 - `PPEffectDefinition`（状態異常・バフデバフ。振る舞いのリストで組み立てる）
 - パーティは定義アセットを持たず、`PPPartyMemberEntry`（ユニットとレベル）の一覧をマップ定義の初期パーティ・`PPBattleRunner` の味方パーティに直接並べる。最大 `PPPartyFactory.MaxMembers` = 10 体で、マップの編成も同じ 10 枠
 - `PPUnitVisualDefinition`、マップの定義（`PPMapDefinition`）、ステージ選択に並べるマップの一覧（`PPMapListDefinition`）
@@ -117,7 +117,7 @@ PPCore/
 - `PPTypeAttribute`: `Normal / Fire / Water / Earth / Shine / Dark`（`TypeCount = 6`、`Normal` は無属性で相性判定では常に等倍 = `BaseIndex`）
 - 属性相性（火 → 土 → 水 → 火 の三すくみ、光 ⇔ 闇）は `PPAttributeAffinity`、倍率は `PPBattleRules` が持つ
 - プッシャーがコインの落下を知らせる口は `PPPusherDropZone` の `OnCoinDropped`（落ちたコイン）と、`IPPCoinGainNotifier` の `OnCoinGained`（属性と枚数。今はバトル側で購読していない）。**物理側とバトル側を直接結合させず、間に橋渡しの型を挟む**
-- 橋渡しは `PPCoinUnitBridge`。台に出たコインの `PPCoinContent` へ、パーティのユニットコストの逆数の比で抽選したユニットを入れ（重さでコインの大きさ・質量が変わる）、落下口に落ちたらそのユニットを味方拠点の近くに生み出す。編成のユニットコストの上限は `PPMapProgress.MaxPartyCost`
+- 橋渡しは `PPCoinUnitBridge`。コインはどれも同じで中身を持たない。落下口に落ちたコイン 1 枚を分配先（`PPCoinDistribution`。パーティの順に空き枠を飛ばして並べた枠ごとのゲージ）へ 1 入れ、ゲージがユニットの「生成コスト」（`PPUnitDefinition.SpawnCost`。1 体生むのに要る枚数）に達したら、その枠のユニットをパーティのレベルで味方拠点の近くに生み出してゲージを 0 に戻す。分配先は左右の入力（キーボードの左右の矢印・パッドの十字キーの左右。入力アクション Battle マップの `DistributeLeft` / `DistributeRight`。キー設定の対象外）で選び、左端の「バランス」は左の枠から 1 枚ずつ順番に入れる（最後の次は先頭。ユニットを選んでから戻すと続きから）。端では反対側へ回らず、メニューを開いている間は動かない。バトルの始まりはマップの編成で決めた「開始時の供給先」、無ければ（マップを通さないバトルも）バランス。画面の下の帯は `PPCoinDistributionView`（所持コイン・バランス・ユニットごとの枚数 / 生成コストとゲージ・選択中と次の分配先の印）。編成にコストの上限は無く、10 枠だけ
 
 ### プッシャー
 
@@ -125,7 +125,7 @@ PPCore/
 
 - `PPPusherPlate` … 押し出し板。奥の台の下から手前へ出入りして、床のコインを押し出す
 - `PPPusherDropZone` … 落下検出。床の端を越えたコインを拾って通知する。通知しない設定のものは、台の外へ出たものを消すだけ
-- `PPCoinDispenser` … コインの投入。狙いの左右（既定はキーボードが A/D と左右の矢印、パッドが十字キーの左右と左スティック）でカーソルを動かし、投入（既定はスペース / パッドの South。メニューの決定と同じボタンのため、メニューを閉じた直後のフレームは落とさない）で落とす。所持コインは一定時間ごとに上限まで回復する（落ちたコインは戻らない）
+- `PPCoinDispenser` … コインの投入。狙いの左右（既定はキーボードが A/D、パッドが左スティックの左右と LB/RB。分配先の選択と重ならないよう、キー設定でも左右の矢印・十字キーの左右は割り当てられず、以前の保存に残っていても読み込まない）でカーソルを動かし、投入（既定はスペース / パッドの South。メニューの決定と同じボタンのため、メニューを閉じた直後のフレームは落とさない）で落とす。所持コインは一定時間ごとに上限まで回復する（落ちたコインは戻らない）
 - `PPCoinPool` … コインの置き場（シーンに 1 つ）。読み込み時に既定 2000 枚を非表示で作り、表示を切り替えて使い回す。足りなければ追加で作る
 - `PPPusherField` / `PPPusherLoader` … 読み込みの流れ。`PPBattleRunner` が `PPPusherLoader` の読み込み（ロード画面・置き場の生成・開始時のコインの配置）を待ってからバトルを組み立て、最後に各 `PPPusherField` を開始する（落下口のストッパーを外し、押し出し板・投入・回復を動かす）
 
@@ -133,7 +133,7 @@ PPCore/
 
 - バトル中のメニューは `PPBattlePauseMenuView`。開いている間はバトル専用の時計（`BattleContext.Clock`）を止める。設定画面は `PPInputConfigMenuView`（サウンド・キー設定のタブ）
 - キー設定で変えられる操作と既定の割り当ては `PPInputBindingStore` / `PPDefaultKeyConfigDefinition` が持つ
-- マップでは、編成画面を Tab / パッドの North で開閉する（入力アクション Battle マップの `OpenFormation`。キー設定の対象外）。Esc / Start のメニューには編成を載せない
+- マップでは、編成画面を Tab / パッドの North で開閉する（入力アクション Battle マップの `OpenFormation`。キー設定の対象外）。Esc / Start のメニューには編成を載せない。編成画面の配置（5 列 × 2 段）の札で F / パッドの RB（`SetStartUnit`。キー設定の対象外）を押すと、そのユニットを開始時の供給先にする（もう一度押すと外す。印はユニットについていき、編成から外すと消える。`PPMapProgress.StartUnit`）
 - バトル画面は画面の上側に出す。`PPBattleField`（1 本道。左端が味方拠点、右端が敵拠点）を `PPBattleCameraController` が真横から遠近なしで映し、右クリックドラッグ・右スティック左右で横スクロール、ホイール・右スティック上下でズームする（割り当ては固定でキー設定の対象外）。プッシャーのカメラは画面全体を映したまま動かさず、その上側にバトル画面を重ねる
 - 道の長さ（拠点間の距離）はバトル定義の「道の長さ」で決まる。バトルの始まりに `PPBattleRunner` が `PPBattleField.SetLength()` を呼び、地面の幅・拠点の目印の位置・カメラの開始位置も合わせる
 - 拠点の HP バーは `PPBattleBaseView`（拠点の真上）。決着の結果画面は `PPBattleResultView` で、マップを通さずに Play したときも出す

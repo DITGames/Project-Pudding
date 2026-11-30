@@ -117,7 +117,7 @@ namespace PPCore
                 var position = progress.FindSlot(owned);
                 aContext.OnFinished?.Invoke(position.HasValue
                     ? $"{aUnit.DisplayName} が仲間になり、編成に入った"
-                    : $"{aUnit.DisplayName} が仲間になった（編成に空きがないか、コストの上限を超えるため控え）");
+                    : $"{aUnit.DisplayName} が仲間になった（編成に空きがないため控え）");
             });
         }
 
