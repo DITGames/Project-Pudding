@@ -16,51 +16,103 @@ MonoBehaviour:
   mThumbnail: {fileID: 0}
   mDescription: "\u8A66\u3057\u7528\u306E 2 \u3064\u76EE\u306E\u30B9\u30C6\u30FC\u30B8\u3002\u30B5\u30F3\u30D7\u30EB\u30B9\u30C6\u30FC\u30B8\u3088\u308A\u9053\u5E45\u304C\u72ED\u304F\u3001\u6BB5\u6570\u304C\u5C11\u306A\u3044\u3002"
   mWidth: 5
-  mHeight: 10
   mPathCount: 6
-  mBattleWeight: 60
-  mEliteWeight: 16
-  mUpgradeWeight: 14
-  mRecruitWeight: 10
-  mSpecialMinFloor: 5
-  mRecruitFloor: 8
-  mTopFloorType: 3
-  mNormalBattles:
-  - Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
-    Weight: 2
-  - Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
-    Weight: 1
-  mEliteBattles:
-  - Battle: {fileID: 11400000, guid: ae96554ec2557c14a8af1a4663480eaa, type: 2}
-    Weight: 1
-  - Battle: {fileID: 11400000, guid: bd4f78f4449a43b409abdf7e09d5b872, type: 2}
-    Weight: 1
+  mFloors:
+  - LevelPoints: 0
+    PickMode: 0
+    Events:
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
+      Weight: 60
+  - LevelPoints: 1
+    PickMode: 0
+    Events:
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
+      Weight: 60
+  - LevelPoints: 2
+    PickMode: 0
+    Events:
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
+      Weight: 40
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
+      Weight: 20
+  - LevelPoints: 3
+    PickMode: 0
+    Events:
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
+      Weight: 40
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
+      Weight: 20
+  - LevelPoints: 4
+    PickMode: 0
+    Events:
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
+      Weight: 40
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
+      Weight: 20
+    - Type: 1
+      Battle: {fileID: 11400000, guid: ae96554ec2557c14a8af1a4663480eaa, type: 2}
+      Weight: 16
+    - Type: 3
+      Battle: {fileID: 0}
+      Weight: 14
+    - Type: 4
+      Battle: {fileID: 0}
+      Weight: 10
+  - LevelPoints: 5
+    PickMode: 0
+    Events:
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
+      Weight: 40
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
+      Weight: 20
+    - Type: 1
+      Battle: {fileID: 11400000, guid: ae96554ec2557c14a8af1a4663480eaa, type: 2}
+      Weight: 16
+    - Type: 3
+      Battle: {fileID: 0}
+      Weight: 14
+    - Type: 4
+      Battle: {fileID: 0}
+      Weight: 10
+  - LevelPoints: 6
+    PickMode: 0
+    Events:
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
+      Weight: 60
+    - Type: 1
+      Battle: {fileID: 11400000, guid: ae96554ec2557c14a8af1a4663480eaa, type: 2}
+      Weight: 16
+    - Type: 3
+      Battle: {fileID: 0}
+      Weight: 14
+    - Type: 4
+      Battle: {fileID: 0}
+      Weight: 10
+  - LevelPoints: 7
+    PickMode: 1
+    Events:
+    - Type: 4
+      Battle: {fileID: 0}
+      Weight: 1
+  - LevelPoints: 8
+    PickMode: 1
+    Events:
+    - Type: 3
+      Battle: {fileID: 0}
+      Weight: 1
   mBoss: {fileID: 11400000, guid: 4b774a6ea19e4434cb7444f827d42cad, type: 2}
-  mBaseLevel: 1
-  mDepthLevelCurve:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 1
-      value: 0
-      inSlope: 0
-      outSlope: 1
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 30
-      value: 29
-      inSlope: 1
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
+  mBossLevelPoints: 9
   mAllyBase:
     mDisplayName: "\u5473\u65B9\u306E\u62E0\u70B9"
     mMaxHp: 20000
