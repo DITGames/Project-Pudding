@@ -3,7 +3,7 @@
  * @file PPEncounterTuningWindow.cs
  * @author hqrse
  * @date 2026/11/30
- * @brief エンカウント調整のウィンドウ。左にマップ定義の階層の一覧と集計、右に選んだ階層のレベル・決め方・イベントを直す欄を出す
+ * @brief エンカウント調整のウィンドウ。左にマップ定義の階層の一覧と集計、右に選んだ階層のレベル・決め方・イベントを直す欄を出し、マップをプレイできる
  * =====================================*/
 
 using System.Collections.Generic;
@@ -28,6 +28,9 @@ namespace PPCore
         private const float ChipHeight = 18f;
         private const float LineHeight = 20f;
         private const float BottomHeight = 150f;
+        private const float PartyListMaxHeight = 160f;
+        private const string MapScenePath = "Assets/Scenes/Main/S_Map.unity";
+        private const string PlaySettingsPrefKey = "PPCore.EncounterTuning.PlaySettings";
         private const int MaxMapCount = 100000;
         private const float NewEventWeight = 10f;
         // 正規化したときの重みの合計
@@ -58,6 +61,7 @@ namespace PPCore
         [SerializeField] private int mLevelFrom = 1;
         [SerializeField] private int mLevelTo = 1;
         [SerializeField] private int mLevelStep = 1;
+        [SerializeField] private bool mIsPartyOpen;
         private SerializedObject mSerialized;
         private PPEncounterReport mReport;
         // 集計した後に設定を変えたか
@@ -66,6 +70,9 @@ namespace PPCore
         private Vector2 mListScroll;
         private Vector2 mPaneScroll;
         private Vector2 mProblemScroll;
+        private Vector2 mPartyScroll;
+        // マップをプレイするときのパーティ。この PC だけ(EditorPrefs)に残す
+        private PPMapPlaySettings mPlaySettings;
         // 描いている途中で並びの変わる変更をすると食い違うため、そうした変更は描き終えてからまとめて行う
         private readonly List<System.Action> mPendingActions = new();
         private readonly List<(string Text, Color Color)> mChips = new();
@@ -104,6 +111,7 @@ namespace PPCore
         private void OnEnable()
         {
             Undo.undoRedoPerformed += HandleUndoRedo;
+            mPlaySettings = LoadPlaySettings();
             RefreshProblems();
         }
 
@@ -126,6 +134,7 @@ namespace PPCore
                 mSerialized.Update();
                 mSelectedFloor = Mathf.Clamp(mSelectedFloor, FloorCount > 0 ? 1 : mDefinition.Height, mDefinition.Height);
                 DrawLevelBar();
+                if (mIsPartyOpen) DrawPartyBand();
                 using (new EditorGUILayout.HorizontalScope(GUILayout.ExpandHeight(true)))
                 {
                     DrawList();
@@ -307,6 +316,52 @@ namespace PPCore
             Commit();
         }
 
+        // 選んだパーティで、このマップ定義の S_Map を Play する
+        private void PlayMap()
+        {
+            var scene = AssetDatabase.LoadAssetAtPath<SceneAsset>(MapScenePath);
+            if (scene == null)
+            {
+                EditorUtility.DisplayDialog("マップをプレイ", $"マップのシーン {MapScenePath} が見つかりません", "閉じる");
+                return;
+            }
+            mPlaySettings.MapGuid = AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(mDefinition));
+            SavePlaySettings();
+            SessionState.SetString(PPMapPlayLauncher.RequestKey, JsonUtility.ToJson(mPlaySettings));
+            PPDebugBattleSession.EnterPlay(scene);
+        }
+
+        private void AddPartyMember()
+        {
+            mPlaySettings.Members.Add(new PPDebugBattleMember());
+            SavePlaySettings();
+        }
+
+        private void RemovePartyMember(int aIndex)
+        {
+            if (aIndex < 0 || aIndex >= mPlaySettings.Members.Count) return;
+            mPlaySettings.Members.RemoveAt(aIndex);
+            SavePlaySettings();
+        }
+
+        // マップ定義の初期パーティを、プレイするときのパーティへ写す
+        private void CopyInitialParty()
+        {
+            mPlaySettings.Members.Clear();
+            foreach (var entry in mDefinition.InitialParty)
+            {
+                if (entry == null || entry.Unit == null) continue;
+                mPlaySettings.Members.Add(new PPDebugBattleMember { UnitGuid = GetGuid(entry.Unit), Level = Mathf.Max(1, entry.Level) });
+            }
+            SavePlaySettings();
+        }
+
+        private void ClearParty()
+        {
+            mPlaySettings.Members.Clear();
+            SavePlaySettings();
+        }
+
         private SerializedProperty GetFloorProperty(int aFloor) => mSerialized.FindProperty("mFloors").GetArrayElementAtIndex(aFloor - 1);
 
         /* 描画: 帯 */
@@ -333,6 +388,20 @@ namespace PPCore
                     GUILayout.Label(problemCount > 0 ? $"⚠ 気になる点 {problemCount}" : "気になる点 0", EditorStyles.miniLabel);
                     int last = FloorCount;
                     if (GUILayout.Button("＋ 階層を末尾に足す", EditorStyles.toolbarButton)) Defer(() => InsertFloor(last));
+                }
+                GUILayout.Space(12f);
+                string partyText = mPlaySettings.Members.Count > 0 ? $"パーティ {mPlaySettings.Members.Count} 体" : "パーティ: 初期パーティ";
+                mIsPartyOpen = GUILayout.Toggle(mIsPartyOpen, new GUIContent(partyText + (mIsPartyOpen ? " ▲" : " ▼"), "マップをプレイするときのパーティを出し入れする"), EditorStyles.toolbarButton);
+                if (EditorApplication.isPlaying)
+                {
+                    if (GUILayout.Button("■ 停止", EditorStyles.toolbarButton)) Defer(EditorApplication.ExitPlaymode);
+                }
+                else
+                {
+                    using (new EditorGUI.DisabledScope(mDefinition == null || EditorApplication.isCompiling))
+                    {
+                        if (GUILayout.Button(new GUIContent("▶ マップをプレイ", "このマップ定義とパーティで S_Map を Play する"), EditorStyles.toolbarButton)) Defer(PlayMap);
+                    }
                 }
                 GUILayout.FlexibleSpace();
                 using (new EditorGUI.DisabledScope(mDefinition == null))
@@ -365,6 +434,55 @@ namespace PPCore
                 GUILayout.FlexibleSpace();
             }
             if (mIsReportStale) EditorGUILayout.HelpBox("集計した後に設定を変えました。実測(括弧の中)は古い値です。集計し直してください", MessageType.Warning);
+        }
+
+        // マップをプレイするときのパーティを 1 行ずつ、ユニット・レベル・コストで並べる
+        private void DrawPartyBand()
+        {
+            var members = mPlaySettings.Members;
+            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
+            {
+                int cost = 0;
+                foreach (var member in members) cost += LoadByGuid<PPUnitDefinition>(member.UnitGuid)?.UnitCost ?? 0;
+                GUILayout.Label($"マップをプレイするときのパーティ。空ならマップ定義の初期パーティで始める。編成へは上から順に、ユニットコストの合計 {PPMapProgress.MaxPartyCost}・{PPMapProgress.MaxPartySize} 枠まで入り、残りは控えになる(今の合計 {cost})", EditorStyles.wordWrappedMiniLabel);
+
+                EditorGUI.BeginChangeCheck();
+                // 中身の高さに合わせ、上限を越える分だけスクロールさせる
+                float listHeight = Mathf.Min(members.Count * (EditorGUIUtility.singleLineHeight + EditorGUIUtility.standardVerticalSpacing) + 4f, PartyListMaxHeight);
+                mPartyScroll = EditorGUILayout.BeginScrollView(mPartyScroll, GUILayout.Height(listHeight));
+                for (int i = 0; i < members.Count; i++)
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label($"{i + 1}", GUILayout.Width(24f));
+                        var unit = LoadByGuid<PPUnitDefinition>(members[i].UnitGuid);
+                        unit = (PPUnitDefinition)EditorGUILayout.ObjectField(unit, typeof(PPUnitDefinition), false, GUILayout.Width(260f));
+                        members[i].UnitGuid = GetGuid(unit);
+                        GUILayout.Label("Lv", GUILayout.Width(20f));
+                        members[i].Level = Mathf.Max(1, EditorGUILayout.IntField(members[i].Level, GUILayout.Width(40f)));
+                        GUILayout.Label(unit != null ? $"コスト {unit.UnitCost}" : string.Empty, EditorStyles.miniLabel, GUILayout.Width(60f));
+                        int index = i;
+                        if (GUILayout.Button("外す", EditorStyles.miniButton, GUILayout.Width(44f))) Defer(() => RemovePartyMember(index));
+                        GUILayout.FlexibleSpace();
+                    }
+                }
+                EditorGUILayout.EndScrollView();
+                if (EditorGUI.EndChangeCheck()) SavePlaySettings();
+
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    if (GUILayout.Button("＋ ユニットを追加", EditorStyles.miniButtonLeft, GUILayout.Width(120f))) Defer(AddPartyMember);
+                    using (new EditorGUI.DisabledScope(mDefinition == null))
+                    {
+                        if (GUILayout.Button("マップ定義の初期パーティを写す", EditorStyles.miniButtonMid, GUILayout.Width(190f))) Defer(CopyInitialParty);
+                    }
+                    using (new EditorGUI.DisabledScope(members.Count == 0))
+                    {
+                        if (GUILayout.Button("全部外す", EditorStyles.miniButtonRight, GUILayout.Width(80f))) Defer(ClearParty);
+                    }
+                    GUILayout.FlexibleSpace();
+                }
+            }
         }
 
         /* 描画: 階層の一覧 */
@@ -775,6 +893,28 @@ namespace PPCore
             PPMapNodeType.Recruit => RecruitColor,
             _ => OtherColor,
         };
+
+        // 別のプロジェクトの設定と混ざらないよう、キーにプロジェクトの GUID を付ける
+        private static string GetPrefKey(string aKey) => aKey + "." + PlayerSettings.productGUID;
+
+        private static PPMapPlaySettings LoadPlaySettings()
+        {
+            string json = EditorPrefs.GetString(GetPrefKey(PlaySettingsPrefKey), string.Empty);
+            var settings = string.IsNullOrEmpty(json) ? new PPMapPlaySettings() : JsonUtility.FromJson<PPMapPlaySettings>(json);
+            settings.Normalize();
+            return settings;
+        }
+
+        private void SavePlaySettings() => EditorPrefs.SetString(GetPrefKey(PlaySettingsPrefKey), JsonUtility.ToJson(mPlaySettings));
+
+        private static T LoadByGuid<T>(string aGuid) where T : Object
+        {
+            if (string.IsNullOrEmpty(aGuid)) return null;
+            var asset = AssetDatabase.LoadAssetAtPath<T>(AssetDatabase.GUIDToAssetPath(aGuid));
+            return asset == null ? null : asset;
+        }
+
+        private static string GetGuid(Object aAsset) => aAsset == null ? string.Empty : AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(aAsset));
 
         // 札に出すバトル定義の名前。共通の接頭辞「PBD_」は省く
         private static string ShortName(PPBattleDefinition aBattle)
