@@ -3,7 +3,7 @@
  * @file PPWaveFlowDiagram.cs
  * @author hqrse
  * @date 2026/11/26
- * @brief ウェーブエディタの下の流れの図(見るだけ)。段階を一覧の順に並べ、行き先を矢印で結ぶ
+ * @brief ウェーブエディタの下の流れの図(見るだけ)。段階を一覧の順に並べ、行き先を矢印で結ぶ。Play 中は箱を段階の状態の色で塗る
  * =====================================*/
 
 using System.Collections.Generic;
@@ -13,6 +13,7 @@ using UnityEngine;
 namespace PPCore
 {
     // 流れの図を描く。前へ戻る矢印は下へ曲げ、飛ばして先へ進む矢印は上へ曲げる。2 つ目からの行き先(別の流れ)は点線
+    // Play 中は箱を状態の色で塗って下に短い様子を書き、選んでいる段階は太い枠で示す
     public static class PPWaveFlowDiagram
     {
         /* 定数 */
@@ -26,27 +27,32 @@ namespace PPCore
         private const float LineWidth = 2f;
         private const float ArrowSize = 7f;
         private const int CurveSegments = 24;
+        private const float SelectedBorder = 3f;
 
         /* 状態 */
 
         private static Vector2 sScroll;
         private static GUIStyle sBoxLabel;
+        private static GUIStyle sCaption;
 
         /* プロパティ */
 
         private static GUIStyle BoxLabel => sBoxLabel ??= new GUIStyle(EditorStyles.label) { alignment = TextAnchor.MiddleCenter, clipping = TextClipping.Clip, fontSize = 12 };
+        private static GUIStyle Caption => sCaption ??= new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperCenter, clipping = TextClipping.Clip };
 
         /* 描画 */
 
         // 図を描き、押された段階の番号を返す。押されなければ -1
-        public static int Draw(Rect aRect, PPWaveDefinition aWave, int aSelected)
+        // aStates・aCaptions は Play 中の段階ごとの状態と箱の下の短い様子(段階の並び順)。null なら今の見た目
+        public static int Draw(Rect aRect, PPWaveDefinition aWave, int aSelected, PPWaveStageRunState[] aStates = null, string[] aCaptions = null)
         {
             if (Event.current.type == EventType.Repaint)
             {
                 EditorGUI.DrawRect(aRect, PPWaveEditorStyles.FlowBackColor);
                 EditorGUI.DrawRect(new Rect(aRect.x, aRect.y, aRect.width, 1f), PPWaveEditorStyles.BorderColor);
             }
-            GUI.Label(new Rect(aRect.x + 8f, aRect.y + 4f, aRect.width - 16f, 18f), "流れ(見るだけ。押すとその段階を選ぶ)", PPWaveEditorStyles.Section);
+            string title = aStates != null ? "流れ(箱の塗り = 状態。押すとその段階を選ぶ)" : "流れ(見るだけ。押すとその段階を選ぶ)";
+            GUI.Label(new Rect(aRect.x + 8f, aRect.y + 4f, aRect.width - 16f, 18f), title, PPWaveEditorStyles.Section);
 
             int count = aWave.Stages.Count;
             if (count == 0) return -1;
@@ -64,7 +70,11 @@ namespace PPCore
             if (Event.current.type == EventType.Repaint)
             {
                 for (int i = 0; i < count; i++) DrawEdges(aWave, i, boxes);
-                for (int i = 0; i < count; i++) DrawBox(aWave, i, boxes[i], i == aSelected, isSideFlow[i]);
+                for (int i = 0; i < count; i++)
+                {
+                    if (aStates != null && i < aStates.Length) DrawRuntimeBox(aWave, i, boxes[i], i == aSelected, aStates[i], aCaptions != null && i < aCaptions.Length ? aCaptions[i] : null);
+                    else DrawBox(aWave, i, boxes[i], i == aSelected, isSideFlow[i]);
+                }
             }
             else
             {
@@ -98,6 +108,37 @@ namespace PPCore
             GUI.Label(aBox, $"{aIndex + 1} {aWave.GetStageName(stage.Id)}", BoxLabel);
 
             // バトル開始から待つ段階は、左から入る短い矢印で示す
+            if (!stage.WaitsFromBattleStart) return;
+            var to = new Vector2(aBox.x - 1f, aBox.center.y);
+            DrawLine(new[] { to + Vector2.left * 12f, to }, PPWaveEditorStyles.OkColor, false);
+            DrawArrowHead(to, Vector2.right, PPWaveEditorStyles.OkColor);
+        }
+
+        // Play 中の箱。塗りは状態の色、選んでいれば太い枠。下に短い様子を書く
+        private static void DrawRuntimeBox(PPWaveDefinition aWave, int aIndex, Rect aBox, bool aIsSelected, PPWaveStageRunState aState, string aCaption)
+        {
+            var stage = aWave.Stages[aIndex];
+            var fill = aState switch
+            {
+                PPWaveStageRunState.Waiting => PPWaveEditorStyles.WaitingFillColor,
+                PPWaveStageRunState.Running => PPWaveEditorStyles.RunningFillColor,
+                PPWaveStageRunState.Done => PPWaveEditorStyles.DoneFillColor,
+                _ => PPWaveEditorStyles.BoxColor,
+            };
+            float border = aIsSelected ? SelectedBorder : 1f;
+            EditorGUI.DrawRect(aBox, aIsSelected ? PPWaveEditorStyles.TextColor : PPWaveRuntimeGUI.GetStateColor(aState));
+            EditorGUI.DrawRect(new Rect(aBox.x + border, aBox.y + border, aBox.width - border * 2f, aBox.height - border * 2f), fill);
+            GUI.Label(aBox, $"{aIndex + 1} {aWave.GetStageName(stage.Id)}", BoxLabel);
+            if (!string.IsNullOrEmpty(aCaption))
+            {
+                // 前へ戻る矢印と重なっても読めるよう、文字の幅だけ地を塗る
+                var content = new GUIContent(aCaption);
+                float width = Mathf.Min(Caption.CalcSize(content).x + 6f, aBox.width + Gap);
+                var captionRect = new Rect(aBox.center.x - width * 0.5f, aBox.yMax + 2f, width, 15f);
+                EditorGUI.DrawRect(captionRect, PPWaveEditorStyles.FlowBackColor);
+                Caption.normal.textColor = PPWaveRuntimeGUI.GetStateColor(aState);
+                GUI.Label(captionRect, content, Caption);
+            }
             if (!stage.WaitsFromBattleStart) return;
             var to = new Vector2(aBox.x - 1f, aBox.center.y);
             DrawLine(new[] { to + Vector2.left * 12f, to }, PPWaveEditorStyles.OkColor, false);

@@ -3,7 +3,7 @@
  * @file PPBattleWaveEditorWindow.cs
  * @author hqrse
  * @date 2026/11/25
- * @brief バトル定義のウェーブを、段階の一覧・出す敵の表・見るだけの流れの図で編集するウィンドウ。Play 中は表示だけ
+ * @brief バトル定義のウェーブを、段階の一覧・出す敵の表・見るだけの流れの図で編集するウィンドウ。Play 中は表示だけで、ウェーブの実行中の様子を重ねる
  * =====================================*/
 
 using System;
@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // ウェーブエディタ。上の帯(目安と誤り)・左の段階の一覧・中央の段階の中身・下の流れの図を並べる
+    // ウェーブエディタ。上の帯(目安と誤り)・左の段階の一覧・中央の段階の中身・下の流れの図を並べ、Play 中はバトルの帯と履歴を足す
     // 表示は毎回バトル定義から描き直すため、Undo やウィンドウの外での変更にそのまま追従する
     public class PPBattleWaveEditorWindow : EditorWindow
     {
@@ -25,6 +25,8 @@ namespace PPCore
         private const float ListWidth = 230f;
         private const float StageRowHeight = 40f;
         private const float FlowHeight = 130f;
+        // Play 中は下の段に履歴も並べるため高くする
+        private const float FlowHeightPlaying = 170f;
         private const float DefaultSeconds = 20f;
         private const float DefaultPercent = 50f;
         // 層の深さの条件の既定。マップの最初のバトルのマス
@@ -44,6 +46,13 @@ namespace PPCore
         // 選んでいる段階の識別子。並べ替えや Undo で番号が変わっても同じ段階を選び続ける
         [SerializeField] private string mSelectedStageId;
         [SerializeField] private bool mShowsProblems = true;
+        // Play 中、段階が始まるたびにその段階を選ぶか
+        [SerializeField] private bool mFollowsStarted;
+        // Play 中の戦っているバトルへのつなぎ。ドメインを読み直したら探し直す
+        private readonly PPWaveRuntimeLink mRuntime = new();
+        // 最後に見た「始まり」の履歴の段階と回。始まった段階を追うときに、新しい始まりを見分ける
+        private string mLastStartedStageId;
+        private int mLastStartedRun;
         private SerializedObject mSerializedObject;
         private ReorderableList mStageList;
         private readonly List<PPWaveProblem> mProblems = new();
@@ -51,6 +60,7 @@ namespace PPCore
         private Vector2 mListScroll;
         private Vector2 mCenterScroll;
         private Vector2 mProblemScroll;
+        private Vector2 mHistoryScroll;
         private int mLastDirtyCount = -1;
         // 文字の欄を打っている間の変更を 1 回の Undo にまとめるための、打っている欄のコントロールの ID と Undo のグループ。打っていなければ -1
         private int mTypingControl = -1;
@@ -64,6 +74,8 @@ namespace PPCore
         // 選んでいる段階の番号(0 から)。選んでいなければ -1
         public int SelectedIndex => mTarget != null ? mTarget.Wave.IndexOf(mSelectedStageId) : -1;
         public string SelectedStageId => mSelectedStageId;
+        // Play 中に対象のバトル定義を戦っているときの、ウェーブの進行。それ以外は null
+        public PPWaveRunner LiveRunner => mRuntime.IsShowing(mTarget) ? mRuntime.Runner : null;
         // 最後に点検したときの誤り
         public IReadOnlyList<PPWaveProblem> Problems => mProblems;
 
@@ -101,9 +113,15 @@ namespace PPCore
             SaveLastTarget();
         }
 
-        // ウィンドウの外(インスペクタなど)での変更を、変更の回数で見つけて描き直す
+        // ウィンドウの外(インスペクタなど)での変更を、変更の回数で見つけて描き直す。Play 中は実行中の様子を追うため毎回描き直す
         private void OnInspectorUpdate()
         {
+            if (EditorApplication.isPlaying)
+            {
+                UpdateRuntime();
+                Repaint();
+                return;
+            }
             int dirtyCount = mTarget != null ? EditorUtility.GetDirtyCount(mTarget) : -1;
             if (dirtyCount == mLastDirtyCount) return;
             mLastDirtyCount = dirtyCount;
@@ -122,7 +140,8 @@ namespace PPCore
             mSerializedObject.Update();
             if (Event.current.type == EventType.Layout) RefreshProblems();
 
-            if (!IsEditable) EditorGUILayout.HelpBox("Play 中は編集できません(表示だけです)。Play を止めると編集できます", MessageType.Info);
+            if (EditorApplication.isPlaying) PPWaveRuntimeGUI.DrawBattleBar(this, mRuntime);
+            else if (!IsEditable) EditorGUILayout.HelpBox("Play 中は編集できません(表示だけです)。Play を止めると編集できます", MessageType.Info);
 
             var stages = mSerializedObject.FindProperty(StagesPath);
             EnsureSelection(stages);
@@ -172,6 +191,41 @@ namespace PPCore
                 aAction();
                 Repaint();
             };
+        }
+
+        // Play 中の戦っているバトルを探してつなぐ。新しいバトルにつないだら対象をそのバトル定義へ切り替え、始まった段階を追う
+        private void UpdateRuntime()
+        {
+            if (mRuntime.Refresh())
+            {
+                var battle = mRuntime.BattleRunner.Battle;
+                if (battle != null && battle != mTarget) SetTarget(battle);
+                // つなぐ前の始まりは追わない
+                FindLatestStarted(mRuntime.Runner, out mLastStartedStageId, out mLastStartedRun);
+            }
+            var runner = LiveRunner;
+            if (runner == null || !FindLatestStarted(runner, out string stageId, out int run)) return;
+            if (stageId == mLastStartedStageId && run == mLastStartedRun) return;
+            mLastStartedStageId = stageId;
+            mLastStartedRun = run;
+            // Play 中は欄を編集できず入力中の値が無いため、閉じるのを待たずに選ぶ
+            if (mFollowsStarted && mTarget.Wave.IndexOf(stageId) >= 0) mSelectedStageId = stageId;
+        }
+
+        // 履歴の最新の「始まり」の段階と回。無ければ false
+        private static bool FindLatestStarted(PPWaveRunner aRunner, out string aStageId, out int aRun)
+        {
+            var history = aRunner.History;
+            for (int i = history.Count - 1; i >= 0; i--)
+            {
+                if (history[i].Kind != PPWaveHistoryKind.Started) continue;
+                aStageId = history[i].StageId;
+                aRun = history[i].RunNumber;
+                return true;
+            }
+            aStageId = null;
+            aRun = 0;
+            return false;
         }
 
         // 画面の操作で段階を選ぶ。入力中の欄を閉じてから選ぶ(選んでいる段階なら閉じるだけ)
@@ -414,6 +468,11 @@ namespace PPCore
                 GUILayout.Label("対象", GUILayout.Width(30f));
                 var target = (PPBattleDefinition)EditorGUILayout.ObjectField(mTarget, typeof(PPBattleDefinition), false, GUILayout.Width(260f));
                 if (target != mTarget) SetTarget(target);
+                // Play していないときも描いて、帯のコントロールの数を変えない
+                using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying))
+                {
+                    mFollowsStarted = GUILayout.Toggle(mFollowsStarted, new GUIContent("始まった段階を追う", "Play 中、段階が始まるたびにその段階を選びます"), GUILayout.Width(130f));
+                }
                 GUILayout.FlexibleSpace();
                 if (mTarget == null) return;
 
@@ -472,6 +531,7 @@ namespace PPCore
                     }
                 }
                 GUILayout.Label("ドラッグで並べ替え", EditorStyles.miniLabel);
+                if (LiveRunner != null) PPWaveRuntimeGUI.DrawLegend();
             }
         }
 
@@ -509,6 +569,8 @@ namespace PPCore
             GUI.Label(titleRect, $"{aIndex + 1}   {wave.GetStageName(stage.Id)}", PPWaveEditorStyles.StageTitle);
             GUI.Label(new Rect(aRect.x + 2f, aRect.y + 20f, aRect.width - 4f, 16f), new GUIContent(wave.DescribeStart(stage), wave.DescribeStart(stage)), PPWaveEditorStyles.StageSummary);
             if (mProblemStageIds.Contains(stage.Id)) GUI.Label(new Rect(aRect.xMax - 16f, aRect.y + 3f, 16f, 18f), new GUIContent("!", "この段階に誤りがあります"), PPWaveEditorStyles.ErrorMark);
+            var runner = LiveRunner;
+            if (runner != null) PPWaveRuntimeGUI.DrawStageRowOverlay(aRect, runner, stage);
         }
 
         // 中央の欄。選んでいる段階の名前・目安・出す敵の表・始まる条件・行き先
@@ -533,11 +595,32 @@ namespace PPCore
             }
         }
 
+        // 下の段。Play 中は流れの図を段階の状態の色で塗り、右に履歴を並べる
         private void DrawFlow()
         {
-            var rect = GUILayoutUtility.GetRect(0f, FlowHeight, GUILayout.ExpandWidth(true));
-            int clicked = PPWaveFlowDiagram.Draw(rect, mTarget.Wave, SelectedIndex);
-            if (clicked >= 0) RequestSelectStage(mTarget.Wave.Stages[clicked].Id);
+            var runner = LiveRunner;
+            var wave = mTarget.Wave;
+            var rect = GUILayoutUtility.GetRect(0f, runner != null ? FlowHeightPlaying : FlowHeight, GUILayout.ExpandWidth(true));
+            if (runner == null)
+            {
+                int clicked = PPWaveFlowDiagram.Draw(rect, wave, SelectedIndex);
+                if (clicked >= 0) RequestSelectStage(wave.Stages[clicked].Id);
+                return;
+            }
+
+            var states = new PPWaveStageRunState[wave.Stages.Count];
+            var captions = new string[wave.Stages.Count];
+            for (int i = 0; i < states.Length; i++)
+            {
+                states[i] = PPWaveRuntimeGUI.GetRunState(runner, wave.Stages[i].Id);
+                captions[i] = PPWaveRuntimeGUI.GetShortStatus(runner, wave.Stages[i]);
+            }
+            float historyWidth = Mathf.Min(PPWaveRuntimeGUI.HistoryWidth, rect.width * 0.5f);
+            var flowRect = new Rect(rect.x, rect.y, rect.width - historyWidth, rect.height);
+            int clickedRuntime = PPWaveFlowDiagram.Draw(flowRect, wave, SelectedIndex, states, captions);
+            if (clickedRuntime >= 0) RequestSelectStage(wave.Stages[clickedRuntime].Id);
+            string historyStageId = PPWaveRuntimeGUI.DrawHistory(new Rect(flowRect.xMax, rect.y, historyWidth, rect.height), runner, wave, ref mHistoryScroll);
+            if (historyStageId != null) RequestSelectStage(historyStageId);
         }
 
         /* イベントハンドラ */
@@ -548,7 +631,12 @@ namespace PPCore
             Repaint();
         }
 
-        private void HandlePlayModeChanged(PlayModeStateChange aState) => Repaint();
+        // Play を止めたら、戦っていたバトルへのつなぎを外す(止めてもドメインは読み直さないため)
+        private void HandlePlayModeChanged(PlayModeStateChange aState)
+        {
+            if (aState == PlayModeStateChange.ExitingPlayMode || aState == PlayModeStateChange.EnteredEditMode) mRuntime.Clear();
+            Repaint();
+        }
 
         /* ヘルパー */
 

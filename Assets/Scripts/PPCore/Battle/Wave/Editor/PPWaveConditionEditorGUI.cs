@@ -3,7 +3,7 @@
  * @file PPWaveConditionEditorGUI.cs
  * @author hqrse
  * @date 2026/11/29
- * @brief ウェーブエディタの「始まる条件」の欄(全体の文・かつ でつないだ組の枠・または の区切り・条件の行)
+ * @brief ウェーブエディタの「始まる条件」の欄(全体の文・かつ でつないだ組の枠・または の区切り・条件の行。Play 中は組の成り立ちと行の今の値)
  * =====================================*/
 
 using UnityEditor;
@@ -68,7 +68,9 @@ namespace PPCore
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
-                    GUILayout.Label($"組 {aGroup + 1}", PPWaveEditorStyles.SubLabel);
+                    GUILayout.Label($"組 {aGroup + 1}", PPWaveEditorStyles.SubLabel, GUILayout.ExpandWidth(false));
+                    var runner = aWindow.LiveRunner;
+                    if (runner != null) PPWaveRuntimeGUI.DrawGroupStatus(runner, aStage, aStart, aEnd, aGroup);
                     GUILayout.FlexibleSpace();
                     if (GUILayout.Button(new GUIContent("組を消す ×", "この組の条件をまとめて消す"), EditorStyles.miniButton, GUILayout.Width(72f))) aWindow.RunAfterCommit(() => aWindow.RemoveConditionGroup(aGroup));
                 }
@@ -82,9 +84,20 @@ namespace PPCore
         }
 
         // 条件 1 行。否定・種類・種類ごとの欄・1 度だけ・消すボタン。否定のときは、行の言葉を否定の言い方にする
+        // Play 中は、枠の中の 2 行目に今の値を出す(文字だけで、欄の数は変えない)
         private static void DrawCondition(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aCondition, int aIndex)
         {
-            using (new EditorGUILayout.HorizontalScope(PPWaveEditorStyles.RowBox))
+            using (new EditorGUILayout.VerticalScope(PPWaveEditorStyles.RowBox))
+            {
+                DrawConditionFields(aWindow, aWave, aStage, aCondition, aIndex);
+                var runner = aWindow.LiveRunner;
+                if (runner != null) PPWaveRuntimeGUI.DrawConditionProgress(runner, aWave, aStage, aIndex);
+            }
+        }
+
+        private static void DrawConditionFields(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aCondition, int aIndex)
+        {
+            using (new EditorGUILayout.HorizontalScope())
             {
                 var negated = aCondition.FindPropertyRelative("mIsNegated");
                 bool no = negated.boolValue;
