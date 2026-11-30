@@ -3,34 +3,57 @@
  * @file PPMapDefinition.cs
  * @author hqrse
  * @date 2026/11/21
- * @brief マップの定義
+ * @brief マップの定義(形・階層ごとのイベント・ボス・ユニット獲得・開始時のパーティ)
  * =====================================*/
 
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Serialization;
 using AttributeUtility;
 using CustomConsole;
 
 namespace PPCore
 {
-    // マップに出てくるバトル定義の候補 1 件分。段ごとの出やすさを重みで持つ
-    [Serializable]
-    public sealed class PPMapBattleEntry
+    // 階層のマスの種類の決め方。アセットへ数値で保存されるため、値は明示的に振る
+    public enum PPMapFloorPickMode
     {
-        [FormerlySerializedAs("Encounter")]
-        [Label("バトル定義")] public PPBattleDefinition Battle;
-        // 添字が段(最下段を 0)。足りない段と 0 の段には出ない
-        [Label("段ごとの重み", true)] public List<float> FloorWeights = new();
-
-        public float GetWeight(int aFloor) => aFloor >= 0 && aFloor < FloorWeights.Count ? Mathf.Max(0f, FloorWeights[aFloor]) : 0f;
-
-        // 指定した段に出てくる候補か。ウェーブに敵が無ければ出さない
-        public bool IsAvailable(int aFloor) => Battle != null && GetWeight(aFloor) > 0f && Battle.HasEnemies;
+        // 通常戦以外は、すぐ前のマス・左隣・次の階層の全マス固定と同じ種類にしない
+        [InspectorName("重みで引く(並びの制限あり)")]
+        Weighted = 0,
+        [InspectorName("全マス固定(制限なし)")]
+        Fixed = 1,
     }
 
-    // 1 つのマップの形・マスの出現・敵の分布・ユニット獲得・開始時のパーティをまとめた定義
+    // 階層で起きるイベント 1 件分。通常戦・エリートではバトル定義を持つ
+    [Serializable]
+    public sealed class PPMapFloorEvent
+    {
+        [Label("種類")] public PPMapNodeType Type = PPMapNodeType.Battle;
+        [Label("バトル定義")] public PPBattleDefinition Battle;
+        [Label("重み")] [Min(0f)] public float Weight = 1f;
+
+        public bool IsBattle => Type is PPMapNodeType.Battle or PPMapNodeType.Elite;
+
+        // 引ける設定か。バトルはバトル定義とウェーブの敵が要り、スタート・ボスは階層のイベントにしない
+        public bool IsAvailable => Weight > 0f && Type switch
+        {
+            PPMapNodeType.Battle or PPMapNodeType.Elite => Battle != null && Battle.HasEnemies,
+            PPMapNodeType.Upgrade or PPMapNodeType.Recruit => true,
+            _ => false,
+        };
+    }
+
+    // 1 つの階層の設定。マスの種類とバトル定義は、イベントの重みで決める
+    [Serializable]
+    public sealed class PPMapFloor
+    {
+        // この階層のバトルで、出てくる敵の種類へ割り振るレベル
+        [Label("割り振るレベル")] [Min(0)] public int LevelPoints;
+        [Label("決め方")] public PPMapFloorPickMode PickMode = PPMapFloorPickMode.Weighted;
+        [Label("イベント", true)] public List<PPMapFloorEvent> Events = new();
+    }
+
+    // 1 つのマップの形・階層ごとのイベント・ボス・ユニット獲得・開始時のパーティをまとめた定義
     // 同じ定義と同じシードからは、いつも同じマップが作られる
     [CreateAssetMenu(fileName = "PMD_New", menuName = "Project-Pudding/Definition/PPMapDefinition")]
     public class PPMapDefinition : ScriptableObject
@@ -53,47 +76,18 @@ namespace PPCore
         [Header("マップ形状")]
         [Label("列数")] [Min(1)]
         [SerializeField] private int mWidth = 7;
-        // ボスの段を含まない段数
-        [Label("段数")] [Min(2)]
-        [SerializeField] private int mHeight = 15;
         // 最下段の始点から最上段へ引く経路の本数。多いほど枝分かれが増える
         [Label("経路の本数")] [Min(1)]
         [SerializeField] private int mPathCount = 6;
 
-        [Header("マスの出現")]
-        [Label("通常戦の重み")] [Min(0f)]
-        [SerializeField] private float mBattleWeight = 60f;
-        [Label("エリートの重み")] [Min(0f)]
-        [SerializeField] private float mEliteWeight = 16f;
-        [Label("強化の重み")] [Min(0f)]
-        [SerializeField] private float mUpgradeWeight = 14f;
-        [Label("ユニット獲得の重み")] [Min(0f)]
-        [SerializeField] private float mRecruitWeight = 10f;
-        // この段より下には、エリート・強化・ユニット獲得を出さない
-        [Label("特殊なマスが出始める段")] [Min(1)]
-        [SerializeField] private int mSpecialMinFloor = 5;
-        // この段は全マスがユニット獲得になる。-1 なら決め打ちしない
-        [Label("ユニット獲得が必ず出る段")] [Min(-1)]
-        [SerializeField] private int mRecruitFloor = 8;
-        // ボスの直前の段のマス
-        [Label("最上段のマス")]
-        [SerializeField] private PPMapNodeType mTopFloorType = PPMapNodeType.Upgrade;
-
-        // 候補の重みと割り振るレベルは、エンカウント調整のウィンドウで段ごとに直す
-        [Header("敵")]
+        // 階層とボスは、エンカウント調整のウィンドウで直す。添字 0 が 1 階層目で、並べた数が階層の数になる
+        [Header("階層")]
+        [Label("階層", true)]
+        [SerializeField] private List<PPMapFloor> mFloors = new();
         [Label("ボス")]
         [SerializeField] private PPBattleDefinition mBoss;
-        // 通常敵にはエリートでないバトル定義を、エリートにはエリートのバトル定義を置く
-        [Label("通常敵", true)]
-        [FormerlySerializedAs("mNormalEncounters")]
-        [SerializeField] private List<PPMapBattleEntry> mNormalBattles = new();
-        // 空ならエリートのマスは出さない
-        [Label("エリート", true)]
-        [FormerlySerializedAs("mEliteEncounters")]
-        [SerializeField] private List<PPMapBattleEntry> mEliteBattles = new();
-        // 添字が段(最下段を 0、段数の位置がボス)。その段のバトルで、出てくる敵の種類へ割り振るレベル
-        [Label("段ごとの割り振るレベル", true)]
-        [SerializeField] private List<int> mFloorLevels = new();
+        [Label("ボスの割り振るレベル")] [Min(0)]
+        [SerializeField] private int mBossLevelPoints;
 
         // このマップのバトルで道の左端に置く拠点。敵の拠点はバトル定義が持つ
         [Header("拠点")]
@@ -124,19 +118,12 @@ namespace PPCore
         public Sprite Thumbnail => mThumbnail;
         public string Description => mDescription;
         public int Width => mWidth;
-        public int Height => mHeight;
+        // スタートの段を含み、ボスの段を含まない段数。最下段(0)がスタートで、1 段目から階層を並べる
+        public int Height => Mathf.Max(2, mFloors.Count + 1);
         public int PathCount => mPathCount;
-        public float BattleWeight => mBattleWeight;
-        public float EliteWeight => mEliteWeight;
-        public float UpgradeWeight => mUpgradeWeight;
-        public float RecruitWeight => mRecruitWeight;
-        public int SpecialMinFloor => mSpecialMinFloor;
-        public int RecruitFloor => mRecruitFloor;
-        public PPMapNodeType TopFloorType => mTopFloorType;
-        public IReadOnlyList<PPMapBattleEntry> NormalBattles => mNormalBattles;
-        public IReadOnlyList<PPMapBattleEntry> EliteBattles => mEliteBattles;
+        public IReadOnlyList<PPMapFloor> Floors => mFloors;
         public PPBattleDefinition Boss => mBoss;
-        public IReadOnlyList<int> FloorLevels => mFloorLevels;
+        public int BossLevelPoints => Mathf.Max(0, mBossLevelPoints);
         public PPBaseSettings AllyBase => mAllyBase;
         public IReadOnlyList<PPUnitDefinition> RecruitCandidates => mRecruitCandidates;
         public int RecruitOfferCount => mRecruitOfferCount;
@@ -146,7 +133,7 @@ namespace PPCore
         /* Unity イベント */
 
 #if UNITY_EDITOR
-        // インスペクタで編集した時点で、欄とバトル定義の「エリート」の食い違いを警告する
+        // インスペクタで編集した時点で、イベントの種類とバトル定義の「エリート」の食い違いを警告する
         void OnValidate()
         {
             foreach (var message in FindMismatchedBattles())
@@ -162,32 +149,36 @@ namespace PPCore
 
         /* 問い合わせ */
 
-        // 深さ aDepth(= 段)のマスで、出てくる敵の種類へ割り振るレベル。表に無い深さは表の最後の値を使う
+        // 段 aFloor(1 から)の階層の設定。スタート・ボスの段と、並べた数を越える段は null
+        public PPMapFloor GetFloor(int aFloor) => aFloor >= 1 && aFloor <= mFloors.Count ? mFloors[aFloor - 1] : null;
+
+        // 深さ aDepth(= 段)のマスで、出てくる敵の種類へ割り振るレベル。ボスの段はボスの値
         public int GetLevelPoints(int aDepth)
         {
-            if (mFloorLevels.Count == 0) return 0;
-            return Mathf.Max(0, mFloorLevels[Mathf.Clamp(aDepth, 0, mFloorLevels.Count - 1)]);
+            if (aDepth >= Height) return BossLevelPoints;
+            var floor = GetFloor(aDepth);
+            return floor != null ? Mathf.Max(0, floor.LevelPoints) : 0;
         }
 
         // 新しく始めるときのシードを返す。固定しない場合は毎回違う値になる
         public int ResolveSeed() => mIsFixedSeed ? mSeed : new System.Random().Next();
 
-        // 通常敵の欄にエリートのバトル定義が、エリートの欄にエリートでないバトル定義が置かれていれば、その警告文を返す。無ければ空
+        // 通常戦のイベントにエリートのバトル定義が、エリートのイベントにエリートでないバトル定義が置かれていれば、その警告文を返す。無ければ空
         public List<string> FindMismatchedBattles()
         {
             var messages = new List<string>();
-            CollectMismatched(mNormalBattles, false, "通常敵", messages);
-            CollectMismatched(mEliteBattles, true, "エリート", messages);
-            return messages;
-        }
-
-        private void CollectMismatched(List<PPMapBattleEntry> aEntries, bool aIsElite, string aListName, List<string> aMessages)
-        {
-            foreach (var entry in aEntries)
+            for (int i = 0; i < mFloors.Count; i++)
             {
-                if (entry == null || entry.Battle == null || entry.Battle.IsElite == aIsElite) continue;
-                aMessages.Add($"マップ定義 {name} の「{aListName}」にあるバトル定義 {entry.Battle.name} は、エリートの設定が{(aIsElite ? "オフ" : "オン")}です。バトル定義の「エリート」か、置く欄を直してください");
+                if (mFloors[i] == null) continue;
+                foreach (var floorEvent in mFloors[i].Events)
+                {
+                    if (floorEvent == null || !floorEvent.IsBattle || floorEvent.Battle == null) continue;
+                    bool isElite = floorEvent.Type == PPMapNodeType.Elite;
+                    if (floorEvent.Battle.IsElite == isElite) continue;
+                    messages.Add($"マップ定義 {name} の {i + 1} 階層の「{(isElite ? "エリート" : "通常戦")}」にあるバトル定義 {floorEvent.Battle.name} は、エリートの設定が{(isElite ? "オフ" : "オン")}です。バトル定義の「エリート」か、イベントの種類を直してください");
+                }
             }
+            return messages;
         }
     }
 }

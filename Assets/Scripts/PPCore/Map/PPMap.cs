@@ -143,7 +143,7 @@ namespace PPCore
     }
 
     // マップ定義とシードからマップを作る。同じ定義とシードからは同じマップになる
-    // 経路は最下段の 1 マスから上へ交差しないように引き、最上段からボスの 1 マスへ集める。マスの種類と敵は段ごとの規則と重みで決める
+    // 経路は最下段の 1 マスから上へ交差しないように引き、最上段からボスの 1 マスへ集める。マスの種類と敵は階層ごとのイベントの重みで決める
     public static class PPMapGenerator
     {
         /* 定数 */
@@ -154,7 +154,7 @@ namespace PPCore
 
         /* 状態 */
 
-        // 欄とバトル定義の食い違いを警告し終えたマップ定義
+        // イベントの種類とバトル定義の食い違いを警告し終えたマップ定義
         private static readonly HashSet<PPMapDefinition> sWarnedDefinitions = new();
 
         /* 生成 */
@@ -228,36 +228,31 @@ namespace PPCore
 
         /* マスの種類 */
 
-        // 最下段はスタート、決め打ちの段はその種類、それ以外は重みで引く。バトルのマスにはバトル定義と敵も決める
+        // 最下段はスタート、それ以外は階層のイベントから引く。バトルのイベントならバトル定義も決める
         private static void AssignTypes(PPMap aMap, PPMapDefinition aDefinition, System.Random aRandom, List<string> aProblems)
         {
             if (aProblems != null) aProblems.AddRange(aDefinition.FindMismatchedBattles());
             else WarnMismatchedBattles(aDefinition);
             foreach (var node in aMap.AllNodes())
             {
-                if (node.Floor == 0) node.Type = PPMapNodeType.Start;
-                else if (node.Floor == aMap.Height - 1) node.Type = aDefinition.TopFloorType;
-                else if (node.Floor == aDefinition.RecruitFloor) node.Type = PPMapNodeType.Recruit;
-                else node.Type = PickType(aMap, node, aDefinition, aRandom);
-
-                if (node.Type == PPMapNodeType.Elite)
+                if (node.Floor == 0)
                 {
-                    node.Battle = PickBattle(aDefinition.EliteBattles, node.Floor, aRandom);
-                    // エリートの候補が無い段では通常戦にする
-                    if (node.Battle == null) node.Type = PPMapNodeType.Battle;
+                    node.Type = PPMapNodeType.Start;
+                    continue;
                 }
-                if (node.Type == PPMapNodeType.Battle)
+                var floorEvent = PickEvent(aMap, node, aDefinition, aRandom);
+                if (floorEvent == null)
                 {
-                    node.Battle = PickBattle(aDefinition.NormalBattles, node.Floor, aRandom);
-                    if (node.Battle == null)
-                    {
-                        Report(aProblems, $"{node.Floor} 段目に出せる通常敵がありません。マップ定義 {aDefinition.name} の「通常敵」で、この段の重みを 1 つ以上 0 より大きくしてください");
-                    }
+                    node.Type = PPMapNodeType.Battle;
+                    Report(aProblems, $"{node.Floor} 階層に引けるイベントがありません。マップ定義 {aDefinition.name} の {node.Floor} 階層に、重みが 0 より大きいイベントを足してください");
+                    continue;
                 }
+                node.Type = floorEvent.Type;
+                node.Battle = floorEvent.IsBattle ? floorEvent.Battle : null;
             }
         }
 
-        // 欄とバトル定義の「エリート」の食い違いを警告する。バトルから戻るたびに生成し直すため、同じ定義では Play 中に 1 回だけ出す
+        // イベントの種類とバトル定義の「エリート」の食い違いを警告する。バトルから戻るたびに生成し直すため、同じ定義では Play 中に 1 回だけ出す
         private static void WarnMismatchedBattles(PPMapDefinition aDefinition)
         {
             if (!sWarnedDefinitions.Add(aDefinition)) return;
@@ -271,37 +266,63 @@ namespace PPCore
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetWarnedDefinitions() => sWarnedDefinitions.Clear();
 
-        // 重みで種類を引き、序盤の特殊なマス・同じ経路での連続・同じ段の隣り合わせを避ける
-        private static PPMapNodeType PickType(PPMap aMap, PPMapNode aNode, PPMapDefinition aDefinition, System.Random aRandom)
+        // 階層のイベントを重みで引く。重みで引く階層では、通常戦以外が並びの制限に合うまで引き直し、合わなければ通常戦のイベントから引く
+        private static PPMapFloorEvent PickEvent(PPMap aMap, PPMapNode aNode, PPMapDefinition aDefinition, System.Random aRandom)
         {
+            var floor = aDefinition.GetFloor(aNode.Floor);
+            if (floor == null) return null;
+            if (floor.PickMode == PPMapFloorPickMode.Fixed) return Roll(floor.Events, false, aRandom);
+
+            var nextFloor = aDefinition.GetFloor(aNode.Floor + 1);
             for (int attempt = 0; attempt < PickAttemptCount; attempt++)
             {
-                var type = Roll(aDefinition, aRandom);
-                if (!IsSpecial(type)) return type;
-
-                if (aNode.Floor < aDefinition.SpecialMinFloor) continue;
-                // 最上段と同じ種類を、その 1 つ下の段に置かない
-                if (type == aDefinition.TopFloorType && aNode.Floor == aMap.Height - 2) continue;
-                if (HasParentOfType(aNode, type)) continue;
-                if (HasNeighborOfType(aMap, aNode, type)) continue;
-                return type;
+                var picked = Roll(floor.Events, false, aRandom);
+                if (picked == null) return null;
+                if (picked.Type == PPMapNodeType.Battle) return picked;
+                if (HasParentOfType(aNode, picked.Type)) continue;
+                if (HasNeighborOfType(aMap, aNode, picked.Type)) continue;
+                // 次の階層が全マス固定で同じ種類を出すなら、その手前には置かない
+                if (IsFixedWith(nextFloor, picked.Type)) continue;
+                return picked;
             }
-            return PPMapNodeType.Battle;
+            // 通常戦のイベントが無い階層では、制限を外して引く
+            return Roll(floor.Events, true, aRandom) ?? Roll(floor.Events, false, aRandom);
         }
 
-        private static PPMapNodeType Roll(PPMapDefinition aDefinition, System.Random aRandom)
+        // 引けるイベントから重みで 1 つ選ぶ。aBattleOnly なら通常戦だけから選ぶ。無ければ null
+        private static PPMapFloorEvent Roll(IReadOnlyList<PPMapFloorEvent> aEvents, bool aBattleOnly, System.Random aRandom)
         {
-            float total = aDefinition.BattleWeight + aDefinition.EliteWeight + aDefinition.UpgradeWeight + aDefinition.RecruitWeight;
-            if (total <= 0f) return PPMapNodeType.Battle;
+            float total = 0f;
+            foreach (var floorEvent in aEvents)
+            {
+                if (IsRollable(floorEvent, aBattleOnly)) total += floorEvent.Weight;
+            }
+            if (total <= 0f) return null;
 
             float v = (float)aRandom.NextDouble() * total;
-            if ((v -= aDefinition.BattleWeight) < 0f) return PPMapNodeType.Battle;
-            if ((v -= aDefinition.EliteWeight) < 0f) return PPMapNodeType.Elite;
-            if ((v -= aDefinition.UpgradeWeight) < 0f) return PPMapNodeType.Upgrade;
-            return PPMapNodeType.Recruit;
+            PPMapFloorEvent last = null;
+            foreach (var floorEvent in aEvents)
+            {
+                if (!IsRollable(floorEvent, aBattleOnly)) continue;
+                last = floorEvent;
+                if ((v -= floorEvent.Weight) < 0f) return floorEvent;
+            }
+            // 小数の誤差で最後まで引けなかったときは、最後のイベントにする
+            return last;
         }
 
-        private static bool IsSpecial(PPMapNodeType aType) => aType != PPMapNodeType.Battle;
+        private static bool IsRollable(PPMapFloorEvent aEvent, bool aBattleOnly) => aEvent != null && aEvent.IsAvailable && (!aBattleOnly || aEvent.Type == PPMapNodeType.Battle);
+
+        // 全マス固定の階層で、指定した種類のイベントを引くことがあるか
+        private static bool IsFixedWith(PPMapFloor aFloor, PPMapNodeType aType)
+        {
+            if (aFloor == null || aFloor.PickMode != PPMapFloorPickMode.Fixed) return false;
+            foreach (var floorEvent in aFloor.Events)
+            {
+                if (floorEvent != null && floorEvent.IsAvailable && floorEvent.Type == aType) return true;
+            }
+            return false;
+        }
 
         private static bool HasParentOfType(PPMapNode aNode, PPMapNodeType aType)
         {
@@ -321,28 +342,6 @@ namespace PPCore
                 if (neighbor != null && neighbor.Type == aType) return true;
             }
             return false;
-        }
-
-        // 段に出てくる候補から、その段の重みで 1 つ選ぶ。候補が無ければ null
-        private static PPBattleDefinition PickBattle(IReadOnlyList<PPMapBattleEntry> aEntries, int aFloor, System.Random aRandom)
-        {
-            float total = 0f;
-            foreach (var entry in aEntries)
-            {
-                if (entry != null && entry.IsAvailable(aFloor)) total += entry.GetWeight(aFloor);
-            }
-            if (total <= 0f) return null;
-
-            float v = (float)aRandom.NextDouble() * total;
-            PPBattleDefinition last = null;
-            foreach (var entry in aEntries)
-            {
-                if (entry == null || !entry.IsAvailable(aFloor)) continue;
-                last = entry.Battle;
-                if ((v -= entry.GetWeight(aFloor)) < 0f) return entry.Battle;
-            }
-            // 小数の誤差で最後まで引けなかったときは、最後の候補にする
-            return last;
         }
 
         /* ボス */
