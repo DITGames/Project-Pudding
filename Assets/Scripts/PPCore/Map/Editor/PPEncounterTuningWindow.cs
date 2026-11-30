@@ -35,7 +35,7 @@ namespace PPCore
         private static readonly string[] TypeColumnNames = { "通常戦", "エリート", "強化", "獲得" };
         private static readonly int[] EventTypeValues = { (int)PPMapNodeType.Battle, (int)PPMapNodeType.Elite, (int)PPMapNodeType.Upgrade, (int)PPMapNodeType.Recruit };
         private static readonly string[] EventTypeNames = { "通常戦", "エリート", "強化", "ユニット獲得" };
-        private static readonly string[] PickModeNames = { "重みで引く(並びの制限あり)", "全マス固定(制限なし)" };
+        private static readonly string[] PickModeNames = { "重みで引く(並びの制限あり)", "全マス固定(制限なし)", "全マス固定(1 マスに集める)" };
         private static readonly Color BattleColor = new(0.42f, 0.65f, 0.88f);
         private static readonly Color EliteColor = new(0.88f, 0.48f, 0.42f);
         private static readonly Color UpgradeColor = new(0.56f, 0.82f, 0.56f);
@@ -495,7 +495,7 @@ namespace PPCore
         {
             mChips.Clear();
             if (aFloor == null) return;
-            if (aFloor.PickMode == PPMapFloorPickMode.Fixed) mChips.Add(("全マス固定", Color.clear));
+            if (aFloor.IsFixed) mChips.Add((aFloor.IsMerged ? "1 マスに集める" : "全マス固定", Color.clear));
             foreach (var floorEvent in aFloor.Events)
             {
                 if (floorEvent == null) continue;
@@ -623,7 +623,7 @@ namespace PPCore
             if (GUI.Button(new Rect(buttonWidth * 3f, y, buttonWidth, LineHeight - 2f), "この階層を消す", EditorStyles.miniButtonRight)) Defer(() => DeleteFloor(aFloor));
             y += LineHeight + 8f;
 
-            GUI.Label(new Rect(0f, y, width, 80f), "並びの制限(重みで引くとき): 通常戦以外は、すぐ前のマス・左隣・次の階層の全マス固定と同じ種類にしない。引き直しても合わなければ通常戦から引く。\n全マス固定は制限なしで引く(1 つだけ置けば、その階層は全部それになる)。上へ・下へはレベルごと動く", EditorStyles.wordWrappedMiniLabel);
+            GUI.Label(new Rect(0f, y, width, 80f), "並びの制限(重みで引くとき): 通常戦以外は、すぐ前のマス・左隣・次の階層の全マス固定と同じ種類にしない。引き直しても合わなければ通常戦から引く。\n全マス固定は制限なしで引く(1 つだけ置けば、その階層は全部それになる)。1 マスに集めると、その階層は中央の 1 マスになり、すべての経路が通る。上へ・下へはレベルごと動く", EditorStyles.wordWrappedMiniLabel);
             GUI.EndScrollView();
         }
 

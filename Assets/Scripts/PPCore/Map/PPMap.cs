@@ -167,7 +167,7 @@ namespace PPCore
 
             // すべての経路を最下段の中央の 1 マスから始め、そこから枝分かれさせる
             int startColumn = (map.Width - 1) / 2;
-            for (int i = 0; i < aDefinition.PathCount; i++) CreatePath(map, startColumn, random);
+            for (int i = 0; i < aDefinition.PathCount; i++) CreatePath(map, aDefinition, startColumn, random);
             map.Start = map.Get(new Vector2Int(0, startColumn));
 
             AssignTypes(map, aDefinition, random, aProblems);
@@ -182,14 +182,16 @@ namespace PPCore
 
         /* 経路 */
 
-        private static void CreatePath(PPMap aMap, int aStartColumn, System.Random aRandom)
+        // 最下段から最上段まで 1 段ずつ進む。1 マスに集める階層では、どの列からでも中央の列のマスへ進む
+        private static void CreatePath(PPMap aMap, PPMapDefinition aDefinition, int aStartColumn, System.Random aRandom)
         {
             int x = aStartColumn;
             var current = aMap.GetOrCreate(0, x);
 
             for (int floor = 0; floor < aMap.Height - 1; floor++)
             {
-                int nextX = ChooseNextColumn(aMap, floor, x, aRandom);
+                bool isMerged = aDefinition.GetFloor(floor + 1)?.IsMerged ?? false;
+                int nextX = isMerged ? aStartColumn : ChooseNextColumn(aMap, floor, x, aRandom);
                 var next = aMap.GetOrCreate(floor + 1, nextX);
                 current.Connect(next);
                 current = next;
@@ -271,7 +273,7 @@ namespace PPCore
         {
             var floor = aDefinition.GetFloor(aNode.Floor);
             if (floor == null) return null;
-            if (floor.PickMode == PPMapFloorPickMode.Fixed) return Roll(floor.Events, false, aRandom);
+            if (floor.IsFixed) return Roll(floor.Events, false, aRandom);
 
             var nextFloor = aDefinition.GetFloor(aNode.Floor + 1);
             for (int attempt = 0; attempt < PickAttemptCount; attempt++)
@@ -316,7 +318,7 @@ namespace PPCore
         // 全マス固定の階層で、指定した種類のイベントを引くことがあるか
         private static bool IsFixedWith(PPMapFloor aFloor, PPMapNodeType aType)
         {
-            if (aFloor == null || aFloor.PickMode != PPMapFloorPickMode.Fixed) return false;
+            if (aFloor == null || !aFloor.IsFixed) return false;
             foreach (var floorEvent in aFloor.Events)
             {
                 if (floorEvent != null && floorEvent.IsAvailable && floorEvent.Type == aType) return true;

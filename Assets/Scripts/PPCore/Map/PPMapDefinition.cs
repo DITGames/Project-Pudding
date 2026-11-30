@@ -22,6 +22,9 @@ namespace PPCore
         Weighted = 0,
         [InspectorName("全マス固定(制限なし)")]
         Fixed = 1,
+        // 全マス固定と同じ引き方で、その階層のマスを中央の列の 1 マスにして、すべての経路をそこへ集める
+        [InspectorName("全マス固定(1 マスに集める)")]
+        FixedMerged = 2,
     }
 
     // 階層で起きるイベント 1 件分。通常戦・エリートではバトル定義を持つ
@@ -51,6 +54,10 @@ namespace PPCore
         [Label("割り振るレベル")] [Min(0)] public int LevelPoints;
         [Label("決め方")] public PPMapFloorPickMode PickMode = PPMapFloorPickMode.Weighted;
         [Label("イベント", true)] public List<PPMapFloorEvent> Events = new();
+
+        // 並びの制限なしで引く階層か
+        public bool IsFixed => PickMode is PPMapFloorPickMode.Fixed or PPMapFloorPickMode.FixedMerged;
+        public bool IsMerged => PickMode == PPMapFloorPickMode.FixedMerged;
     }
 
     // 1 つのマップの形・階層ごとのイベント・ボス・ユニット獲得・開始時のパーティをまとめた定義

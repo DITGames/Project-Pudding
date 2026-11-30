@@ -107,7 +107,7 @@ PPCore/
 - `PPEffectDefinition`（状態異常・バフデバフ。振る舞いのリストで組み立てる）
 - パーティは定義アセットを持たず、`PPPartyMemberEntry`（ユニットとレベル）の一覧をマップ定義の初期パーティ・`PPBattleRunner` の味方パーティに直接並べる。最大 `PPPartyFactory.MaxMembers` = 10 体で、マップの編成も同じ 10 枠
 - `PPUnitVisualDefinition`、マップの定義（`PPMapDefinition`）、ステージ選択に並べるマップの一覧（`PPMapListDefinition`）
-- `PPBattleDefinition` はバトル定義（1 回のバトルの中身。ウェーブ・敵拠点・道の長さ・エリートか）。マップ定義の階層のイベント（通常戦・エリート）とボスに割り当てる。マップ定義は階層（`PPMapFloor`）の一覧を持ち、並べた数が階層の数になる。階層ごとに「割り振るレベル」「決め方（`PPMapFloorPickMode`。重みで引く = 通常戦以外はすぐ前のマス・左隣・次の階層の全マス固定と同じ種類にしない、合わなければ通常戦から引く / 全マス固定 = 制限なしで引く）」「イベント（`PPMapFloorEvent`。種類・バトル定義・重み）」を持ち、マップ生成（`PPMapGenerator`）はこれだけでマスの種類とバトル定義を決める。エンカウント調整のウィンドウで直す。名前は Map（マップの周回。`PPMapDefinition`・`PPMapProgress`・`PPMapRunner`・マスのイベント `IPPMapEvent` など）> Battle（1 回のバトル）> Stage（ユニットが戦う場所。道・拠点・背景。`PPStageUnitView` など）の段階で付ける。画面をまたいで使う一覧・札の部品は `PPMenuListBase`・`PPUnitCard` など
+- `PPBattleDefinition` はバトル定義（1 回のバトルの中身。ウェーブ・敵拠点・道の長さ・エリートか）。マップ定義の階層のイベント（通常戦・エリート）とボスに割り当てる。マップ定義は階層（`PPMapFloor`）の一覧を持ち、並べた数が階層の数になる。階層ごとに「割り振るレベル」「決め方（`PPMapFloorPickMode`。重みで引く = 通常戦以外はすぐ前のマス・左隣・次の階層の全マス固定と同じ種類にしない、合わなければ通常戦から引く / 全マス固定 = 制限なしで引く / 全マス固定(1 マスに集める) = 制限なしで引き、その階層を中央の列の 1 マスにしてすべての経路をそこへ集める）」「イベント（`PPMapFloorEvent`。種類・バトル定義・重み）」を持ち、マップ生成（`PPMapGenerator`）はこれだけでマスの種類とバトル定義を決める。エンカウント調整のウィンドウで直す。名前は Map（マップの周回。`PPMapDefinition`・`PPMapProgress`・`PPMapRunner`・マスのイベント `IPPMapEvent` など）> Battle（1 回のバトル）> Stage（ユニットが戦う場所。道・拠点・背景。`PPStageUnitView` など）の段階で付ける。画面をまたいで使う一覧・札の部品は `PPMenuListBase`・`PPUnitCard` など
 - `PPCatalogAsset<T>` 派生（`PPUnitCatalog` 等）が ID → アセットの解決を担う。ID 重複は `Debug.LogError` で検出される
 
 `CreateAssetMenu` の menuName は **`Project-Pudding/<カテゴリ>/<型名>`** で統一（`Definition` / `Effect` / `Catalog` / `Battle` / `Settings`）。
