@@ -30,6 +30,8 @@ namespace PPCore
         private const float BottomHeight = 150f;
         private const int MaxMapCount = 100000;
         private const float NewEventWeight = 10f;
+        // 正規化したときの重みの合計
+        private const float NormalizedWeightTotal = 100f;
         // 一覧の「マスの種類」に並べる種類
         private static readonly PPMapNodeType[] TypeColumns = { PPMapNodeType.Battle, PPMapNodeType.Elite, PPMapNodeType.Upgrade, PPMapNodeType.Recruit };
         private static readonly string[] TypeColumnNames = { "通常戦", "エリート", "強化", "獲得" };
@@ -56,8 +58,6 @@ namespace PPCore
         [SerializeField] private int mLevelFrom = 1;
         [SerializeField] private int mLevelTo = 1;
         [SerializeField] private int mLevelStep = 1;
-        [SerializeField] private int mCopyFrom = 1;
-        [SerializeField] private int mCopyTo = 1;
         private SerializedObject mSerialized;
         private PPEncounterReport mReport;
         // 集計した後に設定を変えたか
@@ -214,30 +214,39 @@ namespace PPCore
             Commit();
         }
 
-        // 階層の決め方とイベントを、別の階層へ写す。割り振るレベルは写さない
-        private void CopyFloor(int aSource, int aFrom, int aTo)
+        // 階層 aSource の決め方とイベントを、階層 aTarget へ写す。割り振るレベルは写さない
+        private void CopyFloor(int aSource, int aTarget)
         {
             var floors = mSerialized.FindProperty("mFloors");
-            if (aSource < 1 || aSource > floors.arraySize) return;
+            if (aSource < 1 || aSource > floors.arraySize || aTarget < 1 || aTarget > floors.arraySize || aSource == aTarget) return;
             var source = floors.GetArrayElementAtIndex(aSource - 1);
             var sourceEvents = source.FindPropertyRelative("Events");
-            int from = Mathf.Clamp(Mathf.Min(aFrom, aTo), 1, floors.arraySize);
-            int to = Mathf.Clamp(Mathf.Max(aFrom, aTo), 1, floors.arraySize);
-            for (int floor = from; floor <= to; floor++)
+            var target = floors.GetArrayElementAtIndex(aTarget - 1);
+            target.FindPropertyRelative("PickMode").enumValueIndex = source.FindPropertyRelative("PickMode").enumValueIndex;
+            var events = target.FindPropertyRelative("Events");
+            events.arraySize = sourceEvents.arraySize;
+            for (int i = 0; i < sourceEvents.arraySize; i++)
             {
-                if (floor == aSource) continue;
-                var target = floors.GetArrayElementAtIndex(floor - 1);
-                target.FindPropertyRelative("PickMode").enumValueIndex = source.FindPropertyRelative("PickMode").enumValueIndex;
-                var events = target.FindPropertyRelative("Events");
-                events.arraySize = sourceEvents.arraySize;
-                for (int i = 0; i < sourceEvents.arraySize; i++)
-                {
-                    var sourceEvent = sourceEvents.GetArrayElementAtIndex(i);
-                    var targetEvent = events.GetArrayElementAtIndex(i);
-                    targetEvent.FindPropertyRelative("Type").intValue = sourceEvent.FindPropertyRelative("Type").intValue;
-                    targetEvent.FindPropertyRelative("Battle").objectReferenceValue = sourceEvent.FindPropertyRelative("Battle").objectReferenceValue;
-                    targetEvent.FindPropertyRelative("Weight").floatValue = sourceEvent.FindPropertyRelative("Weight").floatValue;
-                }
+                var sourceEvent = sourceEvents.GetArrayElementAtIndex(i);
+                var targetEvent = events.GetArrayElementAtIndex(i);
+                targetEvent.FindPropertyRelative("Type").intValue = sourceEvent.FindPropertyRelative("Type").intValue;
+                targetEvent.FindPropertyRelative("Battle").objectReferenceValue = sourceEvent.FindPropertyRelative("Battle").objectReferenceValue;
+                targetEvent.FindPropertyRelative("Weight").floatValue = sourceEvent.FindPropertyRelative("Weight").floatValue;
+            }
+            Commit();
+        }
+
+        // 階層のイベントの重みを、比を保ったまま合計 100 にそろえる。合計が 0 なら何もしない
+        private void NormalizeWeights(int aFloor)
+        {
+            var events = GetFloorProperty(aFloor).FindPropertyRelative("Events");
+            float total = 0f;
+            for (int i = 0; i < events.arraySize; i++) total += Mathf.Max(0f, events.GetArrayElementAtIndex(i).FindPropertyRelative("Weight").floatValue);
+            if (total <= 0f) return;
+            for (int i = 0; i < events.arraySize; i++)
+            {
+                var weight = events.GetArrayElementAtIndex(i).FindPropertyRelative("Weight");
+                weight.floatValue = Mathf.Round(Mathf.Max(0f, weight.floatValue) / total * NormalizedWeightTotal * 100f) / 100f;
             }
             Commit();
         }
@@ -537,8 +546,8 @@ namespace PPCore
 
             // 見出しと前後の階層への移動
             GUI.Label(new Rect(0f, y, 200f, LineHeight), $"{aFloor} 階層目", EditorStyles.boldLabel);
-            if (GUI.Button(new Rect(width - 150f, y, 72f, LineHeight - 2f), "◀ 前", EditorStyles.miniButtonLeft) && aFloor > 1) Defer(() => mSelectedFloor = aFloor - 1);
-            if (GUI.Button(new Rect(width - 78f, y, 72f, LineHeight - 2f), "次 ▶", EditorStyles.miniButtonRight)) Defer(() => mSelectedFloor = aFloor + 1);
+            if (GUI.Button(new Rect(width - 190f, y, 92f, LineHeight - 2f), "◀ 前の階層", EditorStyles.miniButtonLeft) && aFloor > 1) Defer(() => mSelectedFloor = aFloor - 1);
+            if (GUI.Button(new Rect(width - 98f, y, 92f, LineHeight - 2f), "次の階層 ▶", EditorStyles.miniButtonRight)) Defer(() => mSelectedFloor = aFloor + 1);
             y += LineHeight + 4f;
 
             var level = floorProperty.FindPropertyRelative("LevelPoints");
@@ -564,36 +573,30 @@ namespace PPCore
             {
                 DrawEventRow(new Rect(0f, y, width, LineHeight - 2f), aFloor, floor, events.GetArrayElementAtIndex(i), i, typeWidth, battleWidth);
             }
-            if (GUI.Button(new Rect(0f, y + 2f, 140f, LineHeight - 2f), "＋ イベントを足す", EditorStyles.miniButton)) Defer(() => AddEvent(aFloor));
+            if (GUI.Button(new Rect(0f, y + 2f, 140f, LineHeight - 2f), "＋ イベントを追加", EditorStyles.miniButton)) Defer(() => AddEvent(aFloor));
+            using (new EditorGUI.DisabledScope(events.arraySize == 0))
+            {
+                if (GUI.Button(new Rect(144f, y + 2f, 160f, LineHeight - 2f), new GUIContent("重みを正規化(合計 100)", "比を保ったまま、重みの合計を 100 にそろえる"), EditorStyles.miniButton)) Defer(() => NormalizeWeights(aFloor));
+            }
             y += LineHeight + 10f;
 
-            // 中身を写す操作
+            // 隣の階層の決め方とイベントを写す操作。割り振るレベルは写さない
             using (new EditorGUI.DisabledScope(aFloor <= 1))
             {
-                if (GUI.Button(new Rect(0f, y, 170f, LineHeight - 2f), "1 つ上の階層と同じにする", EditorStyles.miniButton)) Defer(() => CopyFloor(aFloor - 1, aFloor, aFloor));
+                if (GUI.Button(new Rect(0f, y, 140f, LineHeight - 2f), "上の階層をコピー", EditorStyles.miniButtonLeft)) Defer(() => CopyFloor(aFloor - 1, aFloor));
             }
-            y += LineHeight;
-            if (GUI.Button(new Rect(0f, y, 110f, LineHeight - 2f), "この階層を写す →", EditorStyles.miniButton))
+            using (new EditorGUI.DisabledScope(aFloor >= FloorCount))
             {
-                int copyFrom = mCopyFrom;
-                int copyTo = mCopyTo;
-                Defer(() => CopyFloor(aFloor, copyFrom, copyTo));
+                if (GUI.Button(new Rect(140f, y, 140f, LineHeight - 2f), "下の階層をコピー", EditorStyles.miniButtonRight)) Defer(() => CopyFloor(aFloor + 1, aFloor));
             }
-            mCopyFrom = EditorGUI.IntField(new Rect(114f, y + 1f, 34f, LineHeight - 3f), mCopyFrom);
-            GUI.Label(new Rect(150f, y, 20f, LineHeight), "〜");
-            mCopyTo = EditorGUI.IntField(new Rect(170f, y + 1f, 34f, LineHeight - 3f), mCopyTo);
-            GUI.Label(new Rect(208f, y, 120f, LineHeight), "階層へ(決め方とイベント)", EditorStyles.miniLabel);
             y += LineHeight + 6f;
 
             // 階層そのものの操作
             float buttonWidth = (width - 12f) / 4f;
-            if (GUI.Button(new Rect(0f, y, buttonWidth, LineHeight - 2f), "下に複製を足す", EditorStyles.miniButtonLeft)) Defer(() => InsertFloor(aFloor));
-            if (GUI.Button(new Rect(buttonWidth, y, buttonWidth, LineHeight - 2f), "上へ", EditorStyles.miniButtonMid)) Defer(() => MoveFloor(aFloor, -1));
-            if (GUI.Button(new Rect(buttonWidth * 2f, y, buttonWidth, LineHeight - 2f), "下へ", EditorStyles.miniButtonMid)) Defer(() => MoveFloor(aFloor, 1));
+            if (GUI.Button(new Rect(0f, y, buttonWidth, LineHeight - 2f), "下にコピーを作成", EditorStyles.miniButtonLeft)) Defer(() => InsertFloor(aFloor));
+            if (GUI.Button(new Rect(buttonWidth, y, buttonWidth, LineHeight - 2f), "上と入れ替え", EditorStyles.miniButtonMid)) Defer(() => MoveFloor(aFloor, -1));
+            if (GUI.Button(new Rect(buttonWidth * 2f, y, buttonWidth, LineHeight - 2f), "下と入れ替え", EditorStyles.miniButtonMid)) Defer(() => MoveFloor(aFloor, 1));
             if (GUI.Button(new Rect(buttonWidth * 3f, y, buttonWidth, LineHeight - 2f), "この階層を消す", EditorStyles.miniButtonRight)) Defer(() => DeleteFloor(aFloor));
-            y += LineHeight + 8f;
-
-            GUI.Label(new Rect(0f, y, width, 80f), "並びの制限(重みで引くとき): 通常戦以外は、すぐ前のマス・左隣・次の階層の全マス固定と同じ種類にしない。引き直しても合わなければ通常戦から引く。\n全マス固定は制限なしで引く(1 つだけ置けば、その階層は全部それになる)。1 マスに集めると、その階層は中央の 1 マスになり、すべての経路が通る。上へ・下へはレベルごと動く", EditorStyles.wordWrappedMiniLabel);
             GUI.EndScrollView();
         }
 
