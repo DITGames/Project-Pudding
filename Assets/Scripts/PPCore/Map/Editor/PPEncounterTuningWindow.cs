@@ -51,7 +51,6 @@ namespace PPCore
 
         [SerializeField] private PPMapDefinition mDefinition;
         [SerializeField] private int mMapCount = 1000;
-        [SerializeField] private bool mIsGrouped = true;
         // 選んでいる段。1 からが階層、段数の位置がボス、0 は選んでいない
         [SerializeField] private int mSelectedFloor = 1;
         [SerializeField] private int mLevelFrom = 1;
@@ -323,7 +322,6 @@ namespace PPCore
                     GUILayout.Label($"{FloorCount} 階層 + ボス × {mDefinition.Width} 列", EditorStyles.miniLabel);
                     int problemCount = mSettingProblems.Count + (mReport?.GenerateProblems.Count ?? 0);
                     GUILayout.Label(problemCount > 0 ? $"⚠ 気になる点 {problemCount}" : "気になる点 0", EditorStyles.miniLabel);
-                    mIsGrouped = GUILayout.Toggle(mIsGrouped, "同じイベントの階層をまとめる", EditorStyles.toolbarButton);
                     int last = FloorCount;
                     if (GUILayout.Button("＋ 階層を末尾に足す", EditorStyles.toolbarButton)) Defer(() => InsertFloor(last));
                 }
@@ -367,12 +365,11 @@ namespace PPCore
             float listWidth = Mathf.Max(200f, position.width - RightWidth - 8f);
             float fixedWidth = FloorColumnWidth + LevelColumnWidth + TypeColumnWidth * TypeColumns.Length + DifficultyColumnWidth;
             float eventWidth = Mathf.Max(EventColumnMinWidth, listWidth - fixedWidth - 20f);
-            var groups = BuildGroups();
-            var heights = new float[groups.Count];
+            var heights = new float[FloorCount];
             float tableHeight = HeaderHeight * 2f + RowMinHeight + 24f;
-            for (int i = 0; i < groups.Count; i++)
+            for (int i = 0; i < FloorCount; i++)
             {
-                heights[i] = GetRowHeight(groups[i].x, eventWidth);
+                heights[i] = GetRowHeight(i + 1, eventWidth);
                 tableHeight += heights[i];
             }
 
@@ -380,41 +377,14 @@ namespace PPCore
             var area = GUILayoutUtility.GetRect(fixedWidth + eventWidth, tableHeight);
             DrawListHeader(area.x, area.y, eventWidth);
             float y = area.y + HeaderHeight * 2f;
-            for (int i = 0; i < groups.Count; i++)
+            for (int i = 0; i < FloorCount; i++)
             {
-                DrawFloorRow(new Rect(area.x, y, fixedWidth + eventWidth, heights[i]), groups[i].x, groups[i].y, eventWidth);
+                DrawFloorRow(new Rect(area.x, y, fixedWidth + eventWidth, heights[i]), i + 1, eventWidth);
                 y += heights[i];
             }
             DrawBossRow(new Rect(area.x, y, fixedWidth + eventWidth, RowMinHeight), eventWidth);
             GUI.Label(new Rect(area.x, y + RowMinHeight + 2f, fixedWidth + eventWidth, 20f), "行を押すと右の欄でその階層を直す。% は設定の確率、括弧の中は集計の実測。色の線 = 種類(青 通常戦・赤 エリート・緑 強化・黄 獲得)", EditorStyles.miniLabel);
             EditorGUILayout.EndScrollView();
-        }
-
-        // 中身(決め方とイベント)が同じで続く階層を 1 行にまとめた範囲。まとめないときは 1 階層ずつ
-        private List<Vector2Int> BuildGroups()
-        {
-            var groups = new List<Vector2Int>();
-            for (int floor = 1; floor <= FloorCount; floor++)
-            {
-                if (mIsGrouped && groups.Count > 0 && IsSameContent(groups[^1].y, floor)) groups[^1] = new Vector2Int(groups[^1].x, floor);
-                else groups.Add(new Vector2Int(floor, floor));
-            }
-            return groups;
-        }
-
-        private bool IsSameContent(int aFloorA, int aFloorB)
-        {
-            var a = mDefinition.GetFloor(aFloorA);
-            var b = mDefinition.GetFloor(aFloorB);
-            if (a == null || b == null || a.PickMode != b.PickMode || a.Events.Count != b.Events.Count) return false;
-            for (int i = 0; i < a.Events.Count; i++)
-            {
-                var x = a.Events[i];
-                var y = b.Events[i];
-                if (x == null || y == null) return x == y;
-                if (x.Type != y.Type || x.Battle != y.Battle || !Mathf.Approximately(x.Weight, y.Weight)) return false;
-            }
-            return true;
         }
 
         private void DrawListHeader(float aX, float aY, float aEventWidth)
@@ -431,15 +401,15 @@ namespace PPCore
             HeaderCell(new Rect(x, aY, DifficultyColumnWidth, HeaderHeight * 2f), "難易度\n平均");
         }
 
-        private void DrawFloorRow(Rect aRect, int aFrom, int aTo, float aEventWidth)
+        private void DrawFloorRow(Rect aRect, int aFloor, float aEventWidth)
         {
-            HandleRowClick(aRect, aFrom);
-            if (mSelectedFloor >= aFrom && mSelectedFloor <= aTo) EditorGUI.DrawRect(aRect, SelectedRowColor);
-            var floor = mDefinition.GetFloor(aFrom);
+            HandleRowClick(aRect, aFloor);
+            if (mSelectedFloor == aFloor) EditorGUI.DrawRect(aRect, SelectedRowColor);
+            var floor = mDefinition.GetFloor(aFloor);
             float x = aRect.x;
-            GridCell(new Rect(x, aRect.y, FloorColumnWidth, aRect.height), FormatRange(aFrom, aTo));
+            GridCell(new Rect(x, aRect.y, FloorColumnWidth, aRect.height), aFloor.ToString());
             x += FloorColumnWidth;
-            GridCell(new Rect(x, aRect.y, LevelColumnWidth, aRect.height), FormatRange(mDefinition.GetLevelPoints(aFrom), mDefinition.GetLevelPoints(aTo)));
+            GridCell(new Rect(x, aRect.y, LevelColumnWidth, aRect.height), mDefinition.GetLevelPoints(aFloor).ToString());
             x += LevelColumnWidth;
 
             var eventRect = new Rect(x, aRect.y, aEventWidth, aRect.height);
@@ -457,10 +427,10 @@ namespace PPCore
             for (int i = 0; i < TypeColumns.Length; i++, x += TypeColumnWidth)
             {
                 float chance = PPEncounterSimulator.GetTypeChance(floor, TypeColumns[i]);
-                float measured = mReport != null ? mReport.GetTypeRatio(aFrom, aTo, TypeColumns[i]) : -1f;
+                float measured = mReport != null ? mReport.GetTypeRatio(aFloor, aFloor, TypeColumns[i]) : -1f;
                 DrawValueCell(new Rect(x, aRect.y, TypeColumnWidth, aRect.height), chance > 0f ? FormatPercent(chance) : "—", measured > 0f ? $"({Mathf.RoundToInt(measured * 100f)})" : null);
             }
-            float difficulty = mReport != null ? mReport.GetDifficultyAverage(aFrom, aTo) : -1f;
+            float difficulty = mReport != null ? mReport.GetDifficultyAverage(aFloor, aFloor) : -1f;
             GridCell(new Rect(x, aRect.y, DifficultyColumnWidth, aRect.height), difficulty >= 0f ? difficulty.ToString("0.#") : "—");
         }
 
@@ -749,7 +719,7 @@ namespace PPCore
 
         /* 選択 */
 
-        // 一覧の行を押したら、その階層(まとめた行なら先頭の階層)を右の欄で直す
+        // 一覧の行を押したら、その階層を右の欄で直す
         private void HandleRowClick(Rect aRect, int aFloor)
         {
             var e = Event.current;
@@ -809,8 +779,6 @@ namespace PPCore
             if (aBattle == null) return "(未設定)";
             return aBattle.name.StartsWith("PBD_") ? aBattle.name.Substring(4) : aBattle.name;
         }
-
-        private static string FormatRange(int aFrom, int aTo) => aFrom == aTo ? aFrom.ToString() : $"{aFrom}〜{aTo}";
 
         private static string FormatPercent(float aRatio) => $"{Mathf.RoundToInt(aRatio * 100f)}%";
 
