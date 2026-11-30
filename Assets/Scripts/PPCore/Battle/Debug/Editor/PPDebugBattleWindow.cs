@@ -6,6 +6,7 @@
  * @brief 味方パーティを組み、バトル定義を読み込んで S_Battle を始めるデバッグバトルのウィンドウ
  * =====================================*/
 
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -79,6 +80,28 @@ namespace PPCore
 
         [MenuItem("Window/Project-Pudding/デバッグバトル")]
         public static void Open() => GetWindow<PPDebugBattleWindow>("デバッグバトル");
+
+        // バトル定義・割り振るレベル・層の深さを入れて開く。味方が 1 体もいなければ aAllies を並べる
+        public static void OpenWith(PPBattleDefinition aBattle, int aLevelPoints, int aDepth, IReadOnlyList<PPPartyMemberEntry> aAllies)
+        {
+            var window = GetWindow<PPDebugBattleWindow>("デバッグバトル");
+            var settings = window.mSettings;
+            settings.BattleGuid = GetGuid(aBattle);
+            settings.LevelPoints = Mathf.Max(0, aLevelPoints);
+            settings.Depth = Mathf.Max(0, aDepth);
+            if (!settings.Allies.Exists(m => !string.IsNullOrEmpty(m.UnitGuid)) && aAllies != null)
+            {
+                settings.Allies.Clear();
+                foreach (var member in aAllies)
+                {
+                    if (member?.Unit == null || settings.Allies.Count >= PPPartyFactory.MaxMembers) continue;
+                    settings.Allies.Add(new PPDebugBattleMember { UnitGuid = GetGuid(member.Unit), Level = Mathf.Max(1, member.Level) });
+                }
+            }
+            window.SaveSettings();
+            window.Repaint();
+            window.Focus();
+        }
 
         /* Unity イベント */
 
