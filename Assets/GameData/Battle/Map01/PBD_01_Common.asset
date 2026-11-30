@@ -164,5 +164,3 @@ MonoBehaviour:
     mTypeAttribute: 0
   mFieldLength: 30
   mIsElite: 0
-  mMinFloor: 0
-  mMaxFloor: 6

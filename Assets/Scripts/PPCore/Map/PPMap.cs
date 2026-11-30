@@ -159,7 +159,8 @@ namespace PPCore
 
         /* 生成 */
 
-        public static PPMap Generate(PPMapDefinition aDefinition, int aSeed)
+        // aProblems を渡すと、設定の誤りをコンソールに出さずにそこへ集める。調整ツールが何度も作って集計するときに使う
+        public static PPMap Generate(PPMapDefinition aDefinition, int aSeed, List<string> aProblems = null)
         {
             var random = new System.Random(aSeed);
             var map = new PPMap(aDefinition.Width, aDefinition.Height);
@@ -169,8 +170,8 @@ namespace PPCore
             for (int i = 0; i < aDefinition.PathCount; i++) CreatePath(map, startColumn, random);
             map.Start = map.Get(new Vector2Int(0, startColumn));
 
-            AssignTypes(map, aDefinition, random);
-            CreateBoss(map, aDefinition);
+            AssignTypes(map, aDefinition, random, aProblems);
+            CreateBoss(map, aDefinition, aProblems);
 
             foreach (var node in map.AllNodes())
             {
@@ -228,9 +229,10 @@ namespace PPCore
         /* マスの種類 */
 
         // 最下段はスタート、決め打ちの段はその種類、それ以外は重みで引く。バトルのマスにはバトル定義と敵も決める
-        private static void AssignTypes(PPMap aMap, PPMapDefinition aDefinition, System.Random aRandom)
+        private static void AssignTypes(PPMap aMap, PPMapDefinition aDefinition, System.Random aRandom, List<string> aProblems)
         {
-            WarnMismatchedBattles(aDefinition);
+            if (aProblems != null) aProblems.AddRange(aDefinition.FindMismatchedBattles());
+            else WarnMismatchedBattles(aDefinition);
             foreach (var node in aMap.AllNodes())
             {
                 if (node.Floor == 0) node.Type = PPMapNodeType.Start;
@@ -249,7 +251,7 @@ namespace PPCore
                     node.Battle = PickBattle(aDefinition.NormalBattles, node.Floor, aRandom);
                     if (node.Battle == null)
                     {
-                        CustomConsoleLog.Error(LogTag, $"{node.Floor} 段目に出せる通常敵がありません。マップ定義 {aDefinition.name} の「通常敵」に、この段を含む遭遇を足してください");
+                        Report(aProblems, $"{node.Floor} 段目に出せる通常敵がありません。マップ定義 {aDefinition.name} の「通常敵」で、この段の重みを 1 つ以上 0 より大きくしてください");
                     }
                 }
             }
@@ -321,13 +323,13 @@ namespace PPCore
             return false;
         }
 
-        // 段に出てくる候補から、重みで 1 つ選ぶ。候補が無ければ null
+        // 段に出てくる候補から、その段の重みで 1 つ選ぶ。候補が無ければ null
         private static PPBattleDefinition PickBattle(IReadOnlyList<PPMapBattleEntry> aEntries, int aFloor, System.Random aRandom)
         {
             float total = 0f;
             foreach (var entry in aEntries)
             {
-                if (entry != null && entry.IsAvailable(aFloor)) total += entry.Weight;
+                if (entry != null && entry.IsAvailable(aFloor)) total += entry.GetWeight(aFloor);
             }
             if (total <= 0f) return null;
 
@@ -337,7 +339,7 @@ namespace PPCore
             {
                 if (entry == null || !entry.IsAvailable(aFloor)) continue;
                 last = entry.Battle;
-                if ((v -= entry.Weight) < 0f) return entry.Battle;
+                if ((v -= entry.GetWeight(aFloor)) < 0f) return entry.Battle;
             }
             // 小数の誤差で最後まで引けなかったときは、最後の候補にする
             return last;
@@ -346,7 +348,7 @@ namespace PPCore
         /* ボス */
 
         // 最上段のすべてのマスから、中央の列に置いたボスへつなぐ
-        private static void CreateBoss(PPMap aMap, PPMapDefinition aDefinition)
+        private static void CreateBoss(PPMap aMap, PPMapDefinition aDefinition, List<string> aProblems)
         {
             var boss = new PPMapNode(aMap.Height, (aMap.Width - 1) / 2)
             {
@@ -356,10 +358,19 @@ namespace PPCore
             aMap.Boss = boss;
             if (boss.Battle == null)
             {
-                CustomConsoleLog.Error(LogTag, $"マップ定義 {aDefinition.name} の「ボス」が未設定です。バトル定義を割り当ててください");
+                Report(aProblems, $"マップ定義 {aDefinition.name} の「ボス」が未設定です。バトル定義を割り当ててください");
             }
 
             foreach (var top in aMap.FloorNodes(aMap.Height - 1)) top.Connect(boss);
+        }
+
+        /* ヘルパー */
+
+        // 集める先があればそこへ足し、無ければエラーとしてコンソールに出す
+        private static void Report(List<string> aProblems, string aMessage)
+        {
+            if (aProblems != null) aProblems.Add(aMessage);
+            else CustomConsoleLog.Error(LogTag, aMessage);
         }
     }
 }

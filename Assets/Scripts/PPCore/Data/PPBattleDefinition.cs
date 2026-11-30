@@ -3,7 +3,7 @@
  * @file PPBattleDefinition.cs
  * @author hqrse
  * @date 2026/11/23
- * @brief バトル定義(1 回のバトルの中身。ウェーブ・敵拠点・道の長さ・出てくる段)
+ * @brief バトル定義(1 回のバトルの中身。ウェーブ・敵拠点・道の長さ)
  * =====================================*/
 
 using System.Collections.Generic;
@@ -50,21 +50,12 @@ namespace PPCore
         [Label("エリート")]
         [SerializeField] private bool mIsElite = false;
 
-        // 段は最下段を 0 として数える
-        [Header("出てくる段")]
-        [Label("最小の段")] [Min(0)]
-        [SerializeField] private int mMinFloor = 0;
-        [Label("最大の段")] [Min(0)]
-        [SerializeField] private int mMaxFloor = 99;
-
         /* プロパティ */
 
         public PPWaveDefinition Wave => mWave;
         public PPBaseSettings EnemyBase => mEnemyBase;
         public float FieldLength => Mathf.Max(10f, mFieldLength);
         public bool IsElite => mIsElite;
-        public int MinFloor => mMinFloor;
-        public int MaxFloor => mMaxFloor;
         // ウェーブに敵を出す設定が 1 つでもあるか
         public bool HasEnemies => mWave.CollectUnits().Count > 0;
         // ウェーブに出てくるユニットの種類ごとの難易度ポイントの合計。敵の基本のレベルは 1 のため、レベル 1 で数える
@@ -81,24 +72,15 @@ namespace PPCore
         /* Unity イベント */
 
 #if UNITY_EDITOR
-        // 最小の段が最大の段より大きいときと、ウェーブの段階に誤りがあるときに警告する。値は書き換えない
+        // ウェーブの段階に誤りがあるときに警告する。値は書き換えない
         // ウェーブエディタで開いている間は、ウェーブの誤りはエディタの帯に出すため警告しない
         void OnValidate()
         {
-            if (mMinFloor > mMaxFloor)
-            {
-                CustomConsoleLog.Warning(LogTag, $"バトル定義 {name} の最小の段 {mMinFloor} が最大の段 {mMaxFloor} より大きいため、どの段にも出ません。「出てくる段」を直してください", this);
-            }
             if (mWave == null || (IsWaveWarningSuppressed?.Invoke(this) ?? false)) return;
             var problems = new List<string>();
             mWave.Validate(problems);
             foreach (var problem in problems) CustomConsoleLog.Warning(LogTag, $"バトル定義 {name} のウェーブ: {problem}", this);
         }
 #endif
-
-        /* 問い合わせ */
-
-        // 指定した段に出てくるか。ウェーブに敵が無ければ出さない
-        public bool IsAvailableOnFloor(int aFloor) => HasEnemies && aFloor >= mMinFloor && aFloor <= mMaxFloor;
     }
 }

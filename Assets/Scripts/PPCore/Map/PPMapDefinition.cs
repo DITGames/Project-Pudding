@@ -15,16 +15,19 @@ using CustomConsole;
 
 namespace PPCore
 {
-    // マップに出てくるバトル定義の候補 1 件分。出てくる段はバトル定義が持ち、マップごとの出やすさは重みで決める
+    // マップに出てくるバトル定義の候補 1 件分。段ごとの出やすさを重みで持つ
     [Serializable]
     public sealed class PPMapBattleEntry
     {
         [FormerlySerializedAs("Encounter")]
         [Label("バトル定義")] public PPBattleDefinition Battle;
-        [Label("重み")] [Min(0f)] public float Weight = 1f;
+        // 添字が段(最下段を 0)。足りない段と 0 の段には出ない
+        [Label("段ごとの重み", true)] public List<float> FloorWeights = new();
 
-        // 指定した段に出てくる候補か
-        public bool IsAvailable(int aFloor) => Battle != null && Weight > 0f && Battle.IsAvailableOnFloor(aFloor);
+        public float GetWeight(int aFloor) => aFloor >= 0 && aFloor < FloorWeights.Count ? Mathf.Max(0f, FloorWeights[aFloor]) : 0f;
+
+        // 指定した段に出てくる候補か。ウェーブに敵が無ければ出さない
+        public bool IsAvailable(int aFloor) => Battle != null && GetWeight(aFloor) > 0f && Battle.HasEnemies;
     }
 
     // 1 つのマップの形・マスの出現・敵の分布・ユニット獲得・開始時のパーティをまとめた定義
@@ -76,8 +79,11 @@ namespace PPCore
         [Label("最上段のマス")]
         [SerializeField] private PPMapNodeType mTopFloorType = PPMapNodeType.Upgrade;
 
-        // 通常敵にはエリートでないバトル定義を、エリートにはエリートのバトル定義を置く
+        // 候補の重みと割り振るレベルは、エンカウント調整のウィンドウで段ごとに直す
         [Header("敵")]
+        [Label("ボス")]
+        [SerializeField] private PPBattleDefinition mBoss;
+        // 通常敵にはエリートでないバトル定義を、エリートにはエリートのバトル定義を置く
         [Label("通常敵", true)]
         [FormerlySerializedAs("mNormalEncounters")]
         [SerializeField] private List<PPMapBattleEntry> mNormalBattles = new();
@@ -85,17 +91,9 @@ namespace PPCore
         [Label("エリート", true)]
         [FormerlySerializedAs("mEliteEncounters")]
         [SerializeField] private List<PPMapBattleEntry> mEliteBattles = new();
-        [Label("ボス")]
-        [SerializeField] private PPBattleDefinition mBoss;
-        // マスが深いほど敵を強くする。割り振れるレベルは (基底レベル - 1) + 深さごとに足すレベル を四捨五入したもので、
-        // ウェーブに出てくる敵の種類へ割り振る
-        [Header("敵の強さ")]
-        [Label("基底レベル")]
-        [Min(1)]
-        [SerializeField] private int mBaseLevel = 1;
-        // 横軸が深さ(バトルのマスは 1 段目から)、縦軸がその深さで足すレベル。既定は深さ 1 で 0、1 段深くなるごとに +1
-        [Label("深さごとに足すレベル")]
-        [SerializeField] private AnimationCurve mDepthLevelCurve = AnimationCurve.Linear(1f, 0f, 30f, 29f);
+        // 添字が段(最下段を 0、段数の位置がボス)。その段のバトルで、出てくる敵の種類へ割り振るレベル
+        [Label("段ごとの割り振るレベル", true)]
+        [SerializeField] private List<int> mFloorLevels = new();
 
         // このマップのバトルで道の左端に置く拠点。敵の拠点はバトル定義が持つ
         [Header("拠点")]
@@ -138,8 +136,7 @@ namespace PPCore
         public IReadOnlyList<PPMapBattleEntry> NormalBattles => mNormalBattles;
         public IReadOnlyList<PPMapBattleEntry> EliteBattles => mEliteBattles;
         public PPBattleDefinition Boss => mBoss;
-        public int BaseLevel => Mathf.Max(1, mBaseLevel);
-        public AnimationCurve DepthLevelCurve => mDepthLevelCurve;
+        public IReadOnlyList<int> FloorLevels => mFloorLevels;
         public PPBaseSettings AllyBase => mAllyBase;
         public IReadOnlyList<PPUnitDefinition> RecruitCandidates => mRecruitCandidates;
         public int RecruitOfferCount => mRecruitOfferCount;
@@ -165,11 +162,11 @@ namespace PPCore
 
         /* 問い合わせ */
 
-        // 深さ aDepth のマスで、出てくる敵の種類へ割り振るレベル。(基底レベル - 1) + 深さごとに足すレベル を四捨五入し、0 未満にはしない
+        // 深さ aDepth(= 段)のマスで、出てくる敵の種類へ割り振るレベル。表に無い深さは表の最後の値を使う
         public int GetLevelPoints(int aDepth)
         {
-            float add = mDepthLevelCurve != null && mDepthLevelCurve.length > 0 ? mDepthLevelCurve.Evaluate(aDepth) : Mathf.Max(0, aDepth - 1);
-            return Mathf.Max(0, Mathf.RoundToInt(BaseLevel - 1 + add));
+            if (mFloorLevels.Count == 0) return 0;
+            return Mathf.Max(0, mFloorLevels[Mathf.Clamp(aDepth, 0, mFloorLevels.Count - 1)]);
         }
 
         // 新しく始めるときのシードを返す。固定しない場合は毎回違う値になる
