@@ -159,8 +159,7 @@ namespace PPCore
 
         /* 生成 */
 
-        // aLogsProblems を外すと、候補の不足や欄の食い違いをログに出さない。エディタで多数のマップを作って集計するときに使う
-        public static PPMap Generate(PPMapDefinition aDefinition, int aSeed, bool aLogsProblems = true)
+        public static PPMap Generate(PPMapDefinition aDefinition, int aSeed)
         {
             var random = new System.Random(aSeed);
             var map = new PPMap(aDefinition.Width, aDefinition.Height);
@@ -170,8 +169,8 @@ namespace PPCore
             for (int i = 0; i < aDefinition.PathCount; i++) CreatePath(map, startColumn, random);
             map.Start = map.Get(new Vector2Int(0, startColumn));
 
-            AssignTypes(map, aDefinition, random, aLogsProblems);
-            CreateBoss(map, aDefinition, aLogsProblems);
+            AssignTypes(map, aDefinition, random);
+            CreateBoss(map, aDefinition);
 
             foreach (var node in map.AllNodes())
             {
@@ -229,9 +228,9 @@ namespace PPCore
         /* マスの種類 */
 
         // 最下段はスタート、決め打ちの段はその種類、それ以外は重みで引く。バトルのマスにはバトル定義と敵も決める
-        private static void AssignTypes(PPMap aMap, PPMapDefinition aDefinition, System.Random aRandom, bool aLogsProblems)
+        private static void AssignTypes(PPMap aMap, PPMapDefinition aDefinition, System.Random aRandom)
         {
-            if (aLogsProblems) WarnMismatchedBattles(aDefinition);
+            WarnMismatchedBattles(aDefinition);
             foreach (var node in aMap.AllNodes())
             {
                 if (node.Floor == 0) node.Type = PPMapNodeType.Start;
@@ -248,7 +247,7 @@ namespace PPCore
                 if (node.Type == PPMapNodeType.Battle)
                 {
                     node.Battle = PickBattle(aDefinition.NormalBattles, node.Floor, aRandom);
-                    if (node.Battle == null && aLogsProblems)
+                    if (node.Battle == null)
                     {
                         CustomConsoleLog.Error(LogTag, $"{node.Floor} 段目に出せる通常敵がありません。マップ定義 {aDefinition.name} の「通常敵」に、この段を含む遭遇を足してください");
                     }
@@ -347,7 +346,7 @@ namespace PPCore
         /* ボス */
 
         // 最上段のすべてのマスから、中央の列に置いたボスへつなぐ
-        private static void CreateBoss(PPMap aMap, PPMapDefinition aDefinition, bool aLogsProblems)
+        private static void CreateBoss(PPMap aMap, PPMapDefinition aDefinition)
         {
             var boss = new PPMapNode(aMap.Height, (aMap.Width - 1) / 2)
             {
@@ -355,7 +354,7 @@ namespace PPCore
                 Battle = aDefinition.Boss,
             };
             aMap.Boss = boss;
-            if (boss.Battle == null && aLogsProblems)
+            if (boss.Battle == null)
             {
                 CustomConsoleLog.Error(LogTag, $"マップ定義 {aDefinition.name} の「ボス」が未設定です。バトル定義を割り当ててください");
             }
