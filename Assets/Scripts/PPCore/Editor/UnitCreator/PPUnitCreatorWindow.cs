@@ -3,7 +3,7 @@
  * @file PPUnitCreatorWindow.cs
  * @author hqrse
  * @date 2026/09/09
- * @brief タブ切替式のビューでユニットの作成を支援する
+ * @brief 既存ユニットの一覧とタブ切替式のビューで、ユニットの作成と編集を支援する
  * =====================================*/
 
 using System;
@@ -16,6 +16,7 @@ using UnityEngine;
 
 namespace PPCore
 {
+    // 左に既存ユニットの一覧、上に要点の帯、下に基本・能力・戦闘・撃破ボーナス・ビジュアルのタブを並べ、下書きを編集して保存する
     public sealed class PPUnitCreatorWindow : EditorWindow
     {
         /* 内部型 */
@@ -75,7 +76,12 @@ namespace PPCore
 
         /* 定数 */
 
-        private static readonly string[] TabNames = { "ビジュアル", "パラメータ", "ディテイル" };
+        private static readonly string[] TabNames = { "基本", "能力", "戦闘", "撃破ボーナス", "ビジュアル" };
+        private const int BasicTab = 0;
+        private const int ParameterTab = 1;
+        private const int CombatTab = 2;
+        private const int BonusTab = 3;
+        private const int VisualTab = 4;
         private static readonly string[] ParameterViews = { "編集", "比較", "ランキング" };
         private static readonly Color[] SeriesColors = { new(0.4f, 0.8f, 1), new(1, 0.7f, 0.2f), new(0.6f, 1, 0.5f) };
         private static readonly Color[] CompareColors = { new(0.4f, 0.8f, 1), new(1, 0.45f, 0.45f) };
@@ -84,6 +90,16 @@ namespace PPCore
         private const float CellWidth = 64;
         private const float ApplyWidth = 40;
         private const float ChartHeight = 170;
+        // 画面の組み立て。左の一覧の幅・上の帯の高さ・下の検証と保存の欄の高さ
+        private const float SideWidth = 210;
+        private const float HeaderHeight = 84;
+        private const float FooterHeight = 150;
+        private const float ToolbarHeight = 21;
+        // 攻撃のタイミングの図に出す秒数
+        private const float TimelineSeconds = 6f;
+        private static readonly Color RangeColor = new(0.31f, 0.64f, 0.88f, 0.75f);
+        private static readonly Color AreaColor = new(0.88f, 0.7f, 0.31f, 0.6f);
+        private static readonly Color HitColor = new(0.88f, 0.7f, 0.31f, 1f);
 
         /* インスペクタ設定 */
 
@@ -100,7 +116,9 @@ namespace PPCore
         /* 状態 */
 
         private PPUnitCreationDraft mDraft;
-        private readonly Vector2[] mScroll = new Vector2[5];
+        // タブごとのスクロールと、最後の 2 つは下の欄・左の一覧のスクロール
+        private readonly Vector2[] mScroll = new Vector2[TabNames.Length + 2];
+        private string mSearch = "";
         private readonly int[] mTemplates = new int[PPUnitCreationDraft.StatNames.Length];
         private readonly bool[] mSeries = { true, true, true };
         [NonSerialized] private PPUnitCreationValidation mValidation;
@@ -137,7 +155,7 @@ namespace PPCore
             // 再コンパイルでは検証結果と更新番号を必ず一緒に破棄する
             mValidation = null;
             mValidatedRevision = -1;
-            minSize = new Vector2(780, 600);
+            minSize = new Vector2(1000, 640);
             EditorApplication.projectChanged += Invalidate;
             Undo.undoRedoPerformed += OnUndo;
         }
@@ -168,33 +186,18 @@ namespace PPCore
                 return;
             }
             var revision = mDraft.Revision;
-            GUILayout.BeginHorizontal(EditorStyles.toolbar);
-            GUILayout.Label("下書き: " + mDraftId + " / 更新 " + revision, GUILayout.ExpandWidth(false));
-            GUILayout.Label(mDraft.IsEditing ? "編集: " + AssetDatabase.GUIDToAssetPath(mDraft.SourceGuid) : "新規作成", EditorStyles.boldLabel);
-            GUILayout.Label("既存ユニットを開く", GUILayout.ExpandWidth(false));
-            var picked = (PPUnitDefinition)EditorGUILayout.ObjectField(null, typeof(PPUnitDefinition), false, GUILayout.Width(160));
-            if (picked != null) { OpenExisting(picked); GUIUtility.ExitGUI(); }
-            if (GUILayout.Button("新しい下書き", EditorStyles.toolbarButton, GUILayout.Width(110))) { NewDraft(); GUIUtility.ExitGUI(); }
-            GUILayout.EndHorizontal();
-            var footerRect = new Rect(4, position.height - 184, position.width - 8, 180);
-            // ヘッダーは固定 3 行構成（ツールバー・ユニット ID/表示名行・保存先フォルダー行）
-            // GUILayoutUtility.GetRect での動的確保は描画されなくなるため、固定オフセットで確保する
-            const float headerBottom = 100f;
-            var tabRect = new Rect(4, headerBottom, position.width - 8, 22);
-            var body = new Rect(4, tabRect.yMax + 4, position.width - 8, Mathf.Max(200, footerRect.y - tabRect.yMax - 12));
+            DrawToolbar(revision);
+            var top = ToolbarHeight + 2;
+            DrawUnitList(new Rect(0, top, SideWidth, position.height - top));
+            var contentX = SideWidth + 4;
+            var contentWidth = position.width - contentX - 4;
+            var headerRect = new Rect(contentX, top + 2, contentWidth, HeaderHeight);
+            var tabRect = new Rect(contentX, headerRect.yMax + 2, contentWidth, 22);
+            var footerRect = new Rect(contentX, position.height - FooterHeight - 4, contentWidth, FooterHeight);
+            var body = new Rect(contentX, tabRect.yMax + 4, contentWidth, Mathf.Max(200, footerRect.y - tabRect.yMax - 8));
             mTab = Mathf.Clamp(mTab, 0, TabNames.Length - 1);
             EditorGUI.BeginChangeCheck();
-            using (new EditorGUI.DisabledScope(mDraft.IsCreated))
-            {
-                var so = new SerializedObject(mDraft.Unit);
-                EditorGUILayout.BeginHorizontal();
-                // 編集モードではユニットIDと保存先は元アセットのまま固定する
-                using (new EditorGUI.DisabledScope(mDraft.IsEditing)) EditorGUILayout.PropertyField(so.FindProperty("mUnitId"));
-                EditorGUILayout.PropertyField(so.FindProperty("mDisplayName"));
-                EditorGUILayout.EndHorizontal();
-                so.ApplyModifiedPropertiesWithoutUndo();
-                using (new EditorGUI.DisabledScope(mDraft.IsEditing)) mDraft.Folder = EditorGUILayout.TextField("保存先フォルダー", mDraft.Folder);
-            }
+            using (new EditorGUI.DisabledScope(mDraft.IsCreated)) DrawHeader(headerRect);
             // 切替は描画後に反映し、同じイベント内でレイアウトの要素数が変わらないようにする
             var tab = KeepChanged(() => GUI.Toolbar(tabRect, mTab, TabNames));
             RecordRect("tabToolbar", tabRect);
@@ -202,13 +205,15 @@ namespace PPCore
             // スクロールは表示操作なので、下書きの変更として扱わない
             mScroll[mTab] = KeepChanged(() => EditorGUILayout.BeginScrollView(mScroll[mTab]));
             // 生成済みの下書きは編集できないが、パラメータの比較・ランキングは閲覧できる
-            if (mTab == 1) DrawParameterTab();
+            if (mTab == ParameterTab) DrawParameterTab();
             else
             {
                 using (new EditorGUI.DisabledScope(mDraft.IsCreated))
                 {
-                    if (mTab == 0) DrawVisual();
-                    else DrawDetails();
+                    if (mTab == BasicTab) DrawBasics();
+                    else if (mTab == CombatTab) DrawCombat();
+                    else if (mTab == BonusTab) DrawBonus();
+                    else DrawVisual();
                 }
             }
             KeepChanged(() => EditorGUILayout.EndScrollView());
@@ -252,6 +257,22 @@ namespace PPCore
             mValidatedRevision = -1;
             mPreviewPending = false;
             mError = null;
+        }
+
+        // 既存ユニットの値を写した新規作成の下書きを作る。ユニットIDは空にして、別のユニットとして作らせる
+        private void DuplicateAsNew(PPUnitDefinition aSource)
+        {
+            try
+            {
+                var draft = PPUnitCreationDraft.CreateFrom(aSource).AsNewCopy();
+                PPUnitDraftStore.Save(draft);
+                mDraft = draft;
+                mDraftId = draft.DraftId;
+                mValidatedRevision = -1;
+                mPreviewPending = false;
+                mError = null;
+            }
+            catch (Exception error) { mError = error.Message; }
         }
 
         // 評価レベルのスライダー。最大Lvが下がった場合もここで 1〜最大Lv に丸める
@@ -314,14 +335,350 @@ namespace PPCore
             return result;
         }
 
-        private void DrawDetails()
+        // 上の帯の下の、ツールバー。新規・複製と、今の下書きの場所を出す
+        private void DrawToolbar(int aRevision)
+        {
+            GUILayout.BeginHorizontal(EditorStyles.toolbar);
+            if (GUILayout.Button("＋ 新規ユニット", EditorStyles.toolbarButton, GUILayout.Width(100))) { NewDraft(); GUIUtility.ExitGUI(); }
+            using (new EditorGUI.DisabledScope(mDraft.Source == null))
+            {
+                if (GUILayout.Button("複製して新規", EditorStyles.toolbarButton, GUILayout.Width(90))) { DuplicateAsNew(mDraft.Source); GUIUtility.ExitGUI(); }
+            }
+            GUILayout.Label(mDraft.IsEditing ? "編集: " + AssetDatabase.GUIDToAssetPath(mDraft.SourceGuid) : "新規作成", EditorStyles.miniBoldLabel);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("下書き " + mDraftId.Substring(0, Mathf.Min(6, mDraftId.Length)) + "… / 更新 " + aRevision, EditorStyles.miniLabel);
+            GUILayout.EndHorizontal();
+        }
+
+        // 左の一覧。既存のユニットを生成コストの順に並べ、押すとそのユニットを編集用の下書きで開く
+        private void DrawUnitList(Rect aRect)
+        {
+            EditorGUI.DrawRect(aRect, new Color(0, 0, 0, 0.12f));
+            GUILayout.BeginArea(new Rect(aRect.x + 4, aRect.y + 4, aRect.width - 8, aRect.height - 8));
+            mSearch = KeepChanged(() => EditorGUILayout.TextField(mSearch, EditorStyles.toolbarSearchField));
+            mUnits ??= PPUnitStatComparer.FindUnits();
+            var units = mUnits.Where(aUnit => aUnit != null && (string.IsNullOrEmpty(mSearch)
+                    || (aUnit.DisplayName ?? "").IndexOf(mSearch, StringComparison.OrdinalIgnoreCase) >= 0
+                    || (aUnit.UnitId ?? "").IndexOf(mSearch, StringComparison.OrdinalIgnoreCase) >= 0))
+                .OrderBy(aUnit => aUnit.SpawnCost).ThenBy(aUnit => aUnit.DisplayName).ToList();
+            var listScrollIndex = mScroll.Length - 1;
+            mScroll[listScrollIndex] = KeepChanged(() => EditorGUILayout.BeginScrollView(mScroll[listScrollIndex]));
+            PPUnitDefinition clicked = null;
+            foreach (var unit in units)
+            {
+                var rect = GUILayoutUtility.GetRect(0, 36, GUILayout.ExpandWidth(true));
+                bool isCurrent = mDraft.Source == unit;
+                if (isCurrent) EditorGUI.DrawRect(rect, new Color(0.17f, 0.36f, 0.53f, 1f));
+                else if (rect.Contains(Event.current.mousePosition)) EditorGUI.DrawRect(rect, new Color(1, 1, 1, 0.05f));
+                DrawIcon(new Rect(rect.x + 4, rect.y + 4, 28, 28), FindIcon(unit));
+                GUI.Label(new Rect(rect.x + 38, rect.y + 2, rect.width - 40, 16), unit.DisplayName, EditorStyles.boldLabel);
+                GUI.Label(new Rect(rect.x + 38, rect.y + 18, rect.width - 40, 16),
+                    PPUnitDisplay.AttributeName(unit.TypeAttribute) + "  生成 " + unit.SpawnCost + "・射程 " + unit.AttackRange.ToString("0.##"), EditorStyles.miniLabel);
+                if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && rect.Contains(Event.current.mousePosition)) clicked = unit;
+            }
+            KeepChanged(() => EditorGUILayout.EndScrollView());
+            GUILayout.Label(units.Count + " 体(生成コストの順)", EditorStyles.miniLabel);
+            GUILayout.EndArea();
+            if (clicked != null && clicked != mDraft.Source)
+            {
+                OpenExisting(clicked);
+                Event.current.Use();
+                GUIUtility.ExitGUI();
+            }
+        }
+
+        // 上の帯。アイコン・表示名・ユニットID・属性と、作ったユニットの要点を並べる
+        private void DrawHeader(Rect aRect)
+        {
+            DrawIcon(new Rect(aRect.x + 4, aRect.y + 8, 68, 68), mDraft.Icon);
+            var so = new SerializedObject(mDraft.Unit);
+            var oldLabelWidth = EditorGUIUtility.labelWidth;
+            EditorGUIUtility.labelWidth = 70;
+            // 項目に付いた見出しや表示名の設定が欄と一緒に描かれないよう、欄を直接描く
+            var fieldRect = new Rect(aRect.x + 82, aRect.y + 6, 260, 18);
+            var displayName = so.FindProperty("mDisplayName");
+            displayName.stringValue = EditorGUI.TextField(fieldRect, "表示名", displayName.stringValue);
+            fieldRect.y += 22;
+            // 編集モードではユニットIDは元アセットのまま固定する
+            var unitId = so.FindProperty("mUnitId");
+            using (new EditorGUI.DisabledScope(mDraft.IsEditing)) unitId.stringValue = EditorGUI.TextField(fieldRect, "ユニットID", unitId.stringValue);
+            fieldRect.y += 22;
+            var attribute = so.FindProperty("mTypeAttribute");
+            attribute.intValue = (int)(PPTypeAttribute)EditorGUI.EnumPopup(fieldRect, "属性", (PPTypeAttribute)attribute.intValue);
+            EditorGUIUtility.labelWidth = oldLabelWidth;
+            so.ApplyModifiedPropertiesWithoutUndo();
+
+            var chipArea = new Rect(fieldRect.xMax + 12, aRect.y + 6, aRect.xMax - fieldRect.xMax - 16, aRect.height - 8);
+            DrawChips(chipArea, BuildChips());
+        }
+
+        // 要点の帯に出す文。生成コスト・難易度・プレビューレベルの能力・秒間ダメージの目安・撃破ボーナス
+        private List<string> BuildChips()
+        {
+            var unit = mDraft.Unit;
+            var stats = PPUnitStatComparer.Evaluate(unit, mDraft.PreviewLevel);
+            float itemRate = unit.Drops.Sum(aDrop => aDrop.Item != null ? Mathf.Clamp01(aDrop.Chance) : 0f);
+            return new List<string>
+            {
+                "生成コスト <b>" + unit.SpawnCost + "</b>(コイン " + unit.SpawnCost + " 枚で 1 体)",
+                "難易度 <b>" + unit.DifficultyPoint + "</b>",
+                "Lv" + mDraft.PreviewLevel + " HP <b>" + stats[0].ToString("0") + "</b>・ちから <b>" + stats[1].ToString("0") + "</b>",
+                "秒間ダメージ目安 <b>" + (stats[1] / Mathf.Max(0.05f, unit.AttackInterval)).ToString("0") + "</b>" + (unit.IsAreaAttack ? " × 範囲" : ""),
+                "撃破ボーナス コイン <b>" + unit.BonusCoinCount + "</b>・アイテム <b>" + (itemRate * 100f).ToString("0.#") + "%</b>",
+            };
+        }
+
+        // 文を角の丸い札にして、右寄せで折り返して並べる
+        private static void DrawChips(Rect aArea, List<string> aChips)
+        {
+            var style = new GUIStyle(EditorStyles.helpBox) { richText = true, fontSize = 11, alignment = TextAnchor.MiddleCenter, wordWrap = false, padding = new RectOffset(8, 8, 2, 2) };
+            float x = aArea.xMax;
+            float y = aArea.y;
+            foreach (var chip in aChips)
+            {
+                var size = style.CalcSize(new GUIContent(chip));
+                if (x - size.x < aArea.x) { x = aArea.xMax; y += 22; }
+                x -= size.x;
+                GUI.Label(new Rect(x, y, size.x, 19), chip, style);
+                x -= 6;
+            }
+        }
+
+        // 基本タブ。生成コスト・難易度の基本ポイント・保存先・カタログ登録
+        private void DrawBasics()
         {
             var so = new SerializedObject(mDraft.Unit);
-            EditorGUILayout.PropertyField(so.FindProperty("mTypeAttribute"));
+            GroupLabel("生成とレベルデザイン");
+            var cost = so.FindProperty("mSpawnCost");
+            cost.intValue = Mathf.Max(1, EditorGUILayout.IntField("生成コスト", cost.intValue));
+            Hint("コイン " + cost.intValue + " 枚で 1 体生まれる。ほかのユニット: " + OtherUnitsText(aUnit => aUnit.SpawnCost.ToString()));
+            var difficulty = so.FindProperty("mDifficultyPoint");
+            difficulty.intValue = Mathf.Max(0, EditorGUILayout.IntField("難易度の基本ポイント", difficulty.intValue));
+            Hint("バトル定義の難易度は、出てくるユニットの種類ごとにこの値を合計する");
             so.ApplyModifiedPropertiesWithoutUndo();
-            GUILayout.Label("カタログ登録（任意）", EditorStyles.boldLabel);
+
+            EditorGUILayout.Space(6);
+            GroupLabel("保存先");
+            // 編集モードでは保存先は元アセットのまま固定する
+            using (new EditorGUI.DisabledScope(mDraft.IsEditing)) mDraft.Folder = EditorGUILayout.TextField("保存先フォルダー", mDraft.Folder);
+
+            EditorGUILayout.Space(6);
+            GroupLabel("カタログ登録(任意)");
             mDraft.UnitCatalog = (PPUnitCatalog)EditorGUILayout.ObjectField("ユニット", mDraft.UnitCatalog, typeof(PPUnitCatalog), false);
             mDraft.VisualCatalog = (PPUnitVisualCatalog)EditorGUILayout.ObjectField("ビジュアル", mDraft.VisualCatalog, typeof(PPUnitVisualCatalog), false);
+        }
+
+        // 戦闘タブ。左に移動・攻撃・ノックバックの値、右に道の上の射程と範囲の図と、攻撃のタイミングの図
+        private void DrawCombat()
+        {
+            var so = new SerializedObject(mDraft.Unit);
+            EditorGUILayout.BeginHorizontal();
+            using (new EditorGUILayout.VerticalScope(GUILayout.Width(Mathf.Max(360, (position.width - SideWidth) * 0.48f))))
+            {
+                GroupLabel("移動");
+                var move = Slider(so, "mMoveSpeed", "移動速度(/秒)", 0f, 10f);
+                Hint(move > 0f ? "道の長さ 40 を " + (40f / move).ToString("0.0") + " 秒で進む" : "進まない");
+
+                EditorGUILayout.Space(6);
+                GroupLabel("攻撃");
+                Slider(so, "mAttackRange", "射程(距離)", 0.1f, 20f);
+                Slider(so, "mAttackWindup", "攻撃の溜め(秒)", 0f, 3f);
+                Slider(so, "mAttackInterval", "攻撃間隔(秒)", 0.05f, 5f);
+                var area = so.FindProperty("mIsAreaAttack");
+                var isArea = GUILayout.Toolbar(area.boolValue ? 1 : 0, new[] { "単体", "範囲" }) == 1;
+                area.boolValue = isArea;
+                using (new EditorGUI.DisabledScope(!isArea)) Slider(so, "mAreaWidth", "範囲の広さ(距離)", 0f, 20f);
+                Hint(isArea ? "射程内で最も近い敵から、奥へ範囲の広さまでにいる敵すべてに当てる" : "射程内で最も近い敵 1 体に当てる");
+
+                EditorGUILayout.Space(6);
+                GroupLabel("ノックバック");
+                var count = so.FindProperty("mKnockbackCount");
+                count.intValue = Mathf.Max(1, EditorGUILayout.IntField("ノックバックの回数", count.intValue));
+                Hint(KnockbackText(count.intValue));
+                var hasKnockback = so.FindProperty("mHasAttackKnockback");
+                hasKnockback.boolValue = EditorGUILayout.Toggle("攻撃でノックバックさせる", hasKnockback.boolValue);
+                using (new EditorGUI.DisabledScope(!hasKnockback.boolValue))
+                {
+                    var chance = so.FindProperty("mAttackKnockbackChance");
+                    chance.floatValue = EditorGUILayout.Slider("確率(%)", chance.floatValue * 100f, 0f, 100f) / 100f;
+                }
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            using (new EditorGUILayout.VerticalScope())
+            {
+                GroupLabel("道の上の見え方(射程と範囲)");
+                DrawLane(GUILayoutUtility.GetRect(300, 130, GUILayout.ExpandWidth(true)), mDraft.Unit.AttackRange, mDraft.Unit.IsAreaAttack ? mDraft.Unit.AreaWidth : 0f);
+                Hint("下の目盛りはほかのユニットの射程");
+                EditorGUILayout.Space(6);
+                GroupLabel("攻撃のタイミング(最初の " + TimelineSeconds.ToString("0") + " 秒)");
+                DrawTimeline(GUILayoutUtility.GetRect(300, 52, GUILayout.ExpandWidth(true)), mDraft.Unit.AttackWindup, mDraft.Unit.AttackInterval,
+                    PPUnitStatComparer.Evaluate(mDraft.Unit, mDraft.PreviewLevel)[1]);
+            }
+            EditorGUILayout.EndHorizontal();
+        }
+
+        // 撃破ボーナスタブ。ボーナスコインの枚数と、ドロップの一覧(確率は % で入れる)
+        private void DrawBonus()
+        {
+            var so = new SerializedObject(mDraft.Unit);
+            EditorGUILayout.BeginHorizontal();
+            using (new EditorGUILayout.VerticalScope(GUILayout.Width(Mathf.Max(380, (position.width - SideWidth) * 0.55f))))
+            {
+                GroupLabel("ボーナスコイン(必ず落ちる)");
+                var coins = so.FindProperty("mBonusCoinCount");
+                EditorGUILayout.BeginHorizontal();
+                EditorGUILayout.PrefixLabel("枚数");
+                if (GUILayout.Button("−", GUILayout.Width(24))) coins.intValue = Mathf.Max(0, coins.intValue - 1);
+                coins.intValue = Mathf.Max(0, EditorGUILayout.IntField(coins.intValue, GUILayout.Width(50)));
+                if (GUILayout.Button("＋", GUILayout.Width(24))) coins.intValue++;
+                GUILayout.Label("枚(所持コインは使わない)", EditorStyles.miniLabel);
+                EditorGUILayout.EndHorizontal();
+
+                EditorGUILayout.Space(6);
+                GroupLabel("ドロップの一覧(行ごとに別々に判定)");
+                var drops = so.FindProperty("mDrops");
+                int removeAt = -1;
+                for (int i = 0; i < drops.arraySize; i++)
+                {
+                    var row = drops.GetArrayElementAtIndex(i);
+                    var item = row.FindPropertyRelative("Item");
+                    var chance = row.FindPropertyRelative("Chance");
+                    EditorGUILayout.BeginHorizontal();
+                    item.objectReferenceValue = EditorGUILayout.ObjectField(item.objectReferenceValue, typeof(PPDropItemDefinition), false, GUILayout.Width(170));
+                    GUILayout.Label(item.objectReferenceValue is PPDropItemDefinition definition ? KindName(definition.Kind) : "(未設定)", GUILayout.Width(100));
+                    chance.floatValue = EditorGUILayout.Slider(chance.floatValue * 100f, 0f, 100f) / 100f;
+                    GUILayout.Label("%", GUILayout.Width(14));
+                    if (GUILayout.Button("✕", GUILayout.Width(22))) removeAt = i;
+                    EditorGUILayout.EndHorizontal();
+                }
+                if (removeAt >= 0) drops.DeleteArrayElementAtIndex(removeAt);
+                if (GUILayout.Button("＋ 行を足す", GUILayout.Width(100)))
+                {
+                    drops.InsertArrayElementAtIndex(drops.arraySize);
+                    var added = drops.GetArrayElementAtIndex(drops.arraySize - 1);
+                    added.FindPropertyRelative("Item").objectReferenceValue = null;
+                    added.FindPropertyRelative("Chance").floatValue = 0.1f;
+                }
+                so.ApplyModifiedPropertiesWithoutUndo();
+            }
+            using (new EditorGUILayout.VerticalScope())
+            {
+                GroupLabel("1 体倒したときの目安");
+                var unit = mDraft.Unit;
+                float itemRate = unit.Drops.Where(aDrop => aDrop.Item != null && aDrop.Item.Kind == PPDropItemKind.UnitItem).Sum(aDrop => Mathf.Clamp01(aDrop.Chance));
+                EditorGUILayout.LabelField("落ちてくるコイン", (unit.BonusCoinCount + itemRate).ToString("0.##") + " 枚(ボーナス " + unit.BonusCoinCount + "・アイテム " + itemRate.ToString("0.##") + ")");
+                EditorGUILayout.LabelField("ユニットアイテム", itemRate > 0f ? (1f / itemRate).ToString("0.#") + " 体に 1 回" : "出ない");
+                Hint("ユニットアイテムの絵は、戦うときの編成の生成コストで決まる");
+            }
+            EditorGUILayout.EndHorizontal();
+        }
+
+        // 道を横に引き、ユニットの位置から射程と範囲を色の帯で出す。下の目盛りはほかのユニットの射程
+        private void DrawLane(Rect aRect, float aRange, float aArea)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            EditorGUI.DrawRect(aRect, new Color(0, 0, 0, 0.2f));
+            mUnits ??= PPUnitStatComparer.FindUnits();
+            float maxDistance = Mathf.Max(aRange + aArea, mUnits.Where(aUnit => aUnit != null).Select(aUnit => aUnit.AttackRange).DefaultIfEmpty(1f).Max()) * 1.15f;
+            var lane = new Rect(aRect.x + 50, aRect.y + 70, aRect.width - 70, 5);
+            float scale = lane.width / Mathf.Max(0.1f, maxDistance);
+            EditorGUI.DrawRect(lane, new Color(0.45f, 0.45f, 0.45f));
+            var self = new Rect(lane.x - 14, lane.y - 34, 28, 28);
+            DrawIcon(self, mDraft.Icon);
+            var rangeRect = new Rect(lane.x, lane.y - 28, aRange * scale, 16);
+            EditorGUI.DrawRect(rangeRect, RangeColor);
+            GUI.Label(rangeRect, " 射程 " + aRange.ToString("0.##"), EditorStyles.miniBoldLabel);
+            if (aArea > 0f)
+            {
+                var areaRect = new Rect(rangeRect.xMax, rangeRect.y, aArea * scale, 16);
+                EditorGUI.DrawRect(areaRect, AreaColor);
+                GUI.Label(areaRect, " 範囲 " + aArea.ToString("0.##"), EditorStyles.miniBoldLabel);
+            }
+            foreach (var unit in mUnits)
+            {
+                if (unit == null || unit == mDraft.Source) continue;
+                float x = lane.x + unit.AttackRange * scale;
+                EditorGUI.DrawRect(new Rect(x, lane.yMax + 2, 1, 8), new Color(0.75f, 0.75f, 0.75f));
+                GUI.Label(new Rect(x - 40, lane.yMax + 10, 80, 14), unit.DisplayName + " " + unit.AttackRange.ToString("0.##"), new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperCenter });
+            }
+            GUI.Label(new Rect(aRect.x + 4, aRect.yMax - 16, 120, 14), "← 味方拠点", EditorStyles.miniLabel);
+            GUI.Label(new Rect(aRect.xMax - 90, aRect.yMax - 16, 86, 14), "敵の方向 →", new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperRight });
+        }
+
+        // 溜めのあと、攻撃間隔ごとに当たる時刻を印で出し、決まった秒数の中で何回当たるかを書く
+        private static void DrawTimeline(Rect aRect, float aWindup, float aInterval, float aDamage)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            var bar = new Rect(aRect.x + 4, aRect.y + 16, aRect.width - 8, 10);
+            EditorGUI.DrawRect(bar, new Color(0.3f, 0.3f, 0.3f));
+            float scale = bar.width / TimelineSeconds;
+            EditorGUI.DrawRect(new Rect(bar.x, bar.y, Mathf.Min(aWindup, TimelineSeconds) * scale, bar.height), new Color(0.5f, 0.5f, 0.5f));
+            GUI.Label(new Rect(bar.x, aRect.y, 120, 14), "溜め " + aWindup.ToString("0.##") + " 秒", EditorStyles.miniLabel);
+            int hits = 0;
+            for (float time = aWindup; time <= TimelineSeconds && hits < 200; time += Mathf.Max(0.05f, aInterval))
+            {
+                EditorGUI.DrawRect(new Rect(bar.x + time * scale - 1, bar.y - 4, 3, bar.height + 8), HitColor);
+                hits++;
+            }
+            GUI.Label(new Rect(bar.x, bar.yMax + 4, 40, 14), "0 秒", EditorStyles.miniLabel);
+            GUI.Label(new Rect(bar.xMax - 40, bar.yMax + 4, 40, 14), TimelineSeconds.ToString("0") + " 秒", new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperRight });
+            GUI.Label(new Rect(bar.center.x - 120, bar.yMax + 4, 240, 14), hits + " 回当たる・1 回 " + aDamage.ToString("0"), new GUIStyle(EditorStyles.miniBoldLabel) { alignment = TextAnchor.UpperCenter });
+        }
+
+        // スライダー付きの数値の欄。値をシリアライズ済みのフィールドへ書き戻す
+        private static float Slider(SerializedObject aObject, string aPath, string aLabel, float aMin, float aMax)
+        {
+            var property = aObject.FindProperty(aPath);
+            property.floatValue = EditorGUILayout.Slider(aLabel, property.floatValue, aMin, aMax);
+            return property.floatValue;
+        }
+
+        private static void GroupLabel(string aText) => GUILayout.Label(aText, EditorStyles.boldLabel);
+
+        private static void Hint(string aText) => GUILayout.Label(aText, EditorStyles.wordWrappedMiniLabel);
+
+        // HP を回数で等分した区切りを書き出す(3 回なら HP 2/3・1/3 と撃破時)
+        private static string KnockbackText(int aCount)
+        {
+            if (aCount <= 1) return "撃破時だけ押し戻される";
+            var parts = Enumerable.Range(1, aCount - 1).Select(aIndex => "HP " + (aCount - aIndex) + "/" + aCount);
+            return string.Join("・", parts) + " と撃破時に押し戻される";
+        }
+
+        private static string KindName(PPDropItemKind aKind) => aKind switch
+        {
+            PPDropItemKind.UnitItem => "ユニットアイテム",
+            _ => aKind.ToString(),
+        };
+
+        // 編集中のユニット以外の値を「名前 値」で並べる
+        private string OtherUnitsText(Func<PPUnitDefinition, string> aValue)
+        {
+            mUnits ??= PPUnitStatComparer.FindUnits();
+            var others = mUnits.Where(aUnit => aUnit != null && aUnit != mDraft.Source).Select(aUnit => aUnit.DisplayName + " " + aValue(aUnit)).ToList();
+            return others.Count > 0 ? string.Join("・", others) : "なし";
+        }
+
+        // ユニットのアイコン。ビジュアル定義が見つからなければ null
+        private static Sprite FindIcon(PPUnitDefinition aUnit)
+        {
+            if (aUnit == null || string.IsNullOrEmpty(aUnit.UnitId)) return null;
+            return PPUnitCreationDraft.FindVisuals(aUnit.UnitId).FirstOrDefault()?.UnitIcon;
+        }
+
+        // アイコンを枠いっぱいに縦横比を保って描く。無ければ灰色の四角
+        private static void DrawIcon(Rect aRect, Sprite aSprite)
+        {
+            if (Event.current.type != EventType.Repaint) return;
+            EditorGUI.DrawRect(aRect, new Color(0, 0, 0, 0.25f));
+            if (aSprite == null || aSprite.texture == null) return;
+            var source = aSprite.rect;
+            var texture = aSprite.texture;
+            var fit = aRect;
+            var aspect = source.width / Mathf.Max(1, source.height);
+            if (aRect.width / aRect.height > aspect) { fit.width = aRect.height * aspect; fit.x = aRect.center.x - fit.width / 2; }
+            else { fit.height = aRect.width / aspect; fit.y = aRect.center.y - fit.height / 2; }
+            GUI.DrawTextureWithTexCoords(fit, texture, new Rect(source.x / texture.width, source.y / texture.height, source.width / texture.width, source.height / texture.height));
         }
 
         private void DrawParameterTab()
@@ -552,7 +909,7 @@ namespace PPCore
             if (mDraft.IsCreated)
             {
                 GUILayout.Label("作成完了。下書きは生成結果として保持しています。", EditorStyles.boldLabel);
-                mScroll[4] = KeepChanged(() => EditorGUILayout.BeginScrollView(mScroll[4]));
+                mScroll[mScroll.Length - 2] = KeepChanged(() => EditorGUILayout.BeginScrollView(mScroll[mScroll.Length - 2]));
                 foreach (var path in mDraft.CreatedPaths)
                     if (GUILayout.Button(path)) Selection.activeObject = AssetDatabase.LoadMainAssetAtPath(path);
                 KeepChanged(() => EditorGUILayout.EndScrollView());
@@ -565,7 +922,8 @@ namespace PPCore
                     mValidation = PPUnitCreationValidator.Validate(mDraft);
                     mValidatedRevision = mDraft.Revision;
                 }
-                mScroll[4] = KeepChanged(() => EditorGUILayout.BeginScrollView(mScroll[4]));
+                // 下の保存ボタンが押し出されないよう、一覧の高さを決めておく
+                mScroll[mScroll.Length - 2] = KeepChanged(() => EditorGUILayout.BeginScrollView(mScroll[mScroll.Length - 2], GUILayout.Height(aRect.height - 44)));
                 if (!string.IsNullOrEmpty(mError))
                 {
                     EditorGUILayout.HelpBox(mError, MessageType.Error);
