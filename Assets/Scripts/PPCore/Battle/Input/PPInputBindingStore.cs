@@ -43,7 +43,7 @@ namespace PPCore
     }
 
     // キー割り当ての窓口。各操作はキーボード 2 枠・ゲームパッド 2 枠を持ち、既定は PPRuntimeSettings、変更は PlayerPrefs に置く
-    // 左右・上下の操作とキー設定を開く操作は変更できない。投入位置の左右には、分配先の選択のキーを割り当てられない
+    // 左右・上下の操作とキー設定を開く操作は変更できない。投入位置の左右と分配先の選択は、機器ごとに入れ替えだけできる
     public static class PPInputBindingStore
     {
         /* 内部型 */
@@ -85,17 +85,20 @@ namespace PPCore
         {
             new("Submit", "決定", PPRebindCategory.UI),
             new("Cancel", "キャンセル", PPRebindCategory.UI),
-            new("DropLeft", "投入位置を左へ", PPRebindCategory.Game),
-            new("DropRight", "投入位置を右へ", PPRebindCategory.Game),
             new("Drop", "コインを投入", PPRebindCategory.Game),
         };
 
-        // 投入位置の左右(カーソル移動)の操作。分配先の選択と同時に動かないよう、下の場所を割り当てない
-        private static readonly string[] sCursorActions = { "DropLeft", "DropRight" };
-        // 分配先の選択(キー設定の対象外)が使う場所
-        private static readonly string[] sDistributionPaths =
+        // 左右の操作の組。左は投入位置の左右(カーソル移動)、右は分配先の選択。入れ替えると割り当てを交換する
+        private static readonly (string Cursor, string Distribution)[] sLateralPairs =
         {
-            "<Keyboard>/leftArrow", "<Keyboard>/rightArrow", "<Gamepad>/dpad/left", "<Gamepad>/dpad/right",
+            ("DropLeft", "DistributeLeft"),
+            ("DropRight", "DistributeRight"),
+        };
+        // 左右の操作に使う場所。ゲーム操作には割り当てない
+        private static readonly string[] sLateralPaths =
+        {
+            "<Keyboard>/leftArrow", "<Keyboard>/rightArrow", "<Keyboard>/a", "<Keyboard>/d",
+            "<Gamepad>/dpad/left", "<Gamepad>/dpad/right", "<Gamepad>/leftShoulder", "<Gamepad>/rightShoulder",
         };
 
         // 操作の場所の名前を短く言い換える表。ゲームパッドは Xbox / PlayStation の両方の呼び名を並べる
@@ -130,11 +133,12 @@ namespace PPCore
 
         /* 保存・読み込み */
 
-        // 既定の割り当てを当ててから、保存されている変更を読み込む。保存が無ければ既定のまま
-        // 投入位置の左右に分配先の選択のキーが保存されていたら、その枠は既定のままにする
+        // 既定の割り当てを当ててから、保存されている変更と左右の操作の入れ替えを読み込む。保存が無ければ既定のまま
+        // 変更できない操作の保存と、ゲーム操作に左右の操作のキーが保存された枠は読まずに既定のままにする
         public static void Load(InputActionAsset aAsset)
         {
             ApplyDefaults(aAsset);
+            ApplyLateral(aAsset);
             string json = PlayerPrefs.GetString(PrefsKey, string.Empty);
             if (string.IsNullOrEmpty(json)) return;
             try
@@ -142,9 +146,10 @@ namespace PPCore
                 var saved = JsonUtility.FromJson<SavedBindings>(json);
                 foreach (var item in saved.Items)
                 {
-                    if (IsReservedForDistribution(item.Action, item.Path))
+                    if (FindCategory(item.Action) == null) continue;
+                    if (IsReservedForGame(item.Action, item.Path))
                     {
-                        CustomConsoleLog.Log(LogTag, $"{item.Action} に保存された {item.Path} は分配先の選択に使うため、既定の割り当てに戻します");
+                        CustomConsoleLog.Log(LogTag, $"{item.Action} に保存された {item.Path} は左右の操作に使うため、既定の割り当てに戻します");
                         continue;
                     }
                     var action = FindAction(aAsset, item.Action);
@@ -174,10 +179,13 @@ namespace PPCore
             PlayerPrefs.Save();
         }
 
-        // 変更できる操作を既定の割り当てに戻して保存する
+        // 変更できる操作を既定の割り当てに戻し、左右の操作の入れ替えもやめて保存する
         public static void ResetToDefault(InputActionAsset aAsset)
         {
+            PlayerPrefs.DeleteKey(LateralPrefsKey(false));
+            PlayerPrefs.DeleteKey(LateralPrefsKey(true));
             ApplyDefaults(aAsset);
+            ApplyLateral(aAsset);
             Save(aAsset);
         }
 
@@ -237,7 +245,7 @@ namespace PPCore
         /* 変更 */
 
         // 押したキー・ボタンで割り当てを変更する。完了・取り消しのどちらでも、終わったら aOnFinished を呼ぶ
-        // Esc で取り消し、一定時間何も押さなければ取り消す。投入位置の左右では分配先の選択のキーを押しても受け付けない
+        // Esc で取り消し、一定時間何も押さなければ取り消す。ゲーム操作では左右の操作のキーを押しても受け付けない
         public static InputActionRebindingExtensions.RebindingOperation StartRebind(InputActionAsset aAsset, InputAction aAction,
             int aBindingIndex, bool aIsGamepad, float aTimeout, Action aOnFinished)
         {
@@ -254,9 +262,9 @@ namespace PPCore
                 .WithCancelingThrough("<Keyboard>/escape")
                 .WithTimeout(aTimeout)
                 .OnMatchWaitForAnother(0.1f);
-            if (IsCursorAction(aAction.name))
+            if (FindCategory(aAction.name) == PPRebindCategory.Game)
             {
-                foreach (var path in sDistributionPaths) operation.WithControlsExcluding(path);
+                foreach (var path in sLateralPaths) operation.WithControlsExcluding(path);
             }
             if (aIsGamepad)
             {
@@ -286,7 +294,7 @@ namespace PPCore
         }
 
         // 新しく割り当てたキーを、同じ分類・同じデバイスのほかの枠が使っていたら、その枠へ元のキーを渡して入れ替える
-        // 分類が違う操作(UI 操作とゲーム操作)は、同じキーのまま残す。渡す元のキーが投入位置の左右に使えないものなら、その枠は空にする
+        // 分類が違う操作(UI 操作とゲーム操作)は、同じキーのまま残す。渡す元のキーがゲーム操作に使えないものなら、その枠は空にする
         private static void SwapDuplicate(InputActionAsset aAsset, InputAction aAction, int aBindingIndex, bool aIsGamepad, string aOldPath)
         {
             string newPath = aAction.bindings[aBindingIndex].effectivePath;
@@ -302,11 +310,50 @@ namespace PPCore
                     int index = GetBindingIndex(other, aIsGamepad, slot);
                     if (index < 0 || (other == aAction && index == aBindingIndex)) continue;
                     if (!SamePath(other.bindings[index].effectivePath, newPath)) continue;
-                    string swapped = IsReservedForDistribution(other.name, aOldPath) ? string.Empty : aOldPath ?? string.Empty;
+                    string swapped = IsReservedForGame(other.name, aOldPath) ? string.Empty : aOldPath ?? string.Empty;
                     other.ApplyBindingOverride(index, swapped);
                 }
             }
         }
+
+        /* 左右の操作 */
+
+        // 機器の左右の操作(投入位置の左右と分配先の選択)を入れ替えているか
+        public static bool IsLateralSwapped(bool aIsGamepad) => PlayerPrefs.GetInt(LateralPrefsKey(aIsGamepad), 0) != 0;
+
+        // 機器の左右の操作を入れ替える(やめる)。保存して、すぐに割り当てへ反映する
+        public static void SetLateralSwapped(InputActionAsset aAsset, bool aIsGamepad, bool aIsSwapped)
+        {
+            PlayerPrefs.SetInt(LateralPrefsKey(aIsGamepad), aIsSwapped ? 1 : 0);
+            PlayerPrefs.Save();
+            ApplyLateral(aAsset);
+        }
+
+        // 入れ替えている機器だけ、投入位置の左右と分配先の選択の割り当てを交換する
+        // キーボードは投入位置の 1 枠目(A/D)と分配先(←→)、パッドは投入位置の 2 枠目(LB/RB)と分配先(十字の左右)。スティックは入れ替えない
+        private static void ApplyLateral(InputActionAsset aAsset)
+        {
+            foreach (var (cursorName, distributionName) in sLateralPairs)
+            {
+                var cursor = aAsset.FindActionMap(MapName)?.FindAction(cursorName);
+                var distribution = aAsset.FindActionMap(MapName)?.FindAction(distributionName);
+                if (cursor == null || distribution == null) continue;
+                cursor.RemoveAllBindingOverrides();
+                distribution.RemoveAllBindingOverrides();
+                foreach (bool isGamepad in new[] { false, true })
+                {
+                    if (!IsLateralSwapped(isGamepad)) continue;
+                    int cursorIndex = GetBindingIndex(cursor, isGamepad, isGamepad ? 1 : 0);
+                    int distributionIndex = GetBindingIndex(distribution, isGamepad, 0);
+                    if (cursorIndex < 0 || distributionIndex < 0) continue;
+                    string cursorPath = cursor.bindings[cursorIndex].path;
+                    cursor.ApplyBindingOverride(cursorIndex, distribution.bindings[distributionIndex].path);
+                    distribution.ApplyBindingOverride(distributionIndex, cursorPath);
+                }
+            }
+        }
+
+        private static string LateralPrefsKey(bool aIsGamepad) => aIsGamepad ? "PP.InputLateralSwap.Gamepad" : "PP.InputLateralSwap.Keyboard";
 
         /* ヘルパー */
 
@@ -337,13 +384,11 @@ namespace PPCore
             }
         }
 
-        private static bool IsCursorAction(string aActionName) => Array.IndexOf(sCursorActions, aActionName) >= 0;
-
-        // 操作が投入位置の左右で、場所が分配先の選択に使うものか
-        private static bool IsReservedForDistribution(string aActionName, string aPath)
+        // 操作がゲーム操作で、場所が左右の操作に使うものか
+        private static bool IsReservedForGame(string aActionName, string aPath)
         {
-            if (!IsCursorAction(aActionName)) return false;
-            foreach (var path in sDistributionPaths)
+            if (FindCategory(aActionName) != PPRebindCategory.Game) return false;
+            foreach (var path in sLateralPaths)
             {
                 if (SamePath(path, aPath)) return true;
             }

@@ -113,7 +113,7 @@ namespace PPCore
         [Label("分配する落下口", true)]
         [SerializeField] private PPPusherDropZone[] mDropZones = new PPPusherDropZone[0];
 
-        // キー設定では変更できない
+        // キー設定では変更できず、投入位置の左右との入れ替えだけできる
         [Header("入力")]
         [Label("分配先を左へ動かす入力")]
         [SerializeField] private InputActionReference mSelectLeftAction;

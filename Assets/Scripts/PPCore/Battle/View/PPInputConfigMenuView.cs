@@ -50,6 +50,8 @@ namespace PPCore
             MasterVolume,
             BgmVolume,
             SeVolume,
+            // 投入位置の左右と分配先の選択を入れ替えるか(選んでいる機器)
+            LateralSwap,
         }
 
         // 並べたボタン 1 つ分の役割
@@ -72,6 +74,7 @@ namespace PPCore
         private const string CloseText = "閉じる";
         // 割り当ての入力待ちの間に出す文字
         private const string WaitingText = "入力待ち";
+        private const string LateralRowName = "左右の操作";
         private static readonly string[] TabNames = { "サウンド", "キー設定" };
 
         /* インスペクタ設定 */
@@ -267,6 +270,7 @@ namespace PPCore
                 }
                 AddRow(cells, row);
             }
+            if (mCategory == PPRebindCategory.Game) AddValueRow(LateralRowName, ValueKind.LateralSwap);
         }
 
         private void AddValueRow(string aName, ValueKind aValue)
@@ -405,9 +409,15 @@ namespace PPCore
             RefreshAll();
         }
 
-        // 音量を 1 段変える
+        // 音量を 1 段変える。左右の操作は入れ替えを切り替える
         private void ChangeValue(ValueKind aValue, int aDelta)
         {
+            if (aValue == ValueKind.LateralSwap)
+            {
+                PPInputBindingStore.SetLateralSwapped(mActions, mIsGamepad, !PPInputBindingStore.IsLateralSwapped(mIsGamepad));
+                RefreshAll();
+                return;
+            }
             var kind = ToVolumeKind(aValue);
             PPGameSettings.SetVolume(kind, PPGameSettings.GetVolume(kind) + aDelta);
             RefreshAll();
@@ -501,8 +511,16 @@ namespace PPCore
             }
         }
 
+        // 音量は今の段階、左右の操作は投入位置と分配先それぞれのキーを出す
         private string DescribeValue(ValueKind aValue)
-            => $"{PPGameSettings.GetVolume(ToVolumeKind(aValue))} / {PPGameSettings.VolumeMax}";
+        {
+            if (aValue != ValueKind.LateralSwap) return $"{PPGameSettings.GetVolume(ToVolumeKind(aValue))} / {PPGameSettings.VolumeMax}";
+            bool isSwapped = PPInputBindingStore.IsLateralSwapped(mIsGamepad);
+            string first = mIsGamepad ? "LB RB" : "A D";
+            string second = mIsGamepad ? "十字←→" : "←→";
+            // パッドの左スティックはいつも投入位置のため出さない
+            return isSwapped ? $"投入位置 {second} / 分配先 {first}" : $"投入位置 {first} / 分配先 {second}";
+        }
 
         /* イベントハンドラ */
 

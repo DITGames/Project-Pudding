@@ -23,13 +23,3 @@ MonoBehaviour:
     mKeyboard2: <Mouse>/rightButton
     mGamepad1: <Gamepad>/buttonEast
     mGamepad2: 
-  - mActionName: DropLeft
-    mKeyboard1: <Keyboard>/a
-    mKeyboard2: 
-    mGamepad1: <Gamepad>/leftStick/left
-    mGamepad2: <Gamepad>/leftShoulder
-  - mActionName: DropRight
-    mKeyboard1: <Keyboard>/d
-    mKeyboard2: 
-    mGamepad1: <Gamepad>/leftStick/right
-    mGamepad2: <Gamepad>/rightShoulder
