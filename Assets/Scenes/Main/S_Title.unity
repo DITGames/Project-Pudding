@@ -714,6 +714,11 @@ GameObject:
   m_CorrespondingSourceObject: {fileID: 4612119399228886078, guid: 9ce9e0abcf9d50c4c9c27bee176d525f, type: 3}
   m_PrefabInstance: {fileID: 1300454114}
   m_PrefabAsset: {fileID: 0}
+--- !u!225 &1300454118 stripped
+CanvasGroup:
+  m_CorrespondingSourceObject: {fileID: 4459012573877356470, guid: 9ce9e0abcf9d50c4c9c27bee176d525f, type: 3}
+  m_PrefabInstance: {fileID: 1300454114}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &1366144671
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -1270,6 +1275,7 @@ MonoBehaviour:
     Columns: 1
   mDetailView: {fileID: 0}
   mUnitVisualCatalog: {fileID: 0}
+  mContentGroup: {fileID: 1300454118}
   mItemPrefab: {fileID: 477961648021614054, guid: 97d4ec02684fb4548b9855dc866d4cfd, type: 3}
   mConfigMenu: {fileID: 365705444}
   mConfirmDialog: {fileID: 129984466}

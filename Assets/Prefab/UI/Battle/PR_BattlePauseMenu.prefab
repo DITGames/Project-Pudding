@@ -69,6 +69,7 @@ MonoBehaviour:
     Columns: 1
   mDetailView: {fileID: 0}
   mUnitVisualCatalog: {fileID: 0}
+  mContentGroup: {fileID: 5384364446359023219}
   mItemPrefab: {fileID: 477961648021614054, guid: 97d4ec02684fb4548b9855dc866d4cfd, type: 3}
   mConfigMenu: {fileID: 0}
   mConfirmDialog: {fileID: 0}
@@ -186,6 +187,11 @@ PrefabInstance:
 --- !u!224 &3933576563204064011 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 4741830446790847182, guid: 9ce9e0abcf9d50c4c9c27bee176d525f, type: 3}
+  m_PrefabInstance: {fileID: 8599767112515135941}
+  m_PrefabAsset: {fileID: 0}
+--- !u!225 &5384364446359023219 stripped
+CanvasGroup:
+  m_CorrespondingSourceObject: {fileID: 4459012573877356470, guid: 9ce9e0abcf9d50c4c9c27bee176d525f, type: 3}
   m_PrefabInstance: {fileID: 8599767112515135941}
   m_PrefabAsset: {fileID: 0}
 --- !u!224 &6807346767839743278 stripped

@@ -149,6 +149,7 @@ GameObject:
   m_Component:
   - component: {fileID: 3587530233441384261}
   - component: {fileID: 4054750679190417403}
+  - component: {fileID: 4459012573877356470}
   m_Layer: 5
   m_Name: Window
   m_TagString: Untagged
@@ -185,6 +186,18 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 3659020687544238052}
   m_CullTransparentMesh: 1
+--- !u!225 &4459012573877356470
+CanvasGroup:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3659020687544238052}
+  m_Enabled: 1
+  m_Alpha: 1
+  m_Interactable: 1
+  m_BlocksRaycasts: 1
+  m_IgnoreParentGroups: 0
 --- !u!1 &4612119399228886078
 GameObject:
   m_ObjectHideFlags: 0

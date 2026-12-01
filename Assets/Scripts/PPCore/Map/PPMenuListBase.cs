@@ -73,6 +73,9 @@ namespace PPCore
         [SerializeField] private PPUnitDetailView mDetailView;
         [Label("ユニットの見た目カタログ")]
         [SerializeField] private PPUnitVisualCatalog mUnitVisualCatalog;
+        // 確認のダイアログを開いている間に隠す部分(タイトルと選択肢)。未設定なら隠さない
+        [Label("ダイアログ中に隠す部分")]
+        [SerializeField] private CanvasGroup mContentGroup;
 
         /* 状態 */
 
@@ -238,6 +241,12 @@ namespace PPCore
                     if (mItems[g][i] is PPMenuListItem item) item.AlignCursor(maxWidth);
                 }
             }
+        }
+
+        // ダイアログの後ろにはみ出して見えないよう、タイトルと選択肢を隠す(出す)
+        protected void SetContentHidden(bool aIsHidden)
+        {
+            if (mContentGroup != null) mContentGroup.alpha = aIsHidden ? 0f : 1f;
         }
 
         protected void SetMarked(int aGroup, int aIndex, bool aIsMarked)

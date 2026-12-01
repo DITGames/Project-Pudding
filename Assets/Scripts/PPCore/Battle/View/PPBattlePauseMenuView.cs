@@ -69,6 +69,7 @@ namespace PPCore
 
             int frame = Time.frameCount;
             if (mConfigMenu != null && (mConfigMenu.IsOpen || mConfigMenu.ClosedFrame == frame)) return;
+            SetContentHidden(mConfirmDialog != null && mConfirmDialog.IsOpen);
             if (mConfirmDialog != null && (mConfirmDialog.IsOpen || mConfirmDialog.ClosedFrame == frame)) return;
             base.Update();
         }

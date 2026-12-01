@@ -68,6 +68,7 @@ namespace PPCore
                 Focus(0, ConfigRow);
             }
             if (mConfigMenu != null && (mConfigMenu.IsOpen || mConfigMenu.ClosedFrame == frame)) return;
+            SetContentHidden(mConfirmDialog != null && mConfirmDialog.IsOpen);
             if (mConfirmDialog != null && (mConfirmDialog.IsOpen || mConfirmDialog.ClosedFrame == frame)) return;
             if (mUnitSelect != null && mUnitSelect.ClosedFrame == frame) return;
             if (mStageSelect != null && mStageSelect.ClosedFrame == frame) return;
