@@ -12,7 +12,7 @@ using CustomConsole;
 
 namespace PPCore
 {
-    // マップで開くメニュー。つづける・設定・リタイア・ゲーム終了を選ぶ。編成は専用の入力(Tab / パッドの North)で開くため、ここには載せない
+    // マップで開くメニュー。つづける・設定・リタイア・タイトルへ・ゲーム終了を選ぶ。編成は専用の入力(Tab / パッドの North)で開くため、ここには載せない
     // 設定やダイアログを開いている間は、メニューの入力を止める
     public class PPMapMenuView : PPMenuListBase
     {
@@ -22,10 +22,12 @@ namespace PPCore
         private const int ResumeRow = 0;
         private const int ConfigRow = 1;
         private const int RetireRow = 2;
-        private const int QuitRow = 3;
-        private static readonly string[] Texts = { "つづける", "設定", "リタイア（タイトルに戻る）", "ゲーム終了" };
-        private const string RetireMessage = "タイトルに戻りますか？\nこのステージの進行状況は失われます";
-        private const string QuitMessage = "ゲームを終了しますか？\n進行状況は保存されません";
+        private const int TitleRow = 3;
+        private const int QuitRow = 4;
+        private static readonly string[] Texts = { "つづける", "設定", "リタイア", "タイトルへ", "ゲーム終了" };
+        private const string RetireMessage = "リタイアしますか？\n今回のステージの進捗は失われます";
+        private const string TitleMessage = "タイトルへ戻りますか？\n保存していない進捗は失われます";
+        private const string QuitMessage = "ゲームを終了しますか？\n保存していない進捗は失われます";
 
         /* インスペクタ設定 */
 
@@ -34,7 +36,7 @@ namespace PPCore
         [SerializeField] private PPMenuListItem mItemPrefab;
         [Label("設定画面")]
         [SerializeField] private PPInputConfigMenuView mConfigMenu;
-        // 未設定なら確かめずにリタイア・終了する
+        // 未設定なら確かめずにリタイア・タイトルへ・終了する
         [Label("確認のダイアログ")]
         [SerializeField] private PPConfirmDialogView mConfirmDialog;
         // 設定を開いている間にメニューを見えなくするのに使う。未設定なら隠さない
@@ -43,12 +45,12 @@ namespace PPCore
 
         // Build Profiles に登録したシーンの名前
         [Header("シーン")]
-        [Label("リタイアで戻るシーン名")]
+        [Label("リタイア・タイトルへで戻るシーン名")]
         [SerializeField] private string mTitleSceneName = "S_Title";
 
         /* 状態 */
 
-        // リタイアでシーンを切り替え始めたか
+        // タイトルへシーンを切り替え始めたか
         private bool mIsLeaving;
 
         /* Unity イベント */
@@ -90,24 +92,45 @@ namespace PPCore
                     if (mConfigMenu != null) mConfigMenu.Open();
                     break;
                 case RetireRow:
-                    if (mConfirmDialog != null) mConfirmDialog.Open(RetireMessage, Retire, null);
-                    else Retire();
+                    Confirm(RetireMessage, Retire);
+                    break;
+                case TitleRow:
+                    Confirm(TitleMessage, ReturnToTitle);
                     break;
                 case QuitRow:
-                    if (mConfirmDialog != null) mConfirmDialog.Open(QuitMessage, Quit, null);
-                    else Quit();
+                    Confirm(QuitMessage, Quit);
                     break;
             }
         }
 
         protected override void OnSubmit(int aGroup, int aIndex) => Select(aIndex);
 
-        // ステージの進行を捨ててタイトルへ戻る。切り替わるまでメニューは開いたままにして、マップの入力を止めておく
+        // ダイアログで確かめてから行う。ダイアログが未設定ならすぐ行う
+        private void Confirm(string aMessage, System.Action aOnYes)
+        {
+            if (mConfirmDialog != null) mConfirmDialog.Open(aMessage, aOnYes, null);
+            else aOnYes();
+        }
+
+        // ステージの進行を捨ててタイトルへ戻る
         private void Retire()
         {
             CustomConsoleLog.Log(LogTag, $"リタイア: {mTitleSceneName} へ戻る");
             PPMapProgress.Clear();
             PPMapStartSelection.Clear();
+            LoadTitle();
+        }
+
+        // ステージの進行は捨てずにタイトルへ戻る(セーブの仕組みができたら、つづきから再開する前提)
+        private void ReturnToTitle()
+        {
+            CustomConsoleLog.Log(LogTag, $"タイトルへ: {mTitleSceneName} へ戻る");
+            LoadTitle();
+        }
+
+        // 切り替わるまでメニューは開いたままにして、マップの入力を止めておく
+        private void LoadTitle()
+        {
             mIsLeaving = true;
             Time.timeScale = 1f;
             PPSceneTransition.Load(mTitleSceneName);
