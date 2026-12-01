@@ -37,7 +37,7 @@ namespace PPCore
         [Header("プッシャー")]
         [Label("プッシャーの読み込み")]
         [SerializeField] private PPPusherLoader mPusherLoader;
-        // 未設定なら、コインからユニットが生まれない
+        // 未設定なら、落ちたコインからユニットが生まれない
         [Label("コインとバトルの橋渡し")]
         [SerializeField] private PPCoinUnitBridge mCoinBridge;
 
@@ -114,6 +114,8 @@ namespace PPCore
         private int mBattleDepth;
         private PPBattleStartSource mStartSource = PPBattleStartSource.Standalone;
         private PPBaseSettings mBattleAllyBase;
+        // 最初の分配先にするパーティの何番目(0 から。空き枠は数えない)。-1 ならバランス
+        private int mInitialDistribution = PPCoinDistribution.BalanceIndex;
         // ウェーブの進行。バトル定義が無いバトルでは null
         private PPWaveRunner mWaveRunner;
 
@@ -131,12 +133,10 @@ namespace PPCore
 
         /* Unity イベント */
 
-        // パーティを作ってコインの抽選を用意し、プッシャーの読み込みを待ってからバトルを開始して、最後にプッシャーを動かし始める
-        // 開始時に並べるコインへも中身を入れて大きさを決めるため、抽選は読み込みより先に用意する
+        // パーティを作り、プッシャーの読み込みを待ってからバトルを開始して、最後にプッシャーを動かし始める
         IEnumerator Start()
         {
             var context = CreateContext();
-            if (mCoinBridge != null) mCoinBridge.Prepare(context.AllyParty, context.Rules.RandomProvider);
             if (mPusherLoader != null) yield return mPusherLoader.Load();
             StartBattle(context);
             if (mPusherLoader != null) mPusherLoader.Begin();
@@ -156,7 +156,7 @@ namespace PPCore
         /* 初期化・接続 */
 
         // 味方パーティと道を持つコンテキストを作り、戦うバトル定義を決める。敵はウェーブで道に出すため、敵パーティは空にする
-        // マップのマスから来たときは持ち越した編成とマスのバトル定義・深さで、Editor のデバッグバトルから始めたときはその設定で、
+        // マップのマスから来たときは持ち越した編成とマスのバトル定義・深さ・開始時の供給先で、Editor のデバッグバトルから始めたときはその設定で、
         // 単体で Play したときはインスペクタの設定で戦う
         private BattleContext CreateContext()
         {
@@ -174,6 +174,7 @@ namespace PPCore
                 mBattleLevelPoints = stage.Definition.GetLevelPoints(stageBattle.Depth);
                 mBattleDepth = stageBattle.Depth;
                 mBattleAllyBase = stage.Definition.AllyBase;
+                mInitialDistribution = stage.GetStartMemberIndex();
             }
             else if (debugBattle != null)
             {
@@ -217,7 +218,7 @@ namespace PPCore
             mBattleManager.StartBattle(aContext);
             PlaceBases();
             mBattleUnitViewBinder.Bind(mBattleManager);
-            if (mCoinBridge != null) mCoinBridge.Bind(mBattleManager);
+            if (mCoinBridge != null) mCoinBridge.Bind(mBattleManager, aContext.AllyParty, mInitialDistribution);
             StartWaves();
         }
 

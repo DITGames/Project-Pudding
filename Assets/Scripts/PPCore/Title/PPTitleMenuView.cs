@@ -12,7 +12,7 @@ using CustomConsole;
 
 namespace PPCore
 {
-    // タイトルで開くメニュー。はじめから・つづきから・設定・終了を選ぶ
+    // タイトルで開くメニュー。はじめから・つづきから・設定・ゲーム終了を選ぶ
     public class PPTitleMenuView : PPMenuListBase
     {
         /* 定数 */
@@ -22,7 +22,8 @@ namespace PPCore
         private const int ContinueRow = 1;
         private const int ConfigRow = 2;
         private const int QuitRow = 3;
-        private static readonly string[] Texts = { "はじめから", "つづきから", "設定", "終了" };
+        private static readonly string[] Texts = { "はじめから", "つづきから", "設定", "ゲーム終了" };
+        private const string QuitMessage = "ゲームを終了しますか？\n保存していない進捗は失われます";
 
         /* インスペクタ設定 */
 
@@ -31,6 +32,9 @@ namespace PPCore
         [SerializeField] private PPMenuListItem mItemPrefab;
         [Label("設定画面")]
         [SerializeField] private PPInputConfigMenuView mConfigMenu;
+        // 未設定なら確かめずに終了する
+        [Label("確認のダイアログ")]
+        [SerializeField] private PPConfirmDialogView mConfirmDialog;
         // 未設定なら、ユニットを選ばずにマップ定義の初期パーティで始める
         [Label("初期ユニット選択画面")]
         [SerializeField] private PPInitialUnitSelectView mUnitSelect;
@@ -52,7 +56,7 @@ namespace PPCore
 
         private void Start() => Open();
 
-        // 設定画面を開いている間と、それやユニット・ステージの選択画面を閉じたフレームはメニューの入力を受け付けない
+        // 設定画面・ダイアログを開いている間と、それらやユニット・ステージの選択画面を閉じたフレームはメニューの入力を受け付けない
         // 設定画面を閉じたら、閉じておいたメニューを開き直す
         protected override void Update()
         {
@@ -64,6 +68,8 @@ namespace PPCore
                 Focus(0, ConfigRow);
             }
             if (mConfigMenu != null && (mConfigMenu.IsOpen || mConfigMenu.ClosedFrame == frame)) return;
+            SetContentHidden(mConfirmDialog != null && mConfirmDialog.IsOpen);
+            if (mConfirmDialog != null && (mConfirmDialog.IsOpen || mConfirmDialog.ClosedFrame == frame)) return;
             if (mUnitSelect != null && mUnitSelect.ClosedFrame == frame) return;
             if (mStageSelect != null && mStageSelect.ClosedFrame == frame) return;
             base.Update();
@@ -101,7 +107,8 @@ namespace PPCore
                     mConfigMenu.Open();
                     return true;
                 case QuitRow:
-                    Quit();
+                    if (mConfirmDialog != null) mConfirmDialog.Open(QuitMessage, Quit, null);
+                    else Quit();
                     return true;
                 default:
                     return false;

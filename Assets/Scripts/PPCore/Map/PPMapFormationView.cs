@@ -9,13 +9,14 @@
 using System;
 using TMPro;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UI;
 using AttributeUtility;
 
 namespace PPCore
 {
-    // 上に 3 つの配置、下に所持ユニットの札を並べ、配置へのユニットの出し入れ・入れ替えを行う
-    // 配置とユニットのどちらを先に決定してもよく、もう片方を決定するとその配置へ反映する。ユニットコストの合計が上限を超える編成はできない
+    // 上に配置、下に所持ユニットの札を並べ、配置へのユニットの出し入れ・入れ替えと、開始時の供給先の設定を行う
+    // 配置とユニットのどちらを先に決定してもよく、もう片方を決定するとその配置へ反映する
     public class PPMapFormationView : PPMenuListBase
     {
         /* 定数 */
@@ -26,11 +27,17 @@ namespace PPCore
         private const string RemoveText = "外す";
         private const string RemoveSubText = "枠を空にする";
         private const string BenchText = "控え";
-        private const string OverCostText = "コストの合計が上限を超えるため、編成できません";
+        private const string StartLabel = "開始時の供給先";
+        private const string BalanceText = "バランス";
         // 上の枠の数
         private const int SlotCount = PPMapProgress.MaxPartySize;
 
         /* インスペクタ設定 */
+
+        // 配置の札を選んでいるときに押すと、そのユニットを開始時の供給先にする(もう一度押すと外す)。キー設定では変更できない
+        [Header("開始時の供給先")]
+        [Label("供給先にする入力")]
+        [SerializeField] private InputActionReference mStartUnitAction;
 
         [Header("項目")]
         [Label("配置の札のプレハブ")]
@@ -49,6 +56,8 @@ namespace PPCore
         [SerializeField] private TMP_Text mSummaryInfo;
         [Label("ステータス")]
         [SerializeField] private TMP_Text mSummaryStats;
+        [Label("開始時の供給先")]
+        [SerializeField] private TMP_Text mSummaryStart;
 
         /* 状態 */
 
@@ -58,6 +67,16 @@ namespace PPCore
         private int mPickGroup;
         private int mPickIndex = -1;
 
+        /* Unity イベント */
+
+        // 配置の札を選んでいる間は、供給先にする入力を受け付ける。詳細を開いている間は受け付けない
+        protected override void Update()
+        {
+            bool isDetailOpen = DetailView != null && DetailView.IsOpen;
+            if (IsOpen && !isDetailOpen && FocusGroup == SlotGroup && WasPressed(mStartUnitAction)) ToggleStartUnit(FocusIndex);
+            base.Update();
+        }
+
         /* 操作 */
 
         // 編成画面を開く。閉じたら aOnClosed を呼ぶ
@@ -66,6 +85,7 @@ namespace PPCore
             mProgress = aProgress;
             mOnClosed = aOnClosed;
             mPickIndex = -1;
+            if (mStartUnitAction != null) mStartUnitAction.action.Enable();
             OpenPanel();
             Rebuild();
             Focus(SlotGroup, 0);
@@ -102,12 +122,6 @@ namespace PPCore
             int unit = aGroup == UnitGroup ? aIndex : mPickIndex;
             // 所持ユニットの札の先頭は「外す」
             var picked = unit == 0 ? null : mProgress.OwnedUnits[unit - 1];
-            if (!mProgress.CanSetMember(slot, picked))
-            {
-                EndPicking();
-                if (mSummaryInfo != null) mSummaryInfo.text = $"{OverCostText}({CostText()})";
-                return;
-            }
             mProgress.SetMember(slot, picked);
             EndPicking();
             Rebuild();
@@ -147,6 +161,15 @@ namespace PPCore
             mPickIndex = -1;
         }
 
+        // 枠のユニットを開始時の供給先にする。供給先のユニットならやめる。空の枠では何もしない
+        private void ToggleStartUnit(int aSlot)
+        {
+            if (mProgress?.GetMember(aSlot) == null) return;
+            mProgress.ToggleStartUnit(aSlot);
+            Rebuild();
+            ShowSummary(GetFocusedUnit(out int level), level);
+        }
+
         /* 問い合わせ */
 
         // 選んでいる札のユニット。空きの配置や「外す」なら null
@@ -168,8 +191,9 @@ namespace PPCore
                 var owned = mProgress.GetMember(i);
                 // 見出しの無い札でも何番目の枠か分かるよう、下の行にも番号を出す
                 slots[i].SetHeader(ToSlotName(i));
+                slots[i].SetBadge(owned != null && owned == mProgress.StartUnit);
                 if (owned == null) slots[i].SetUnit(null, EmptyText, ToSlotName(i));
-                else slots[i].SetUnit(Icon(owned.Unit), PPUnitDisplay.NameAndLevel(owned.Unit, owned.Level), $"{ToSlotName(i)}   {PPUnitDisplay.ColoredAttribute(owned.Unit)}   コスト{owned.Unit.UnitCost}");
+                else slots[i].SetUnit(Icon(owned.Unit), PPUnitDisplay.NameAndLevel(owned.Unit, owned.Level), $"{ToSlotName(i)}   {PPUnitDisplay.ColoredAttribute(owned.Unit)}   {CostText(owned.Unit)}");
             }
 
             var cards = PrepareItems(UnitGroup, mUnitCardPrefab, mProgress.OwnedUnits.Count + 1);
@@ -180,7 +204,7 @@ namespace PPCore
                 var slot = mProgress.FindSlot(owned);
                 string place = slot.HasValue ? ToSlotName(slot.Value) : BenchText;
                 cards[i + 1].SetUnit(Icon(owned.Unit), PPUnitDisplay.NameAndLevel(owned.Unit, owned.Level),
-                    $"{PPUnitDisplay.ColoredAttribute(owned.Unit)}   {place}   コスト{owned.Unit.UnitCost}");
+                    $"{PPUnitDisplay.ColoredAttribute(owned.Unit)}   {place}   {CostText(owned.Unit)}");
             }
         }
 
@@ -194,16 +218,28 @@ namespace PPCore
                 mSummaryIcon.enabled = icon != null;
             }
             if (mSummaryName != null) mSummaryName.text = aUnit != null ? PPUnitDisplay.NameAndLevel(aUnit, aLevel) : string.Empty;
-            if (mSummaryInfo != null) mSummaryInfo.text = aUnit != null ? $"{PPUnitDisplay.ColoredAttribute(aUnit)}属性   コスト{aUnit.UnitCost}   ({CostText()})" : CostText();
+            if (mSummaryInfo != null) mSummaryInfo.text = aUnit != null ? $"{PPUnitDisplay.ColoredAttribute(aUnit)}属性   {CostText(aUnit)}" : string.Empty;
             if (mSummaryStats != null) mSummaryStats.text = aUnit != null ? PPUnitDisplay.StatsLine(aUnit, aLevel) : string.Empty;
+            if (mSummaryStart != null) mSummaryStart.text = $"{StartLabel}: {StartText()}";
         }
 
         private Sprite Icon(PPUnitDefinition aUnit) => PPUnitDisplay.ResolveIcon(UnitVisualCatalog, aUnit);
 
-        // 編成のコストの合計と上限
-        private string CostText() => mProgress != null ? $"編成コスト {mProgress.GetPartyCost()}/{PPMapProgress.MaxPartyCost}" : string.Empty;
+        // 開始時の供給先の枠とユニット。無ければバランス
+        private string StartText()
+        {
+            var start = mProgress?.StartUnit;
+            var slot = start != null ? mProgress.FindSlot(start) : null;
+            return slot.HasValue ? $"{ToSlotName(slot.Value)} {start.Unit.DisplayName}" : BalanceText;
+        }
+
+        private static string CostText(PPUnitDefinition aUnit) => $"生成コスト{aUnit.SpawnCost}";
 
         // 枠の番号を 1 から数えて出す
         private static string ToSlotName(int aSlot) => $"{aSlot + 1}番";
+
+        /* ヘルパー */
+
+        private static bool WasPressed(InputActionReference aAction) => aAction != null && aAction.action.WasPressedThisFrame();
     }
 }

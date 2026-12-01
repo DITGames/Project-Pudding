@@ -49,7 +49,7 @@ namespace PPCore
         // 投入位置の線の右端(割合 1)
         [Label("投入位置(右)")]
         [SerializeField] private Transform mRightPoint;
-        // キー設定で変更できる
+        // キー設定では変更できず、分配先の選択との入れ替えだけできる
         [Label("カーソルを左へ動かす入力")]
         [SerializeField] private InputActionReference mDropLeftAction;
         [Label("カーソルを右へ動かす入力")]

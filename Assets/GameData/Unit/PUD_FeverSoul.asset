@@ -42,8 +42,7 @@ MonoBehaviour:
     Dexterity: 20
   mTypeAttribute: 1
   mDifficultyPoint: 12
-  mUnitCost: 20
-  mWeight: 5
+  mSpawnCost: 20
   mMoveSpeed: 2.5
   mAttackRange: 2
   mAttackWindup: 0.5

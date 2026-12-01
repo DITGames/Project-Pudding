@@ -8,11 +8,12 @@
 
 using System;
 using UnityEngine;
+using UnityEngine.Serialization;
 using AttributeUtility;
 
 namespace PPCore
 {
-    // ユニット定義。属性・追加ステータス・レベル成長曲線・難易度の基本ポイント・コインとバトル画面での性質を持つ
+    // ユニット定義。属性・追加ステータス・レベル成長曲線・難易度の基本ポイント・生成コストとバトル画面での性質を持つ
     // 成長は AnimationCurve の倍率で表現し、成長後の値は四捨五入で整数に丸める
     [CreateAssetMenu(fileName = "PPBattleUnitDefinition", menuName = "Project-Pudding/Definition/PPUnitDefinition")]
     public class PPUnitDefinition : UnitDefinition
@@ -37,13 +38,11 @@ namespace PPCore
         [Label("難易度の基本ポイント")] [Min(0)]
         [SerializeField]protected int mDifficultyPoint = 10;
 
-        // 編成の上限に数えるコスト。低いほどコインに出やすい
-        [Header("コインとバトル画面")]
-        [Label("ユニットコスト")] [Min(1)]
-        [SerializeField]protected int mUnitCost = 10;
-        // 重いほどコインが大きく重くなり、押しづらく落としづらい
-        [Label("重さ")] [Min(0f)]
-        [SerializeField]protected float mWeight = 1f;
+        // 1 体生むのに要るコインの枚数。落ちたコインをこの枚数分だけ分配すると生まれる
+        [Header("生成とバトル画面")]
+        [Label("生成コスト")] [Min(1)]
+        [FormerlySerializedAs("mUnitCost")]
+        [SerializeField]protected int mSpawnCost = 10;
         // バトル画面の道を 1 秒に進む距離
         [Label("移動速度")] [Min(0f)]
         [SerializeField]protected float mMoveSpeed = 3f;
@@ -86,8 +85,7 @@ namespace PPCore
         public PPStatBlock ExpandStatBlock => mExpandStatBlock;
         public PPTypeAttribute TypeAttribute => mTypeAttribute;
         public int DifficultyPoint => mDifficultyPoint;
-        public int UnitCost => mUnitCost;
-        public float Weight => mWeight;
+        public int SpawnCost => mSpawnCost;
         public float MoveSpeed => mMoveSpeed;
         public float AttackRange => mAttackRange;
         public float AttackWindup => mAttackWindup;

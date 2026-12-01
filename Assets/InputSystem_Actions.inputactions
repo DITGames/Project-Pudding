@@ -1050,6 +1050,33 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "DistributeLeft",
+                    "type": "Button",
+                    "id": "d8af5992-057a-41db-8a78-76dd55f22b56",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "DistributeRight",
+                    "type": "Button",
+                    "id": "1e73251c-9991-447b-ae15-9eaa4682f1ba",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "SetStartUnit",
+                    "type": "Button",
+                    "id": "0cfb447a-c06c-4b78-87e8-9e2236f40b27",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "OpenConfig",
                     "type": "Button",
                     "id": "ba5099c8-73ba-4b9e-90b9-b50bc6b43b80",
@@ -1302,7 +1329,7 @@
                 {
                     "name": "",
                     "id": "d984218f-ad5a-46c7-95a5-3daed8b82a25",
-                    "path": "<Keyboard>/leftArrow",
+                    "path": "",
                     "interactions": "",
                     "processors": "",
                     "groups": "Keyboard&Mouse",
@@ -1313,7 +1340,7 @@
                 {
                     "name": "",
                     "id": "cacff4fd-aa3a-41ff-bd6f-873fa2e6e0e6",
-                    "path": "<Gamepad>/dpad/left",
+                    "path": "<Gamepad>/leftStick/left",
                     "interactions": "",
                     "processors": "",
                     "groups": "Gamepad",
@@ -1324,7 +1351,7 @@
                 {
                     "name": "",
                     "id": "e7d5edff-9495-4544-a9cf-840c0bec50f4",
-                    "path": "<Gamepad>/leftStick/left",
+                    "path": "<Gamepad>/leftShoulder",
                     "interactions": "",
                     "processors": "",
                     "groups": "Gamepad",
@@ -1346,7 +1373,7 @@
                 {
                     "name": "",
                     "id": "7f895ccb-9268-4af7-879c-9bb4ea3b577b",
-                    "path": "<Keyboard>/rightArrow",
+                    "path": "",
                     "interactions": "",
                     "processors": "",
                     "groups": "Keyboard&Mouse",
@@ -1357,7 +1384,7 @@
                 {
                     "name": "",
                     "id": "b0da583c-7a20-4bb3-8c7d-0666d6bcff9d",
-                    "path": "<Gamepad>/dpad/right",
+                    "path": "<Gamepad>/leftStick/right",
                     "interactions": "",
                     "processors": "",
                     "groups": "Gamepad",
@@ -1368,7 +1395,7 @@
                 {
                     "name": "",
                     "id": "be63de0c-6b07-49a0-9dd3-6b99eadc845b",
-                    "path": "<Gamepad>/leftStick/right",
+                    "path": "<Gamepad>/rightShoulder",
                     "interactions": "",
                     "processors": "",
                     "groups": "Gamepad",
@@ -1417,6 +1444,72 @@
                     "processors": "",
                     "groups": "Gamepad",
                     "action": "Drop",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "25680a9e-d93e-4aa7-b8b9-6b824e13fa16",
+                    "path": "<Keyboard>/leftArrow",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "DistributeLeft",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "2c8a8b9d-a7b4-4bc3-a7ef-b8b1eb98d3ce",
+                    "path": "<Gamepad>/dpad/left",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Gamepad",
+                    "action": "DistributeLeft",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "d8e85218-396b-48e3-9249-970eeae433e9",
+                    "path": "<Keyboard>/rightArrow",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "DistributeRight",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "805c7c1a-de8f-4296-bb19-4ad75a575ddb",
+                    "path": "<Gamepad>/dpad/right",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Gamepad",
+                    "action": "DistributeRight",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "f9d89500-fd3e-463b-94a1-098d5d47ba78",
+                    "path": "<Keyboard>/f",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "SetStartUnit",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "cbcdc734-6ef1-43b3-9fc1-82372e5f2673",
+                    "path": "<Gamepad>/rightShoulder",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Gamepad",
+                    "action": "SetStartUnit",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

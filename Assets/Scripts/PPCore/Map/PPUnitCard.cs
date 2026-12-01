@@ -32,6 +32,9 @@ namespace PPCore
         // 名前の下に出す補足。リッチテキストで属性の色などを付けられる
         [Label("補足")]
         [SerializeField] private TMP_Text mSub;
+        // 札の角に出す印(編成の開始時の供給先など)。未設定なら出さない
+        [Label("印")]
+        [SerializeField] private GameObject mBadge;
 
         [Header("色")]
         [Label("通常の枠の色")]
@@ -70,6 +73,11 @@ namespace PPCore
         }
 
         public void SetHeader(string aText) => SetText(mHeader, aText);
+
+        public void SetBadge(bool aIsShown)
+        {
+            if (mBadge != null) mBadge.SetActive(aIsShown);
+        }
 
         public void SetFocused(bool aIsFocused)
         {

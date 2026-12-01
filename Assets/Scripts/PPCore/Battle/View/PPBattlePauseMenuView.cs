@@ -12,7 +12,7 @@ using CustomConsole;
 
 namespace PPCore
 {
-    // バトル中に開くメニュー。つづける・設定・リタイア・ゲーム終了を選ぶ
+    // バトル中に開くメニュー。つづける・設定・リタイア・タイトルへ・ゲーム終了を選ぶ
     // 開いている間はバトルの時計と物理を止める。設定やダイアログを開いている間は、メニューの入力を止める
     public class PPBattlePauseMenuView : PPMenuListBase
     {
@@ -22,9 +22,12 @@ namespace PPCore
         private const int ResumeRow = 0;
         private const int ConfigRow = 1;
         private const int RetireRow = 2;
-        private const int QuitRow = 3;
-        private static readonly string[] Texts = { "つづける", "設定", "リタイア（タイトルに戻る）", "ゲーム終了" };
-        private const string QuitMessage = "ゲームを終了しますか？\n進行状況は保存されません";
+        private const int TitleRow = 3;
+        private const int QuitRow = 4;
+        private static readonly string[] Texts = { "つづける", "設定", "リタイア", "タイトルへ", "ゲーム終了" };
+        private const string RetireMessage = "リタイアしますか？\n今回のステージの進捗は失われます";
+        private const string TitleMessage = "タイトルへ戻りますか？\n保存していない進捗は失われます";
+        private const string QuitMessage = "ゲームを終了しますか？\n保存していない進捗は失われます";
 
         /* インスペクタ設定 */
 
@@ -41,13 +44,13 @@ namespace PPCore
 
         // Build Profiles に登録したシーンの名前
         [Header("シーン")]
-        [Label("リタイアで戻るシーン名")]
+        [Label("リタイア・タイトルへで戻るシーン名")]
         [SerializeField] private string mTitleSceneName = "S_Title";
 
         /* 状態 */
 
         private BattleManager mManager;
-        // リタイアでシーンを切り替え始めたか
+        // タイトルへシーンを切り替え始めたか
         private bool mIsLeaving;
 
         /* Unity イベント */
@@ -56,7 +59,7 @@ namespace PPCore
         // 設定は閉じるときに時間の流れを戻すため、メニューを開いている間は毎フレーム止め直す
         protected override void Update()
         {
-            // リタイアでシーンを切り替えている間は、戻した時間の流れを止め直さない
+            // タイトルへシーンを切り替えている間は、戻した時間の流れを止め直さない
             if (mIsLeaving) return;
 
             bool isConfigOpen = mConfigMenu != null && mConfigMenu.IsOpen;
@@ -66,6 +69,7 @@ namespace PPCore
 
             int frame = Time.frameCount;
             if (mConfigMenu != null && (mConfigMenu.IsOpen || mConfigMenu.ClosedFrame == frame)) return;
+            SetContentHidden(mConfirmDialog != null && mConfirmDialog.IsOpen);
             if (mConfirmDialog != null && (mConfirmDialog.IsOpen || mConfirmDialog.ClosedFrame == frame)) return;
             base.Update();
         }
@@ -107,11 +111,13 @@ namespace PPCore
                     if (mConfigMenu != null) mConfigMenu.Open();
                     break;
                 case RetireRow:
-                    Retire();
+                    Confirm(RetireMessage, Retire);
+                    break;
+                case TitleRow:
+                    Confirm(TitleMessage, ReturnToTitle);
                     break;
                 case QuitRow:
-                    if (mConfirmDialog != null) mConfirmDialog.Open(QuitMessage, Quit, null);
-                    else Quit();
+                    Confirm(QuitMessage, Quit);
                     break;
             }
         }
@@ -121,13 +127,33 @@ namespace PPCore
         // キャンセルは「つづける」と同じ
         protected override void OnCancel() => Close();
 
-        // ステージの進行を捨ててタイトルへ戻る。切り替わるまでメニューは開いたままにして、バトルの入力を止めておく
+        // ダイアログで確かめてから行う。ダイアログが未設定ならすぐ行う
+        private void Confirm(string aMessage, System.Action aOnYes)
+        {
+            if (mConfirmDialog != null) mConfirmDialog.Open(aMessage, aOnYes, null);
+            else aOnYes();
+        }
+
+        // ステージの進行を捨ててタイトルへ戻る
         private void Retire()
         {
             CustomConsoleLog.Log(LogTag, $"リタイア: {mTitleSceneName} へ戻る");
             PPMapProgress.Clear();
             PPMapStartSelection.Clear();
-            // 次のシーンでプッシャーの物理が止まったままにならないよう、時間の流れを戻してから移る
+            LoadTitle();
+        }
+
+        // ステージの進行は捨てずにタイトルへ戻る(セーブの仕組みができたら、つづきから再開する前提)
+        private void ReturnToTitle()
+        {
+            CustomConsoleLog.Log(LogTag, $"タイトルへ: {mTitleSceneName} へ戻る");
+            LoadTitle();
+        }
+
+        // 切り替わるまでメニューは開いたままにして、バトルの入力を止めておく
+        // 次のシーンでプッシャーの物理が止まったままにならないよう、時間の流れを戻してから移る
+        private void LoadTitle()
+        {
             mIsLeaving = true;
             Time.timeScale = 1f;
             PPSceneTransition.Load(mTitleSceneName);
