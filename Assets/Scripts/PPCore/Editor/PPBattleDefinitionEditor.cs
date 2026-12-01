@@ -42,7 +42,7 @@ namespace PPCore
                 EditorGUI.indentLevel++;
                 var units = wave.CollectUnits();
                 if (units.Count == 0) EditorGUILayout.LabelField("ウェーブに出す敵がありません");
-                foreach (var unit in units) EditorGUILayout.TextField(unit.DisplayName, $"Lv1 : {unit.EvaluateDifficultyPoint(1)}");
+                foreach (var unit in units) EditorGUILayout.TextField(unit.DisplayName, $"Lv1 : {unit.EvaluateDifficultyPoint(1):0.0}");
                 EditorGUI.indentLevel--;
             }
         }

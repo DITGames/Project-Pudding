@@ -41,7 +41,7 @@ MonoBehaviour:
   mExpandStatBlock:
     Dexterity: 20
   mTypeAttribute: 1
-  mDifficultyPoint: 12
+  mDifficultyScale: 1
   mSpawnCost: 20
   mMoveSpeed: 2.5
   mAttackRange: 2

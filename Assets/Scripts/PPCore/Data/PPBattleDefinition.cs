@@ -58,14 +58,14 @@ namespace PPCore
         public bool IsElite => mIsElite;
         // ウェーブに敵を出す設定が 1 つでもあるか
         public bool HasEnemies => mWave.CollectUnits().Count > 0;
-        // ウェーブに出てくるユニットの種類ごとの難易度ポイントの合計。敵の基本のレベルは 1 のため、レベル 1 で数える
+        // ウェーブに出てくるユニットの種類ごとの難易度ポイントの合計を、四捨五入した整数。敵の基本のレベルは 1 のため、レベル 1 で数える
         public int DifficultyPoints
         {
             get
             {
-                int total = 0;
+                float total = 0f;
                 foreach (var unit in mWave.CollectUnits()) total += unit.EvaluateDifficultyPoint(1);
-                return total;
+                return Mathf.RoundToInt(total);
             }
         }
 

@@ -451,7 +451,7 @@ namespace PPCore
             return new List<string>
             {
                 "生成コスト <b>" + unit.SpawnCost + "</b>(コイン " + unit.SpawnCost + " 枚で 1 体)",
-                "難易度 <b>" + unit.DifficultyPoint + "</b>",
+                "難易度 Lv1 <b>" + unit.EvaluateDifficultyPoint(1).ToString("0.0") + "</b>・Lv" + mDraft.PreviewLevel + " <b>" + unit.EvaluateDifficultyPoint(mDraft.PreviewLevel).ToString("0.0") + "</b>",
                 "Lv" + mDraft.PreviewLevel + " HP <b>" + stats[0].ToString("0") + "</b>・ちから <b>" + stats[1].ToString("0") + "</b>",
                 "秒間ダメージ目安 <b>" + (stats[1] / Mathf.Max(0.05f, unit.AttackInterval)).ToString("0") + "</b>" + (unit.IsAreaAttack ? " × 範囲" : ""),
                 "撃破ボーナス コイン <b>" + unit.BonusCoinCount + "</b>・アイテム <b>" + (itemRate * 100f).ToString("0.#") + "%</b>",
@@ -482,10 +482,11 @@ namespace PPCore
             var cost = so.FindProperty("mSpawnCost");
             cost.intValue = Mathf.Max(1, EditorGUILayout.IntField("生成コスト", cost.intValue));
             Hint("コイン " + cost.intValue + " 枚で 1 体生まれる。ほかのユニット: " + OtherUnitsText(aUnit => aUnit.SpawnCost.ToString()));
-            var difficulty = so.FindProperty("mDifficultyPoint");
-            difficulty.intValue = Mathf.Max(0, EditorGUILayout.IntField("難易度の基本ポイント", difficulty.intValue));
-            Hint("バトル定義の難易度は、出てくるユニットの種類ごとにこの値を合計する");
             so.ApplyModifiedPropertiesWithoutUndo();
+
+            EditorGUILayout.Space(6);
+            GroupLabel("難易度ポイント(能力値と戦闘の設定から自動で計算)");
+            DrawDifficulty(so);
 
             EditorGUILayout.Space(6);
             GroupLabel("保存先");
@@ -496,6 +497,27 @@ namespace PPCore
             GroupLabel("カタログ登録(任意)");
             mDraft.UnitCatalog = (PPUnitCatalog)EditorGUILayout.ObjectField("ユニット", mDraft.UnitCatalog, typeof(PPUnitCatalog), false);
             mDraft.VisualCatalog = (PPUnitVisualCatalog)EditorGUILayout.ObjectField("ビジュアル", mDraft.VisualCatalog, typeof(PPUnitVisualCatalog), false);
+        }
+
+        // 難易度ポイントの内訳(Lv1 とプレビューレベル)と、補正(倍率)の欄
+        private void DrawDifficulty(SerializedObject aObject)
+        {
+            var unit = mDraft.Unit;
+            var formula = PPRuntimeSettings.Current.Difficulty;
+            foreach (var level in new[] { 1, mDraft.PreviewLevel })
+            {
+                var parts = formula.Explain(unit, level);
+                EditorGUILayout.LabelField("Lv" + level,
+                    "耐久 " + parts.Durability.ToString("0.0") + " 回 × 秒間の火力 " + parts.Firepower.ToString("0.0") + " × 射程の分 " + parts.RangeFactor.ToString("0.00")
+                    + " → √ = " + parts.Value.ToString("0.0") + " × 補正 = " + unit.EvaluateDifficultyPoint(level).ToString("0.0"));
+            }
+            var scale = aObject.FindProperty("mDifficultyScale");
+            EditorGUI.BeginChangeCheck();
+            var value = EditorGUILayout.FloatField("補正(倍率)", scale.floatValue);
+            if (EditorGUI.EndChangeCheck()) scale.floatValue = Mathf.Max(0f, value);
+            aObject.ApplyModifiedPropertiesWithoutUndo();
+            Hint("耐久 = HP ÷ 基準の敵から受ける 1 回のダメージ、秒間の火力 = 基準の敵へ与える 1 回のダメージ ÷ 攻撃間隔(範囲攻撃は × 倍率)、射程の分 = 1 + 射程 ÷ 重み。"
+                + "Lv2 からは Lv1 の耐久・火力に能力値の伸び(HP × まもり、ちから)を掛ける。基準の値は Resources の PPRuntimeSettings の「難易度ポイントの計算」で変えられる。バトル定義は出てくるユニットの種類ごとに Lv1 の値を合計する");
         }
 
         // 戦闘タブ。左に移動・攻撃・ノックバックの値、右に道の上の射程と範囲の図と、攻撃のタイミングの図

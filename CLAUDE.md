@@ -103,7 +103,7 @@ PPCore/
 
 マスターデータはすべて ScriptableObject。`CreateRuntimeUnit()` でランタイムインスタンスを生成し、生成物は `SourceDefinition` に定義アセットへの参照を保持する（定義の値を引くため、**この参照設定を省略しない**）。
 
-- `UnitDefinition` → `PPUnitDefinition`（属性・きようさ・成長曲線・難易度の基本ポイント・生成コスト・撃破ボーナスを追加。`CreateRuntimeUnit(int aLevel)` でレベル成長）
+- `UnitDefinition` → `PPUnitDefinition`（属性・きようさ・成長曲線・難易度の補正・生成コスト・撃破ボーナスを追加。難易度ポイントは手で入れず、`PPDifficultySettings`（`PPRuntimeSettings` の「難易度ポイントの計算」）が √(耐久 × 秒間の火力 × 射程の分) で計算し、ユニットの補正（倍率）を掛ける。耐久は基準の敵の攻撃を何回受けると倒れるか、火力は基準の敵への秒間のダメージ（範囲攻撃は倍率を掛ける）、射程の分は 1 + 射程 ÷ 重み。Lv2 からは Lv1 の耐久・火力に能力値の伸び（HP × まもり、ちから）を掛ける。`CreateRuntimeUnit(int aLevel)` でレベル成長）
 - `PPEffectDefinition`（状態異常・バフデバフ。振る舞いのリストで組み立てる）
 - `PPDropItemDefinition`（敵を倒したときに台へ落ちてくるアイテム。種類 `PPDropItemKind` は今はユニットアイテムだけで、バフアイテムなどを後で足す）。ユニット定義の撃破ボーナスは「ボーナスコインの枚数」と「ドロップの一覧」（`PPDropEntry`。ドロップ定義と確率 0〜1）
 - パーティは定義アセットを持たず、`PPPartyMemberEntry`（ユニットとレベル）の一覧をマップ定義の初期パーティ・`PPBattleRunner` の味方パーティに直接並べる。最大 `PPPartyFactory.MaxMembers` = 10 体で、マップの編成も同じ 10 枠
