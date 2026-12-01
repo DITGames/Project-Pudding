@@ -52,6 +52,10 @@ MonoBehaviour:
   mKnockbackCount: 3
   mHasAttackKnockback: 0
   mAttackKnockbackChance: 0.3
+  mBonusCoinCount: 3
+  mDrops:
+  - Item: {fileID: 11400000, guid: a54431c9ecca4e941bc27f786a836c7e, type: 2}
+    Chance: 0.2
   mHpGrowth:
     serializedVersion: 2
     m_Curve:

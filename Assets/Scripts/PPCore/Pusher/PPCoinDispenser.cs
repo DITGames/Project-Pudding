@@ -7,6 +7,7 @@
  * =====================================*/
 
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -15,7 +16,7 @@ using AttributeUtility;
 namespace PPCore
 {
     // プッシャーへコインを投入する役。所持コインを消費して投入位置の線上から落とし、所持コインは一定時間ごとに回復する
-    // 投入位置は左端 0〜右端 1 の割合で指定し、プレイヤーが左右の入力でカーソルを動かして投入の入力で落とす
+    // 投入位置は左端 0〜右端 1 の割合で指定し、プレイヤーが左右の入力でカーソルを動かして投入の入力で落とす。ボーナスは所持コインを使わずに落とす
     public class PPCoinDispenser : MonoBehaviour
     {
         /* 定数 */
@@ -82,6 +83,12 @@ namespace PPCore
         [Min(0.1f)]
         [SerializeField] private float mInitialSpacing = 1.7f;
 
+        // 敵を倒したときのボーナス。同時に多く出ても重なって弾け飛ばないよう、1 枚ずつ間隔を空けて投入位置の線の上のランダムな位置から落とす
+        [Header("ボーナス")]
+        [Label("ボーナスを落とす間隔(秒)")]
+        [Min(0.01f)]
+        [SerializeField] private float mBonusInterval = 0.08f;
+
         [Header("表示")]
         // 所持コインの枚数を出すラベル。未設定なら表示しない
         [Label("所持コインのラベル")]
@@ -97,6 +104,10 @@ namespace PPCore
         private float mRecoverTimer;
         // 最後にメニューで止まっていたフレーム
         private int mPausedFrame = -1;
+        // 落とすのを待っているボーナス。落としたコインを渡す先(null なら通常のコインのまま)
+        private readonly Queue<Action<GameObject>> mBonusQueue = new();
+        // 次のボーナスを落とすまでの残り秒数
+        private float mBonusTimer;
 
         /* プロパティ */
 
@@ -122,6 +133,8 @@ namespace PPCore
         public float CursorRatio { get; private set; }
         // 投入と回復を始めたか
         public bool IsRunning => mIsRunning;
+        // 落とすのを待っているボーナスの数
+        public int PendingBonusCount => mBonusQueue.Count;
 
         /* イベント */
 
@@ -159,6 +172,7 @@ namespace PPCore
             }
 
             UpdatePlayer();
+            UpdateBonus();
         }
 
         /* 初期化・接続 */
@@ -181,16 +195,14 @@ namespace PPCore
             if (!mIsRunning || mStock <= 0 || mLeftPoint == null || mRightPoint == null || mPool == null) return false;
 
             var position = GetDropPoint(aRatio) + mLeftPoint.right * UnityEngine.Random.Range(-mSpread, mSpread);
-            // ほぼ水平にして、積み重なりやすくする
-            var rotation = Quaternion.Euler(
-                UnityEngine.Random.Range(-10f, 10f),
-                UnityEngine.Random.Range(0f, 360f),
-                UnityEngine.Random.Range(-10f, 10f));
-            if (mPool.Spawn(position, rotation) == null) return false;
+            if (mPool.Spawn(position, CreateDropRotation()) == null) return false;
 
             ChangeStock(-1);
             return true;
         }
+
+        // ボーナスのコインを 1 枚落とす順番に並べる。所持コインは使わない。落としたら aOnSpawned にそのコインを渡す
+        public void QueueBonus(Action<GameObject> aOnSpawned = null) => mBonusQueue.Enqueue(aOnSpawned);
 
         // 投入位置の線上の割合(左端 0〜右端 1)にあたる位置。ばらつきを加える前の位置で、投入位置の表示にも使う
         public Vector3 GetDropPoint(float aRatio)
@@ -236,6 +248,24 @@ namespace PPCore
             if (!isJustResumed && mDropAction != null && mDropAction.action.WasPressedThisFrame()) TryDropAt(CursorRatio);
         }
 
+        // 待っているボーナスを、間隔ごとに 1 枚ずつ投入位置の線の上のランダムな位置から落とす
+        private void UpdateBonus()
+        {
+            if (mBonusQueue.Count == 0)
+            {
+                mBonusTimer = 0f;
+                return;
+            }
+            mBonusTimer -= Time.deltaTime;
+            if (mBonusTimer > 0f || mPool == null || mLeftPoint == null || mRightPoint == null) return;
+
+            mBonusTimer += mBonusInterval;
+            var onSpawned = mBonusQueue.Dequeue();
+            var position = GetDropPoint(UnityEngine.Random.value) + mLeftPoint.right * UnityEngine.Random.Range(-mSpread, mSpread);
+            var coin = mPool.Spawn(position, CreateDropRotation());
+            if (coin != null) onSpawned?.Invoke(coin);
+        }
+
         // 間隔ごとに所持コインを回復する。上限に達している間は回復を止め、減ってから間隔分待って回復する
         private void UpdateRecover()
         {
@@ -271,6 +301,12 @@ namespace PPCore
         }
 
         /* ヘルパー */
+
+        // ほぼ水平にして、積み重なりやすくする
+        private static Quaternion CreateDropRotation() => Quaternion.Euler(
+            UnityEngine.Random.Range(-10f, 10f),
+            UnityEngine.Random.Range(0f, 360f),
+            UnityEngine.Random.Range(-10f, 10f));
 
         private static bool IsPressed(InputActionReference aAction) => aAction != null && aAction.action.IsPressed();
     }

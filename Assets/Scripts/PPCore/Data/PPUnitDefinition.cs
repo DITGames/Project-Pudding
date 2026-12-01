@@ -7,13 +7,14 @@
  * =====================================*/
 
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
 using AttributeUtility;
 
 namespace PPCore
 {
-    // ユニット定義。属性・追加ステータス・レベル成長曲線・難易度の基本ポイント・生成コストとバトル画面での性質を持つ
+    // ユニット定義。属性・追加ステータス・レベル成長曲線・難易度の基本ポイント・生成コストとバトル画面での性質・撃破ボーナスを持つ
     // 成長は AnimationCurve の倍率で表現し、成長後の値は四捨五入で整数に丸める
     [CreateAssetMenu(fileName = "PPBattleUnitDefinition", menuName = "Project-Pudding/Definition/PPUnitDefinition")]
     public class PPUnitDefinition : UnitDefinition
@@ -73,6 +74,14 @@ namespace PPCore
         [EditCondition(nameof(mHasAttackKnockback), true, false)]
         [SerializeField]protected float mAttackKnockbackChance = 0.3f;
 
+        // 敵として倒されたときに、プッシャーの台へ落ちてくるもの
+        [Header("撃破ボーナス")]
+        // 必ず落ちてくる通常のコインの枚数。0 ならなし
+        [Label("ボーナスコインの枚数")] [Min(0)]
+        [SerializeField]protected int mBonusCoinCount;
+        [Label("ドロップの一覧", true)]
+        [SerializeField]protected List<PPDropEntry> mDrops = new();
+
         [Header("成長曲線 (X = レベル, Y = 倍率)")]
         [Label(PPUnitAbilityDefinition.NameHp + PPUnitAbilityDefinition.GrowthCurveSuffix)][SerializeField]protected AnimationCurve mHpGrowth = AnimationCurve.Linear(1, 1, 50, 3);
         [Label(PPUnitAbilityDefinition.NameStrength + PPUnitAbilityDefinition.GrowthCurveSuffix)][SerializeField]protected AnimationCurve mAttackGrowth = AnimationCurve.Linear(1, 1, 50, 3);
@@ -95,6 +104,8 @@ namespace PPCore
         public int KnockbackCount => mKnockbackCount;
         public bool HasAttackKnockback => mHasAttackKnockback;
         public float AttackKnockbackChance => Mathf.Clamp01(mAttackKnockbackChance);
+        public int BonusCoinCount => mBonusCoinCount;
+        public IReadOnlyList<PPDropEntry> Drops => mDrops;
 
         /* static 関数 */
 
