@@ -3,7 +3,7 @@
  * @file PPEncounterTuningWindow.cs
  * @author hqrse
  * @date 2026/11/30
- * @brief エンカウント調整のウィンドウ。左にマップ定義の階層の一覧と集計、右に選んだ階層のレベル・決め方・イベントを直す欄を出し、マップをプレイできる
+ * @brief エンカウント調整のウィンドウ。左にマップ定義の階層の一覧と集計、右に選んだ階層の目標難易度・決め方・イベントを直す欄を出し、マップをプレイできる
  * =====================================*/
 
 using System.Collections.Generic;
@@ -19,7 +19,7 @@ namespace PPCore
 
         private const float RightWidth = 480f;
         private const float FloorColumnWidth = 64f;
-        private const float LevelColumnWidth = 64f;
+        private const float LevelColumnWidth = 96f;
         private const float EventColumnMinWidth = 300f;
         private const float TypeColumnWidth = 58f;
         private const float DifficultyColumnWidth = 64f;
@@ -60,7 +60,7 @@ namespace PPCore
         [SerializeField] private int mSelectedFloor = 1;
         [SerializeField] private int mLevelFrom = 1;
         [SerializeField] private int mLevelTo = 1;
-        [SerializeField] private int mLevelStep = 1;
+        [SerializeField] private float mLevelStep = 5f;
         [SerializeField] private bool mIsPartyOpen;
         private SerializedObject mSerialized;
         private PPEncounterReport mReport;
@@ -208,22 +208,25 @@ namespace PPCore
             Repaint();
         }
 
-        // 階層 aFrom〜aTo の割り振るレベルを、aFrom の値から 1 階層ごとに aStep ずつ増やして埋める
-        private void FillLevels(int aFrom, int aTo, int aStep)
+        // 階層 aFrom〜aTo の目標難易度(通常戦・エリートそれぞれ)を、aFrom の値から 1 階層ごとに aStep ずつ増やして埋める
+        private void FillLevels(int aFrom, int aTo, float aStep)
         {
             var floors = mSerialized.FindProperty("mFloors");
             int from = Mathf.Clamp(Mathf.Min(aFrom, aTo), 1, floors.arraySize);
             int to = Mathf.Clamp(Mathf.Max(aFrom, aTo), 1, floors.arraySize);
             if (floors.arraySize == 0) return;
-            int start = floors.GetArrayElementAtIndex(from - 1).FindPropertyRelative("LevelPoints").intValue;
-            for (int floor = from; floor <= to; floor++)
+            foreach (var name in new[] { "NormalDifficulty", "EliteDifficulty" })
             {
-                floors.GetArrayElementAtIndex(floor - 1).FindPropertyRelative("LevelPoints").intValue = Mathf.Max(0, start + (floor - from) * aStep);
+                float start = floors.GetArrayElementAtIndex(from - 1).FindPropertyRelative(name).floatValue;
+                for (int floor = from; floor <= to; floor++)
+                {
+                    floors.GetArrayElementAtIndex(floor - 1).FindPropertyRelative(name).floatValue = Mathf.Max(0f, start + (floor - from) * aStep);
+                }
             }
             Commit();
         }
 
-        // 階層 aSource の決め方とイベントを、階層 aTarget へ写す。割り振るレベルは写さない
+        // 階層 aSource の決め方とイベントを、階層 aTarget へ写す。目標難易度は写さない
         private void CopyFloor(int aSource, int aTarget)
         {
             var floors = mSerialized.FindProperty("mFloors");
@@ -418,15 +421,15 @@ namespace PPCore
         {
             using (new EditorGUILayout.HorizontalScope(EditorStyles.toolbar))
             {
-                GUILayout.Label("割り振るレベルを", EditorStyles.miniLabel);
+                GUILayout.Label("目標難易度(通常戦・エリート)を", EditorStyles.miniLabel);
                 mLevelFrom = EditorGUILayout.IntField(mLevelFrom, EditorStyles.toolbarTextField, GUILayout.Width(30));
                 GUILayout.Label("〜", EditorStyles.miniLabel);
                 mLevelTo = EditorGUILayout.IntField(mLevelTo, EditorStyles.toolbarTextField, GUILayout.Width(30));
                 GUILayout.Label("階層、始めの階層の値から 1 階層ごとに +", EditorStyles.miniLabel);
-                mLevelStep = EditorGUILayout.IntField(mLevelStep, EditorStyles.toolbarTextField, GUILayout.Width(30));
+                mLevelStep = EditorGUILayout.FloatField(mLevelStep, EditorStyles.toolbarTextField, GUILayout.Width(40));
                 int from = mLevelFrom;
                 int to = mLevelTo;
-                int step = mLevelStep;
+                float step = mLevelStep;
                 using (new EditorGUI.DisabledScope(FloorCount == 0))
                 {
                     if (GUILayout.Button("で埋める", EditorStyles.toolbarButton)) Defer(() => FillLevels(from, to, step));
@@ -517,7 +520,7 @@ namespace PPCore
             float x = aX;
             HeaderCell(new Rect(x, aY, FloorColumnWidth, HeaderHeight * 2f), "階層");
             x += FloorColumnWidth;
-            HeaderCell(new Rect(x, aY, LevelColumnWidth, HeaderHeight * 2f), "割り振る\nレベル");
+            HeaderCell(new Rect(x, aY, LevelColumnWidth, HeaderHeight * 2f), "目標難易度\n通常 / エリート");
             x += LevelColumnWidth;
             HeaderCell(new Rect(x, aY, aEventWidth, HeaderHeight * 2f), "イベント(設定の確率)");
             x += aEventWidth;
@@ -534,7 +537,7 @@ namespace PPCore
             float x = aRect.x;
             GridCell(new Rect(x, aRect.y, FloorColumnWidth, aRect.height), aFloor.ToString());
             x += FloorColumnWidth;
-            GridCell(new Rect(x, aRect.y, LevelColumnWidth, aRect.height), mDefinition.GetLevelPoints(aFloor).ToString());
+            GridCell(new Rect(x, aRect.y, LevelColumnWidth, aRect.height), floor != null ? $"{floor.NormalDifficulty:0.#} / {floor.EliteDifficulty:0.#}" : "—");
             x += LevelColumnWidth;
 
             var eventRect = new Rect(x, aRect.y, aEventWidth, aRect.height);
@@ -567,7 +570,7 @@ namespace PPCore
             float x = aRect.x;
             GridCell(new Rect(x, aRect.y, FloorColumnWidth, aRect.height), "ボス");
             x += FloorColumnWidth;
-            GridCell(new Rect(x, aRect.y, LevelColumnWidth, aRect.height), mDefinition.BossLevelPoints.ToString());
+            GridCell(new Rect(x, aRect.y, LevelColumnWidth, aRect.height), "手で決める");
             x += LevelColumnWidth;
             float restWidth = aEventWidth + TypeColumnWidth * TypeColumns.Length;
             var bossRect = new Rect(x, aRect.y, restWidth, aRect.height);
@@ -655,7 +658,7 @@ namespace PPCore
             var floor = mDefinition.GetFloor(aFloor);
             var floorProperty = GetFloorProperty(aFloor);
             var events = floorProperty.FindPropertyRelative("Events");
-            float contentHeight = LineHeight * (10 + events.arraySize) + 120f;
+            float contentHeight = LineHeight * (11 + events.arraySize) + 120f;
             mPaneScroll = GUI.BeginScrollView(aRect, mPaneScroll, new Rect(0f, 0f, aRect.width - 16f, contentHeight));
             float width = aRect.width - 16f;
             float y = 0f;
@@ -666,9 +669,16 @@ namespace PPCore
             if (GUI.Button(new Rect(width - 98f, y, 92f, LineHeight - 2f), "次の階層 ▶", EditorStyles.miniButtonRight)) Defer(() => mSelectedFloor = aFloor + 1);
             y += LineHeight + 4f;
 
-            var level = floorProperty.FindPropertyRelative("LevelPoints");
-            GUI.Label(new Rect(0f, y, 110f, LineHeight), "割り振るレベル");
-            level.intValue = Mathf.Max(0, EditorGUI.IntField(new Rect(110f, y + 1f, 60f, LineHeight - 2f), level.intValue));
+            // 敵の種類へレベルを割り振って近づける難易度。括弧の中は、この階層のバトル定義の Lv1 の難易度
+            var normal = floorProperty.FindPropertyRelative("NormalDifficulty");
+            GUI.Label(new Rect(0f, y, 110f, LineHeight), "難易度(通常戦)");
+            normal.floatValue = Mathf.Max(0f, EditorGUI.FloatField(new Rect(110f, y + 1f, 60f, LineHeight - 2f), normal.floatValue));
+            GUI.Label(new Rect(176f, y, width - 176f, LineHeight), BaseDifficultyText(floor, PPMapNodeType.Battle), mSmallLabel);
+            y += LineHeight;
+            var elite = floorProperty.FindPropertyRelative("EliteDifficulty");
+            GUI.Label(new Rect(0f, y, 110f, LineHeight), "難易度(エリート)");
+            elite.floatValue = Mathf.Max(0f, EditorGUI.FloatField(new Rect(110f, y + 1f, 60f, LineHeight - 2f), elite.floatValue));
+            GUI.Label(new Rect(176f, y, width - 176f, LineHeight), BaseDifficultyText(floor, PPMapNodeType.Elite), mSmallLabel);
             y += LineHeight;
             var pickMode = floorProperty.FindPropertyRelative("PickMode");
             GUI.Label(new Rect(0f, y, 110f, LineHeight), "決め方");
@@ -696,7 +706,7 @@ namespace PPCore
             }
             y += LineHeight + 10f;
 
-            // 隣の階層の決め方とイベントを写す操作。割り振るレベルは写さない
+            // 隣の階層の決め方とイベントを写す操作。目標難易度は写さない
             using (new EditorGUI.DisabledScope(aFloor <= 1))
             {
                 if (GUI.Button(new Rect(0f, y, 140f, LineHeight - 2f), "上の階層をコピー", EditorStyles.miniButtonLeft)) Defer(() => CopyFloor(aFloor - 1, aFloor));
@@ -771,11 +781,73 @@ namespace PPCore
                 if (GUI.Button(new Rect(aRect.x + 334f, y + 1f, 110f, LineHeight - 2f), "ウェーブエディタ", EditorStyles.miniButton)) Defer(() => PPBattleWaveEditorWindow.Open(current));
             }
             y += LineHeight;
-            var level = mSerialized.FindProperty("mBossLevelPoints");
-            GUI.Label(new Rect(aRect.x, y, 110f, LineHeight), "割り振るレベル");
-            level.intValue = Mathf.Max(0, EditorGUI.IntField(new Rect(aRect.x + 110f, y + 1f, 60f, LineHeight - 2f), level.intValue));
-            y += LineHeight + 6f;
+            y += 4f;
+            y = DrawBossLevels(new Rect(aRect.x, y, aRect.width, aRect.yMax - y), current);
+            y += 6f;
             if (GUI.Button(new Rect(aRect.x, y, 120f, LineHeight - 2f), "◀ 最後の階層", EditorStyles.miniButton) && FloorCount > 0) Defer(() => mSelectedFloor = FloorCount);
+        }
+
+        // ボスのウェーブに出てくる敵の種類ごとに、レベルを手で決める表。表に無い種類は Lv1。描いた後の y を返す
+        private float DrawBossLevels(Rect aRect, PPBattleDefinition aBoss)
+        {
+            float y = aRect.y;
+            GUI.Label(new Rect(aRect.x, y, aRect.width, LineHeight), "敵のレベル(ボスは割り振らず、ここで決める)", EditorStyles.boldLabel);
+            y += LineHeight;
+            if (aBoss == null)
+            {
+                GUI.Label(new Rect(aRect.x, y, aRect.width, LineHeight), "バトル定義を選ぶと、ウェーブに出てくる敵が並ぶ", mSmallLabel);
+                return y + LineHeight;
+            }
+            var levels = mSerialized.FindProperty("mBossLevels");
+            float total = 0f;
+            foreach (var unit in aBoss.Wave.CollectUnits())
+            {
+                if (unit == null) continue;
+                var entry = FindBossLevel(levels, unit);
+                int level = entry != null ? Mathf.Max(1, entry.FindPropertyRelative("Level").intValue) : 1;
+                GUI.Label(new Rect(aRect.x, y, 160f, LineHeight), unit.DisplayName);
+                int next = Mathf.Clamp(EditorGUI.IntField(new Rect(aRect.x + 160f, y + 1f, 60f, LineHeight - 2f), level), 1, PPWaveLevelAllocator.MaxLevel);
+                float point = unit.EvaluateDifficultyPoint(next);
+                GUI.Label(new Rect(aRect.x + 226f, y, aRect.width - 226f, LineHeight), $"難易度 {point:0.#}", mSmallLabel);
+                total += point;
+                if (next != level)
+                {
+                    if (entry == null)
+                    {
+                        levels.InsertArrayElementAtIndex(levels.arraySize);
+                        entry = levels.GetArrayElementAtIndex(levels.arraySize - 1);
+                        entry.FindPropertyRelative("Unit").objectReferenceValue = unit;
+                    }
+                    entry.FindPropertyRelative("Level").intValue = next;
+                }
+                y += LineHeight;
+            }
+            GUI.Label(new Rect(aRect.x, y, aRect.width, LineHeight), $"ボスの難易度 {total:0.#}(種類ごとの合計)", EditorStyles.miniBoldLabel);
+            return y + LineHeight;
+        }
+
+        // ボスの敵のレベルの表から、そのユニットの行を探す。無ければ null
+        private static SerializedProperty FindBossLevel(SerializedProperty aLevels, PPUnitDefinition aUnit)
+        {
+            for (int i = 0; i < aLevels.arraySize; i++)
+            {
+                var entry = aLevels.GetArrayElementAtIndex(i);
+                if (entry.FindPropertyRelative("Unit").objectReferenceValue == aUnit) return entry;
+            }
+            return null;
+        }
+
+        // 階層のその種類のバトル定義の、Lv1 の難易度を並べる。目標の目安に使う
+        private static string BaseDifficultyText(PPMapFloor aFloor, PPMapNodeType aType)
+        {
+            if (aFloor == null) return string.Empty;
+            var parts = new List<string>();
+            foreach (var floorEvent in aFloor.Events)
+            {
+                if (floorEvent == null || floorEvent.Type != aType || !floorEvent.IsAvailable) continue;
+                parts.Add($"{ShortName(floorEvent.Battle)} {PPEncounterSimulator.BaseDifficulty(floorEvent.Battle):0.#}");
+            }
+            return parts.Count > 0 ? "(Lv1: " + string.Join("・", parts) + ")" : "(この種類のバトルなし)";
         }
 
         /* 描画: 下の段 */

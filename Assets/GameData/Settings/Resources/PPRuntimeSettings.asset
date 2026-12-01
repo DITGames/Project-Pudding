@@ -20,3 +20,4 @@ MonoBehaviour:
     mReferenceDefense: 20
     mAreaMultiplier: 1.5
     mRangeWeight: 10
+    mAllocationDecay: 0.7

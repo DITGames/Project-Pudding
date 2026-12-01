@@ -3,7 +3,7 @@
  * @file PPDifficultySettings.cs
  * @author hqrse
  * @date 2026/12/02
- * @brief ユニットの能力値と戦闘の設定から難易度ポイントを計算する式と、その基準の値
+ * @brief ユニットの能力値と戦闘の設定から難易度ポイントを計算する式と、その基準の値・レベルの割り振り方
  * =====================================*/
 
 using System;
@@ -52,6 +52,14 @@ namespace PPCore
         [Label("射程の重み(距離)")]
         [Min(0.1f)]
         [SerializeField] private float mRangeWeight = 10f;
+        // 目標の難易度へレベルを割り振るとき、選ばれた種類の次からの当たりやすさに掛ける値(0〜1)。小さいほど種類ごとに散らばる
+        [Label("割り振りで選ばれた種類の重みに掛ける値")]
+        [Range(0f, 1f)]
+        [SerializeField] private float mAllocationDecay = 0.7f;
+
+        /* プロパティ */
+
+        public float AllocationDecay => mAllocationDecay;
 
         /* 評価・判定 */
 

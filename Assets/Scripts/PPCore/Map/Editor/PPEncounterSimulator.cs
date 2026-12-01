@@ -131,7 +131,7 @@ namespace PPCore
             for (int f = 0; f < floors; f++) report.EventCounts[f] = new Dictionary<(PPMapNodeType, PPBattleDefinition), int>();
 
             var unitsCache = new Dictionary<PPBattleDefinition, List<PPUnitDefinition>>();
-            var pointsCache = new Dictionary<PPBattleDefinition, int>();
+            var pointsCache = new Dictionary<(PPBattleDefinition, int, PPMapNodeType), float>();
             var unitTotals = new Dictionary<PPUnitDefinition, int>();
             var problems = new List<string>();
             var seenProblems = new HashSet<string>();
@@ -144,7 +144,7 @@ namespace PPCore
                 {
                     if (seenProblems.Add(problem)) report.GenerateProblems[problem] = report.GenerateProblems.GetValueOrDefault(problem) + 1;
                 }
-                CountNodes(map, report, pointsCache);
+                CountNodes(aDefinition, map, report, pointsCache);
 
                 var random = new System.Random(seed);
                 for (int w = 0; w < WalksPerMap; w++) Walk(map, random, report, unitsCache, unitTotals);
@@ -157,7 +157,7 @@ namespace PPCore
             return report;
         }
 
-        private static void CountNodes(PPMap aMap, PPEncounterReport aReport, Dictionary<PPBattleDefinition, int> aPointsCache)
+        private static void CountNodes(PPMapDefinition aDefinition, PPMap aMap, PPEncounterReport aReport, Dictionary<(PPBattleDefinition, int, PPMapNodeType), float> aPointsCache)
         {
             int battles = 0;
             int elites = 0;
@@ -171,10 +171,11 @@ namespace PPCore
                 if (!node.IsBattle || node.Battle == null) continue;
                 battles++;
                 if (node.Type == PPMapNodeType.Elite) elites++;
-                if (!aPointsCache.TryGetValue(node.Battle, out int points))
+                var pointsKey = (node.Battle, floor, node.Type);
+                if (!aPointsCache.TryGetValue(pointsKey, out float points))
                 {
-                    points = node.Battle.DifficultyPoints;
-                    aPointsCache[node.Battle] = points;
+                    points = EstimateDifficulty(aDefinition, node.Battle, floor, node.Type);
+                    aPointsCache[pointsKey] = points;
                 }
                 aReport.Difficulty[floor].Add(points);
             }
@@ -245,6 +246,39 @@ namespace PPCore
             return total;
         }
 
+        // そのマスのバトルで、敵のレベルを決めた後の難易度の目安。ボスは手で決めたレベル、ほかは目標の難易度へ割り振った値
+        // 割り振りは無作為に選ぶが、目標に近い値で止まるため、決まったシードの 1 回で目安にする
+        public static float EstimateDifficulty(PPMapDefinition aDefinition, PPBattleDefinition aBattle, int aFloor, PPMapNodeType aType)
+        {
+            if (aBattle == null) return 0f;
+            var units = aBattle.Wave.CollectUnits();
+            if (aType == PPMapNodeType.Boss)
+            {
+                var levels = aDefinition.GetBossLevels();
+                float total = 0f;
+                foreach (var unit in units)
+                {
+                    if (unit != null) total += unit.EvaluateDifficultyPoint(levels.GetValueOrDefault(unit, 1));
+                }
+                return total;
+            }
+            PPWaveLevelAllocator.Allocate(units, aDefinition.GetTargetDifficulty(aFloor, aType), new DefaultRandomProvider(0),
+                PPRuntimeSettings.Current.Difficulty.AllocationDecay, out float achieved);
+            return achieved;
+        }
+
+        // バトル定義の Lv1 の難易度(種類ごとの難易度ポイントの合計。丸めない)
+        public static float BaseDifficulty(PPBattleDefinition aBattle)
+        {
+            float total = 0f;
+            if (aBattle == null) return total;
+            foreach (var unit in aBattle.Wave.CollectUnits())
+            {
+                if (unit != null) total += unit.EvaluateDifficultyPoint(1);
+            }
+            return total;
+        }
+
         /* 点検 */
 
         // 集計しなくても分かる設定の気になる点を返す
@@ -268,6 +302,7 @@ namespace PPCore
                         if (floorEvent == null) continue;
                         CheckEvent(floorEvent, floorNumber, problems);
                         if (!floorEvent.IsAvailable) continue;
+                        CheckTarget(aDefinition, floorEvent, floorNumber, problems);
                         hasAvailable = true;
                         if (!floorEvent.IsBattle) continue;
                         if (!appearFloors.TryGetValue(floorEvent.Battle, out var list)) appearFloors[floorEvent.Battle] = list = new List<int>();
@@ -283,6 +318,18 @@ namespace PPCore
             if (aDefinition.Boss == null) problems.Add("ボスのバトル定義が未設定です");
             else CheckDepthStages(aDefinition.Boss, new List<int> { aDefinition.Height }, problems);
             return problems;
+        }
+
+        // Lv1 の時点で目標の難易度を超えるバトルは、レベルが足されないことを知らせる
+        private static void CheckTarget(PPMapDefinition aDefinition, PPMapFloorEvent aEvent, int aFloor, List<string> aProblems)
+        {
+            if (!aEvent.IsBattle) return;
+            float target = aDefinition.GetTargetDifficulty(aFloor, aEvent.Type);
+            float baseDifficulty = BaseDifficulty(aEvent.Battle);
+            if (baseDifficulty > target + 0.5f)
+            {
+                aProblems.Add($"{aFloor} 階層の{GetTypeName(aEvent.Type)} {aEvent.Battle.name} は Lv1 で難易度 {baseDifficulty:0.#} あり、目標 {target:0.#} を超えています。敵のレベルは足されません");
+            }
         }
 
         private static void CheckEvent(PPMapFloorEvent aEvent, int aFloor, List<string> aProblems)

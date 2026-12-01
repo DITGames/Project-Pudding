@@ -27,7 +27,7 @@ namespace PPCore
             EditorGUILayout.Space();
 
             serializedObject.Update();
-            DrawPropertiesExcluding(serializedObject, "mFloors", "mBoss", "mBossLevelPoints");
+            DrawPropertiesExcluding(serializedObject, "mFloors", "mBoss", "mBossLevels");
             serializedObject.ApplyModifiedProperties();
         }
     }
