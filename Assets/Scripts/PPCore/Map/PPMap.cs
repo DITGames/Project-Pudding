@@ -152,11 +152,6 @@ namespace PPCore
         // 規則に合う種類が引けなかったときに引き直す回数
         private const int PickAttemptCount = 30;
 
-        /* 状態 */
-
-        // イベントの種類とバトル定義の食い違いを警告し終えたマップ定義
-        private static readonly HashSet<PPMapDefinition> sWarnedDefinitions = new();
-
         /* 生成 */
 
         // aProblems を渡すと、設定の誤りをコンソールに出さずにそこへ集める。調整ツールが何度も作って集計するときに使う
@@ -233,8 +228,6 @@ namespace PPCore
         // 最下段はスタート、それ以外は階層のイベントから引く。バトルのイベントならバトル定義も決める
         private static void AssignTypes(PPMap aMap, PPMapDefinition aDefinition, System.Random aRandom, List<string> aProblems)
         {
-            if (aProblems != null) aProblems.AddRange(aDefinition.FindMismatchedBattles());
-            else WarnMismatchedBattles(aDefinition);
             foreach (var node in aMap.AllNodes())
             {
                 if (node.Floor == 0)
@@ -253,20 +246,6 @@ namespace PPCore
                 node.Battle = floorEvent.IsBattle ? floorEvent.Battle : null;
             }
         }
-
-        // イベントの種類とバトル定義の「エリート」の食い違いを警告する。バトルから戻るたびに生成し直すため、同じ定義では Play 中に 1 回だけ出す
-        private static void WarnMismatchedBattles(PPMapDefinition aDefinition)
-        {
-            if (!sWarnedDefinitions.Add(aDefinition)) return;
-            foreach (var message in aDefinition.FindMismatchedBattles())
-            {
-                CustomConsoleLog.Warning(LogTag, message, aDefinition);
-            }
-        }
-
-        // Play を始めるたびに警告済みの記録を空にする。ドメインの再読み込みを切っているため、前回の Play の記録が残るのを防ぐ
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetWarnedDefinitions() => sWarnedDefinitions.Clear();
 
         // 階層のイベントを重みで引く。重みで引く階層では、通常戦以外が並びの制限に合うまで引き直し、合わなければ通常戦のイベントから引く
         private static PPMapFloorEvent PickEvent(PPMap aMap, PPMapNode aNode, PPMapDefinition aDefinition, System.Random aRandom)

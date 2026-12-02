@@ -46,6 +46,8 @@ namespace PPCore
 
         // マスの深さ。バトルのマスは 1 段目から始まるため、段の番号をそのまま使う
         public int Depth => Node.x;
+        // エリートのマスか。ボスはエリートではない
+        public bool IsElite => Type == PPMapNodeType.Elite;
 
         public PPMapBattleRequest(Vector2Int aNode, PPMapNodeType aType, PPBattleDefinition aBattle)
         {

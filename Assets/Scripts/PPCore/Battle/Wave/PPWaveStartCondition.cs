@@ -3,7 +3,7 @@
  * @file PPWaveStartCondition.cs
  * @author hqrse
  * @date 2026/11/29
- * @brief ウェーブの段階の始まる条件(1 行)と、かつ・または でできた組の分け方・性質の判定・文
+ * @brief ウェーブの段階の始まる条件(1 行)と、かつ・または でできた組の分け方・性質の判定・文。始まる前に決まるバトルの性質(層の深さ・エリート戦か)
  * =====================================*/
 
 using System.Collections.Generic;
@@ -32,6 +32,31 @@ namespace PPCore
         // 道に出たユニット(倒されたものも含む累計。拠点は数えない)が x 体以上になったら
         [InspectorName("ユニットが x 体出たら")]
         SpawnedCount,
+        // マップのエリートのマスのバトルなら。否定すると通常戦とボス戦で成り立つ。バトルの間は変わらない
+        [InspectorName("エリート戦のとき")]
+        Elite,
+    }
+
+    // バトルが始まる前に決まり、バトルの間は変わらない性質。条件の「層の深さ」「エリート戦のとき」が比べる
+    public readonly struct PPWaveBattleTraits
+    {
+        /* プロパティ */
+
+        // 開始のマスが 0。マップの最初のバトルは 1
+        public int Depth { get; }
+        public bool IsElite { get; }
+
+        /* 生成 */
+
+        public PPWaveBattleTraits(int aDepth, bool aIsElite)
+        {
+            Depth = aDepth < 0 ? 0 : aDepth;
+            IsElite = aIsElite;
+        }
+
+        /* 説明文 */
+
+        public override string ToString() => $"層の深さ {Depth}・{(IsElite ? "エリート戦" : "通常戦")}";
     }
 
     // 層の深さの条件の比べ方
@@ -131,6 +156,8 @@ namespace PPCore
         public PPWaveUnitScope UnitScope => mUnitScope;
         public int UnitCount => Mathf.Max(1, mUnitCount);
         public PPWaveCountOrigin CountOrigin => mCountOrigin;
+        // バトルが始まる前に決まる条件(層の深さ・エリート戦)か
+        public bool IsStatic => mKind is PPWaveStartKind.Depth or PPWaveStartKind.Elite;
 
         /* static 関数 */
 
@@ -143,6 +170,8 @@ namespace PPCore
         public static PPWaveStartCondition BaseHp(BattleSide aSide, float aPercent, bool aIsOnce = false) => new() { mKind = PPWaveStartKind.BaseHp, mSide = aSide, mPercent = aPercent, mIsOnce = aIsOnce };
 
         public static PPWaveStartCondition AtDepth(PPWaveDepthCompare aCompare, int aDepth, bool aIsOnce = false) => new() { mKind = PPWaveStartKind.Depth, mDepthCompare = aCompare, mDepth = aDepth, mIsOnce = aIsOnce };
+
+        public static PPWaveStartCondition Elite(bool aIsOnce = false) => new() { mKind = PPWaveStartKind.Elite, mIsOnce = aIsOnce };
 
         public static PPWaveStartCondition Spawned(PPWaveUnitScope aScope, int aCount, PPWaveCountOrigin aOrigin = PPWaveCountOrigin.BattleStart, bool aIsOnce = false)
             => new() { mKind = PPWaveStartKind.SpawnedCount, mUnitScope = aScope, mUnitCount = aCount, mCountOrigin = aOrigin, mIsOnce = aIsOnce };
@@ -193,6 +222,14 @@ namespace PPCore
             };
         }
 
+        // 始まる前に決まる条件(否定は含めない)が、aTraits で成り立つか。そのような条件でなければ false
+        public bool IsStaticMet(PPWaveBattleTraits aTraits) => mKind switch
+        {
+            PPWaveStartKind.Depth => IsDepthMet(aTraits.Depth),
+            PPWaveStartKind.Elite => aTraits.IsElite,
+            _ => false,
+        };
+
         /* 説明文 */
 
         // 条件の文(否定を含む)。aIsShort なら段階の一覧に並べる短い形。時間の起点は、段階がいつ待ち始めるかで言い分ける
@@ -207,6 +244,7 @@ namespace PPCore
                 PPWaveStartKind.BaseHp => $"{GetBaseName(mSide)}の HP {FormatNumber(Percent)}% {(no ? "より上" : "以下")}",
                 PPWaveStartKind.Depth => $"{(aIsShort ? "深さ" : "層の深さ")} {Depth} {(no ? GetNegatedDepthCompareText(mDepthCompare) : GetDepthCompareText(mDepthCompare))}",
                 PPWaveStartKind.SpawnedCount => DescribeSpawned(aWave, aOwner, aIsShort),
+                PPWaveStartKind.Elite => aIsShort ? (no ? "エリートでない" : "エリート") : (no ? "エリート戦でない" : "エリート戦"),
                 _ => mKind.ToString(),
             };
             return mIsOnce ? $"{text}(1 度だけ)" : text;
@@ -298,14 +336,14 @@ namespace PPCore
             };
         }
 
-        // 待ち始めた瞬間に、状況によっては成り立つ行か(必ず成り立つ行・HP・深さ・全滅の否定・バトル開始から数える出現数)
+        // 待ち始めた瞬間に、状況によっては成り立つ行か(必ず成り立つ行・HP・深さ・エリート・全滅の否定・バトル開始から数える出現数)
         public static bool IsPossibleAtArm(PPWaveStartCondition aRow)
         {
             if (aRow == null) return false;
             if (IsCertainAtArm(aRow)) return true;
             return aRow.Kind switch
             {
-                PPWaveStartKind.BaseHp or PPWaveStartKind.Depth => true,
+                PPWaveStartKind.BaseHp or PPWaveStartKind.Depth or PPWaveStartKind.Elite => true,
                 PPWaveStartKind.StageWiped => aRow.IsNegated,
                 PPWaveStartKind.SpawnedCount => aRow.CountOrigin == PPWaveCountOrigin.BattleStart,
                 _ => false,
@@ -348,6 +386,8 @@ namespace PPCore
             var spawnedBelow = new Dictionary<(PPWaveUnitScope, PPWaveCountOrigin), int>();
             int maxDepth = 0;
             bool hasDepth = false;
+            bool elite = false;
+            bool notElite = false;
             for (int i = aStart; i < aEnd; i++)
             {
                 var row = aRows[i];
@@ -374,6 +414,10 @@ namespace PPCore
                         hasDepth = true;
                         maxDepth = Mathf.Max(maxDepth, row.Depth);
                         break;
+                    case PPWaveStartKind.Elite:
+                        if (row.IsNegated) notElite = true;
+                        else elite = true;
+                        break;
                     case PPWaveStartKind.SpawnedCount:
                         var key = (row.UnitScope, row.CountOrigin);
                         if (row.IsNegated) spawnedBelow[key] = Mathf.Min(spawnedBelow.GetValueOrDefault(key, int.MaxValue), row.UnitCount);
@@ -388,7 +432,7 @@ namespace PPCore
                 if (damaged[side] && notDamaged[side]) return true;
                 if (hpAbove[side] >= 0f && hpAtMost[side] <= hpAbove[side] + CompareEpsilon) return true;
             }
-            if (wiped.Overlaps(notWiped)) return true;
+            if (wiped.Overlaps(notWiped) || (elite && notElite)) return true;
             foreach (var pair in spawnedAtLeast)
             {
                 if (spawnedBelow.TryGetValue(pair.Key, out int below) && below <= pair.Value) return true;
@@ -401,45 +445,71 @@ namespace PPCore
         {
             for (int depth = 0; depth <= aMaxDepth + 1; depth++)
             {
-                if (IsDepthRowsMet(aRows, aStart, aEnd, depth)) return true;
+                if (IsStaticRowsMet(aRows, aStart, aEnd, new PPWaveBattleTraits(depth, false), true)) return true;
             }
             return false;
         }
 
-        // 組の深さの行(否定を含む)が、深さ aDepth ですべて成り立つか。深さ以外の行は見ない
-        public static bool IsDepthRowsMet(IReadOnlyList<PPWaveStartCondition> aRows, int aStart, int aEnd, int aDepth)
+        // 組の始まる前に決まる行(深さ・エリート。否定を含む)が、aTraits ですべて成り立つか。ほかの行は見ない
+        // aIsDepthOnly なら深さの行だけを見る
+        public static bool IsStaticRowsMet(IReadOnlyList<PPWaveStartCondition> aRows, int aStart, int aEnd, PPWaveBattleTraits aTraits, bool aIsDepthOnly = false)
         {
             for (int i = aStart; i < aEnd; i++)
             {
                 var row = aRows[i];
-                if (row == null || row.Kind != PPWaveStartKind.Depth) continue;
-                if (row.IsDepthMet(aDepth) == row.IsNegated) return false;
+                if (row == null || !row.IsStatic || (aIsDepthOnly && row.Kind != PPWaveStartKind.Depth)) continue;
+                if (row.IsStaticMet(aTraits) == row.IsNegated) return false;
             }
             return true;
         }
 
-        // 深さの行だけでできた組が 2 つ以上あり、それらを または でつなぐと、どの深さでも成り立つか
-        public static bool IsDepthAlwaysMet(IReadOnlyList<PPWaveStartCondition> aRows)
+        // aTraits のバトルで、この行の一覧の段階が始まり得るか。条件が無いか、どれかの組で始まる前に決まる行がすべて成り立てば true
+        public static bool CanStart(IReadOnlyList<PPWaveStartCondition> aRows, PPWaveBattleTraits aTraits)
         {
-            var depthGroups = new List<(int Start, int End)>();
-            int maxDepth = 0;
+            if (aRows.Count == 0) return true;
+            for (int start = 0; start < aRows.Count; start = GetGroupEnd(aRows, start))
+            {
+                if (IsStaticRowsMet(aRows, start, GetGroupEnd(aRows, start), aTraits)) return true;
+            }
+            return false;
+        }
+
+        // 行の一覧の深さの条件の値の最大。深さの条件が無ければ -1
+        public static int GetMaxDepth(IReadOnlyList<PPWaveStartCondition> aRows)
+        {
+            int max = -1;
+            foreach (var row in aRows)
+            {
+                if (row != null && row.Kind == PPWaveStartKind.Depth) max = Mathf.Max(max, row.Depth);
+            }
+            return max;
+        }
+
+        // 始まる前に決まる行だけでできた組が 2 つ以上あり、それらを または でつなぐと、どの深さ × 通常 / エリートでも成り立つか
+        public static bool IsStaticAlwaysMet(IReadOnlyList<PPWaveStartCondition> aRows)
+        {
+            var staticGroups = new List<(int Start, int End)>();
             for (int start = 0; start < aRows.Count; start = GetGroupEnd(aRows, start))
             {
                 int end = GetGroupEnd(aRows, start);
-                bool isDepthOnly = true;
+                bool isStaticOnly = true;
                 for (int i = start; i < end; i++)
                 {
-                    if (aRows[i] == null || aRows[i].Kind != PPWaveStartKind.Depth) isDepthOnly = false;
-                    else maxDepth = Mathf.Max(maxDepth, aRows[i].Depth);
+                    if (aRows[i] == null || !aRows[i].IsStatic) isStaticOnly = false;
                 }
-                if (isDepthOnly) depthGroups.Add((start, end));
+                if (isStaticOnly) staticGroups.Add((start, end));
             }
-            if (depthGroups.Count < 2) return false;
+            if (staticGroups.Count < 2) return false;
+            int maxDepth = Mathf.Max(0, GetMaxDepth(aRows));
             for (int depth = 0; depth <= maxDepth + 1; depth++)
             {
-                bool isMet = false;
-                foreach (var (start, end) in depthGroups) isMet |= IsDepthRowsMet(aRows, start, end, depth);
-                if (!isMet) return false;
+                foreach (bool isElite in new[] { false, true })
+                {
+                    var traits = new PPWaveBattleTraits(depth, isElite);
+                    bool isMet = false;
+                    foreach (var (start, end) in staticGroups) isMet |= IsStaticRowsMet(aRows, start, end, traits);
+                    if (!isMet) return false;
+                }
             }
             return true;
         }

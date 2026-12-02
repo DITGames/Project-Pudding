@@ -47,7 +47,14 @@ MonoBehaviour:
         mStageId: 
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 0
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       mNexts:
       - mTargetId: d21e3d9a483d4a249a0236755494d03f
         mTiming: 0
@@ -72,7 +79,14 @@ MonoBehaviour:
         mStageId: 
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 0
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       mNexts: []
   mEnemyBase:
     mDisplayName: "\u6575\u306E\u62E0\u70B9"
@@ -80,4 +94,3 @@ MonoBehaviour:
     mDefense: 0
     mTypeAttribute: 0
   mFieldLength: 80
-  mIsElite: 0

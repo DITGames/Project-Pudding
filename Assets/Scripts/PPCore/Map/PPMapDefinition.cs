@@ -106,11 +106,6 @@ namespace PPCore
         [Label("ボスの敵のレベル", true)]
         [SerializeField] private List<PPUnitLevelEntry> mBossLevels = new();
 
-        // このマップのバトルで道の左端に置く拠点。敵の拠点はバトル定義が持つ
-        [Header("拠点")]
-        [Label("味方の拠点")]
-        [SerializeField] private PPBaseSettings mAllyBase = new("味方の拠点", 20000f);
-
         [Header("ユニット獲得")]
         [Label("候補", true)]
         [SerializeField] private List<PPUnitDefinition> mRecruitCandidates = new();
@@ -141,7 +136,6 @@ namespace PPCore
         public IReadOnlyList<PPMapFloor> Floors => mFloors;
         public PPBattleDefinition Boss => mBoss;
         public IReadOnlyList<PPUnitLevelEntry> BossLevels => mBossLevels;
-        public PPBaseSettings AllyBase => mAllyBase;
         public IReadOnlyList<PPUnitDefinition> RecruitCandidates => mRecruitCandidates;
         public int RecruitOfferCount => mRecruitOfferCount;
         public int RecruitLevel => mRecruitLevel;
@@ -150,13 +144,9 @@ namespace PPCore
         /* Unity イベント */
 
 #if UNITY_EDITOR
-        // インスペクタで編集した時点で、イベントの種類とバトル定義の「エリート」の食い違いを警告する
+        // インスペクタで編集した時点で、初期パーティの数が編成の枠を超えていれば警告する
         void OnValidate()
         {
-            foreach (var message in FindMismatchedBattles())
-            {
-                CustomConsoleLog.Warning(LogTag, message, this);
-            }
             if (mInitialMembers.Count > PPPartyFactory.MaxMembers)
             {
                 CustomConsoleLog.Warning(LogTag, $"マップ定義 {name} の初期パーティが {mInitialMembers.Count} 体あります。{PPPartyFactory.MaxMembers + 1} 体目からは控えになります", this);
@@ -190,23 +180,5 @@ namespace PPCore
 
         // 新しく始めるときのシードを返す。固定しない場合は毎回違う値になる
         public int ResolveSeed() => mIsFixedSeed ? mSeed : new System.Random().Next();
-
-        // 通常戦のイベントにエリートのバトル定義が、エリートのイベントにエリートでないバトル定義が置かれていれば、その警告文を返す。無ければ空
-        public List<string> FindMismatchedBattles()
-        {
-            var messages = new List<string>();
-            for (int i = 0; i < mFloors.Count; i++)
-            {
-                if (mFloors[i] == null) continue;
-                foreach (var floorEvent in mFloors[i].Events)
-                {
-                    if (floorEvent == null || !floorEvent.IsBattle || floorEvent.Battle == null) continue;
-                    bool isElite = floorEvent.Type == PPMapNodeType.Elite;
-                    if (floorEvent.Battle.IsElite == isElite) continue;
-                    messages.Add($"マップ定義 {name} の {i + 1} 階層の「{(isElite ? "エリート" : "通常戦")}」にあるバトル定義 {floorEvent.Battle.name} は、エリートの設定が{(isElite ? "オフ" : "オン")}です。バトル定義の「エリート」か、イベントの種類を直してください");
-                }
-            }
-            return messages;
-        }
     }
 }

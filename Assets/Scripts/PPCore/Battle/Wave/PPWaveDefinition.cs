@@ -3,7 +3,7 @@
  * @file PPWaveDefinition.cs
  * @author hqrse
  * @date 2026/11/24
- * @brief ウェーブの定義(段階の一覧)と、その目安(敵の数・長さ・無限)・点検と誤り
+ * @brief ウェーブの定義(段階の一覧)と、その目安(敵の数・長さ・無限)・始まる前に決まる条件で出る敵の収集・点検と誤り
  * =====================================*/
 
 using System.Collections.Generic;
@@ -88,19 +88,61 @@ namespace PPCore
             return false;
         }
 
-        // 出てくるユニットの種類。同じユニットは 1 度だけ並べる
-        public List<PPUnitDefinition> CollectUnits()
+        // すべての段階に出てくるユニットの種類(条件を見ない)。同じユニットは 1 度だけ並べる
+        public List<PPUnitDefinition> CollectUnits() => CollectUnits(mStages);
+
+        // aTraits のバトルで出てくるユニットの種類。始まり得る段階(CollectStartableStages)の敵を、定義の並び順に重複なく並べる
+        public List<PPUnitDefinition> CollectUnits(PPWaveBattleTraits aTraits) => CollectUnits(CollectStartableStages(aTraits));
+
+        // aTraits のバトルで始まり得る段階を、定義の並び順で返す。始まる前に決まる条件(層の深さ・エリート戦)だけで判定し、ほかの条件は成り立ち得るものとして見る
+        // 「バトル開始から待つ」段階か、始まり得る段階の行き先にされた段階のうち、その条件で始まり得るものだけを集める
+        public List<PPWaveStage> CollectStartableStages(PPWaveBattleTraits aTraits)
         {
-            var units = new List<PPUnitDefinition>();
+            var reached = new HashSet<PPWaveStage>();
+            var stack = new Stack<PPWaveStage>();
+            foreach (var stage in mStages)
+            {
+                if (stage != null && stage.WaitsFromBattleStart && PPWaveConditionGroups.CanStart(stage.StartConditions, aTraits) && reached.Add(stage)) stack.Push(stage);
+            }
+            while (stack.Count > 0)
+            {
+                foreach (var next in stack.Pop().Nexts)
+                {
+                    var target = FindStage(next?.TargetId);
+                    if (target != null && PPWaveConditionGroups.CanStart(target.StartConditions, aTraits) && reached.Add(target)) stack.Push(target);
+                }
+            }
+            var stages = new List<PPWaveStage>();
+            foreach (var stage in mStages)
+            {
+                if (stage != null && reached.Contains(stage)) stages.Add(stage);
+            }
+            return stages;
+        }
+
+        // 始まる前に決まる条件(層の深さ・エリート戦)の行を持つ段階があるか
+        public bool HasStaticConditions()
+        {
             foreach (var stage in mStages)
             {
                 if (stage == null) continue;
-                foreach (var spawn in stage.Spawns)
+                foreach (var row in stage.StartConditions)
                 {
-                    if (spawn?.Unit != null && !units.Contains(spawn.Unit)) units.Add(spawn.Unit);
+                    if (row != null && row.IsStatic) return true;
                 }
             }
-            return units;
+            return false;
+        }
+
+        // 全段階の層の深さの条件の値の最大。深さの条件が無ければ -1
+        public int GetMaxConditionDepth()
+        {
+            int max = -1;
+            foreach (var stage in mStages)
+            {
+                if (stage != null) max = Mathf.Max(max, PPWaveConditionGroups.GetMaxDepth(stage.StartConditions));
+            }
+            return max;
         }
 
         // 各段階を 1 回ずつ出したときの敵の数(無限の行は数えない)
@@ -260,7 +302,7 @@ namespace PPCore
                 if (stage == null) continue;
                 string label = $"段階 {i + 1}「{stage.Name}」";
                 if (string.IsNullOrEmpty(stage.Id)) aProblems.Add(new PPWaveProblem($"{label}の識別子が空です。段階を消して足し直してください"));
-                else if (!ids.Add(stage.Id)) aProblems.Add(new PPWaveProblem($"{label}の識別子が他の段階と重なっています。ウェーブエディタで複製し直してください", stage.Id));
+                else if (!ids.Add(stage.Id)) aProblems.Add(new PPWaveProblem($"{label}の識別子が他の段階と重なっています。バトルエディタで複製し直してください", stage.Id));
                 if (stage.WaitsFromBattleStart) hasEntry = true;
 
                 for (int s = 0; s < stage.Spawns.Count; s++)
@@ -304,11 +346,11 @@ namespace PPCore
             var mayLoop = FindInstantLoopStage(true);
             if (mayLoop != null)
             {
-                aProblems.Add(new PPWaveProblem($"段階「{GetStageName(mayLoop.Id)}」を通る繰り返しは、条件によっては待ちがなくなり、1 フレームに 1 回ずつ始まり続けます(待ち始めた時点で満たしている拠点の HP・層の深さ・出現数の条件や否定の条件や、すぐ出し終える段階を通るとき)。時間の条件などを足してください", mayLoop.Id));
+                aProblems.Add(new PPWaveProblem($"段階「{GetStageName(mayLoop.Id)}」を通る繰り返しは、条件によっては待ちがなくなり、1 フレームに 1 回ずつ始まり続けます(待ち始めた時点で満たしている拠点の HP・層の深さ・エリート戦・出現数の条件や否定の条件や、すぐ出し終える段階を通るとき)。時間の条件などを足してください", mayLoop.Id));
             }
         }
 
-        // 始まる条件の組ごとの誤り(決して成り立たない組・否定だけで待ち始めたその場で成り立つ組)と、どの深さでも成り立つ深さの条件
+        // 始まる条件の組ごとの誤り(決して成り立たない組・否定だけで待ち始めたその場で成り立つ組)と、どのバトルでも成り立つ深さ・エリート戦の条件
         private void ValidateConditionGroups(PPWaveStage aStage, string aLabel, List<PPWaveProblem> aProblems)
         {
             var rows = aStage.StartConditions;
@@ -328,9 +370,9 @@ namespace PPCore
                 }
                 start = end;
             }
-            if (PPWaveConditionGroups.IsDepthAlwaysMet(rows))
+            if (PPWaveConditionGroups.IsStaticAlwaysMet(rows))
             {
-                aProblems.Add(new PPWaveProblem($"{aLabel}: 層の深さの条件を「または」でつないでいるため、どの深さでも成り立ちます。範囲にするなら「かつ」でつないでください", aStage.Id));
+                aProblems.Add(new PPWaveProblem($"{aLabel}: 層の深さ・エリート戦の条件を「または」でつないでいるため、どのバトルでも成り立ちます。範囲にするなら「かつ」でつないでください", aStage.Id));
             }
         }
 
@@ -409,6 +451,22 @@ namespace PPCore
                 if (!PPWaveConditionGroups.HasOnce(rows, start, end) && PPWaveConditionGroups.IsGroupInstant(rows, start, end, aIncludesPossible)) return true;
             }
             return false;
+        }
+
+        /* ヘルパー */
+
+        private static List<PPUnitDefinition> CollectUnits(IEnumerable<PPWaveStage> aStages)
+        {
+            var units = new List<PPUnitDefinition>();
+            foreach (var stage in aStages)
+            {
+                if (stage == null) continue;
+                foreach (var spawn in stage.Spawns)
+                {
+                    if (spawn?.Unit != null && !units.Contains(spawn.Unit)) units.Add(spawn.Unit);
+                }
+            }
+            return units;
         }
     }
 }

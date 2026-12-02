@@ -65,6 +65,9 @@ namespace PPCore
         // ユニットの能力値から難易度ポイントを計算するときの基準
         [Label("難易度ポイントの計算")]
         [SerializeField] private PPDifficultySettings mDifficulty = new();
+        // すべてのバトルで道の左端に置く拠点の、強化を重ねる前の値。敵の拠点はバトル定義が持つ
+        [Label("味方拠点の既定")]
+        [SerializeField] private PPBaseSettings mAllyBase = CreateDefaultAllyBase();
 
         /* 状態 */
 
@@ -77,6 +80,7 @@ namespace PPCore
         public GameObject SceneLoadingScreen => mSceneLoadingScreen;
         public Sprite MenuCursorSprite => mMenuCursorSprite;
         public PPDifficultySettings Difficulty => mDifficulty ??= new PPDifficultySettings();
+        public PPBaseSettings AllyBase => mAllyBase ??= CreateDefaultAllyBase();
 
         /* static 関数 */
 
@@ -94,6 +98,8 @@ namespace PPCore
         }
 
         /* ヘルパー */
+
+        private static PPBaseSettings CreateDefaultAllyBase() => new("味方の拠点", 20000f);
 
         // static の状態を初期化する（Domain Reload 無効時に前回の Play の値を持ち越さないため）
         // 前回の代替インスタンスは DestroyImmediate で破棄する

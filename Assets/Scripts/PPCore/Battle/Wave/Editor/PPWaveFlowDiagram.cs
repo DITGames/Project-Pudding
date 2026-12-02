@@ -3,7 +3,7 @@
  * @file PPWaveFlowDiagram.cs
  * @author hqrse
  * @date 2026/11/26
- * @brief ウェーブエディタの下の流れの図(見るだけ)。段階を一覧の順に並べ、行き先を矢印で結ぶ。Play 中は箱を段階の状態の色で塗る
+ * @brief バトルエディタの下の流れの図(見るだけ)。段階を一覧の順に並べ、行き先を矢印で結ぶ。Play 中は箱を段階の状態の色で塗る
  * =====================================*/
 
 using System.Collections.Generic;

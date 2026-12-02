@@ -130,7 +130,7 @@ namespace PPCore
             };
             for (int f = 0; f < floors; f++) report.EventCounts[f] = new Dictionary<(PPMapNodeType, PPBattleDefinition), int>();
 
-            var unitsCache = new Dictionary<PPBattleDefinition, List<PPUnitDefinition>>();
+            var unitsCache = new Dictionary<(PPBattleDefinition, int, PPMapNodeType), List<PPUnitDefinition>>();
             var pointsCache = new Dictionary<(PPBattleDefinition, int, PPMapNodeType), float>();
             var unitTotals = new Dictionary<PPUnitDefinition, int>();
             var problems = new List<string>();
@@ -183,9 +183,9 @@ namespace PPCore
             aReport.ElitesPerMap.Add(elites);
         }
 
-        // スタートから次のマスを等しい確率で選んでボスまで進み、戦うバトルの数・同じバトル定義の続き・出会うユニットを数える
+        // スタートから次のマスを等しい確率で選んでボスまで進み、戦うバトルの数・同じバトル定義の続き・出会うユニット(その階層・種類で出るもの)を数える
         private static void Walk(PPMap aMap, System.Random aRandom, PPEncounterReport aReport,
-            Dictionary<PPBattleDefinition, List<PPUnitDefinition>> aUnitsCache, Dictionary<PPUnitDefinition, int> aUnitTotals)
+            Dictionary<(PPBattleDefinition, int, PPMapNodeType), List<PPUnitDefinition>> aUnitsCache, Dictionary<PPUnitDefinition, int> aUnitTotals)
         {
             var node = aMap.Start;
             if (node == null) return;
@@ -199,10 +199,11 @@ namespace PPCore
                     battles++;
                     if (node.Battle == last) repeats++;
                     last = node.Battle;
-                    if (!aUnitsCache.TryGetValue(node.Battle, out var units))
+                    var unitsKey = (node.Battle, node.Floor, node.Type);
+                    if (!aUnitsCache.TryGetValue(unitsKey, out var units))
                     {
-                        units = node.Battle.Wave.CollectUnits();
-                        aUnitsCache[node.Battle] = units;
+                        units = node.Battle.Wave.CollectUnits(GetTraits(node.Floor, node.Type));
+                        aUnitsCache[unitsKey] = units;
                     }
                     foreach (var unit in units) aUnitTotals[unit] = aUnitTotals.GetValueOrDefault(unit) + 1;
                 }
@@ -246,12 +247,15 @@ namespace PPCore
             return total;
         }
 
+        // 階層 aFloor(= 層の深さ)・種類 aType のマスのバトルで、ウェーブの始まる条件が比べる性質。ボスはエリートではない
+        public static PPWaveBattleTraits GetTraits(int aFloor, PPMapNodeType aType) => new(aFloor, aType == PPMapNodeType.Elite);
+
         // そのマスのバトルで、敵のレベルを決めた後の難易度の目安。ボスは手で決めたレベル、ほかは目標の難易度へ割り振った値
-        // 割り振りは無作為に選ぶが、目標に近い値で止まるため、決まったシードの 1 回で目安にする
+        // 敵はその階層・種類で出るものだけを数える。割り振りは無作為に選ぶが、目標に近い値で止まるため、決まったシードの 1 回で目安にする
         public static float EstimateDifficulty(PPMapDefinition aDefinition, PPBattleDefinition aBattle, int aFloor, PPMapNodeType aType)
         {
             if (aBattle == null) return 0f;
-            var units = aBattle.Wave.CollectUnits();
+            var units = aBattle.Wave.CollectUnits(GetTraits(aFloor, aType));
             if (aType == PPMapNodeType.Boss)
             {
                 var levels = aDefinition.GetBossLevels();
@@ -267,12 +271,12 @@ namespace PPCore
             return achieved;
         }
 
-        // バトル定義の Lv1 の難易度(種類ごとの難易度ポイントの合計。丸めない)
-        public static float BaseDifficulty(PPBattleDefinition aBattle)
+        // 階層 aFloor・種類 aType のマスでのバトル定義の Lv1 の難易度(そこで出る種類ごとの難易度ポイントの合計。丸めない)
+        public static float BaseDifficulty(PPBattleDefinition aBattle, int aFloor, PPMapNodeType aType)
         {
             float total = 0f;
             if (aBattle == null) return total;
-            foreach (var unit in aBattle.Wave.CollectUnits())
+            foreach (var unit in aBattle.Wave.CollectUnits(GetTraits(aFloor, aType)))
             {
                 if (unit != null) total += unit.EvaluateDifficultyPoint(1);
             }
@@ -289,7 +293,7 @@ namespace PPCore
             if (floors.Count == 0) problems.Add("階層がありません。1 階層以上足してください");
 
             var empty = new List<int>();
-            var appearFloors = new Dictionary<PPBattleDefinition, List<int>>();
+            var appearances = new Dictionary<PPBattleDefinition, List<(int Floor, PPMapNodeType Type)>>();
             for (int i = 0; i < floors.Count; i++)
             {
                 int floorNumber = i + 1;
@@ -305,18 +309,17 @@ namespace PPCore
                         CheckTarget(aDefinition, floorEvent, floorNumber, problems);
                         hasAvailable = true;
                         if (!floorEvent.IsBattle) continue;
-                        if (!appearFloors.TryGetValue(floorEvent.Battle, out var list)) appearFloors[floorEvent.Battle] = list = new List<int>();
-                        if (!list.Contains(floorNumber)) list.Add(floorNumber);
+                        if (!appearances.TryGetValue(floorEvent.Battle, out var list)) appearances[floorEvent.Battle] = list = new List<(int, PPMapNodeType)>();
+                        if (!list.Contains((floorNumber, floorEvent.Type))) list.Add((floorNumber, floorEvent.Type));
                     }
                 }
                 if (!hasAvailable) empty.Add(floorNumber);
             }
             if (empty.Count > 0) problems.Add($"{FormatFloors(empty)} 階層に引けるイベントがありません。ゲーム中にエラーになります");
-            problems.AddRange(aDefinition.FindMismatchedBattles());
 
-            foreach (var pair in appearFloors) CheckDepthStages(pair.Key, pair.Value, problems);
+            foreach (var pair in appearances) CheckStaticStages(pair.Key, pair.Value, problems);
             if (aDefinition.Boss == null) problems.Add("ボスのバトル定義が未設定です");
-            else CheckDepthStages(aDefinition.Boss, new List<int> { aDefinition.Height }, problems);
+            else CheckStaticStages(aDefinition.Boss, new List<(int, PPMapNodeType)> { (aDefinition.Height, PPMapNodeType.Boss) }, problems);
             return problems;
         }
 
@@ -325,7 +328,7 @@ namespace PPCore
         {
             if (!aEvent.IsBattle) return;
             float target = aDefinition.GetTargetDifficulty(aFloor, aEvent.Type);
-            float baseDifficulty = BaseDifficulty(aEvent.Battle);
+            float baseDifficulty = BaseDifficulty(aEvent.Battle, aFloor, aEvent.Type);
             if (baseDifficulty > target + 0.5f)
             {
                 aProblems.Add($"{aFloor} 階層の{GetTypeName(aEvent.Type)} {aEvent.Battle.name} は Lv1 で難易度 {baseDifficulty:0.#} あり、目標 {target:0.#} を超えています。敵のレベルは足されません");
@@ -349,44 +352,50 @@ namespace PPCore
             }
         }
 
-        // 層の深さの条件を持つ段階が、このマップで出てくる階層(= 深さ)のどれでも始まらなければ知らせる
-        private static void CheckDepthStages(PPBattleDefinition aBattle, List<int> aFloors, List<string> aProblems)
+        // 層の深さ・エリート戦の条件を持つ段階が、このマップで出てくる階層 × 種類のどれでも始まらなければ知らせる
+        // 階層 × 種類によっては出る敵がいないバトルも知らせる
+        private static void CheckStaticStages(PPBattleDefinition aBattle, List<(int Floor, PPMapNodeType Type)> aAppearances, List<string> aProblems)
         {
-            aFloors.Sort();
-            foreach (var stage in aBattle.Wave.Stages)
+            aAppearances.Sort();
+            var wave = aBattle.Wave;
+            var noEnemies = new List<string>();
+            foreach (var (floor, type) in aAppearances)
             {
-                if (stage == null || !HasDepthRow(stage.StartConditions)) continue;
+                if (wave.CollectUnits().Count > 0 && wave.CollectUnits(GetTraits(floor, type)).Count == 0) noEnemies.Add($"{floor} 階層の{GetTypeName(type)}");
+            }
+            if (noEnemies.Count > 0) aProblems.Add($"{aBattle.name} は {string.Join("・", noEnemies)}では、層の深さ・エリート戦の条件で始まる段階に敵がいないため、敵が出ません");
+
+            foreach (var stage in wave.Stages)
+            {
+                if (stage == null || !HasStaticRow(stage.StartConditions)) continue;
                 bool canStart = false;
-                foreach (int floor in aFloors)
+                foreach (var (floor, type) in aAppearances)
                 {
-                    if (CanStartAtDepth(stage.StartConditions, floor))
+                    if (PPWaveConditionGroups.CanStart(stage.StartConditions, GetTraits(floor, type)))
                     {
                         canStart = true;
                         break;
                     }
                 }
-                if (!canStart) aProblems.Add($"{aBattle.name} の段階「{stage.Name}」は、このマップで出てくる階層({FormatFloors(aFloors)})では層の深さの条件を満たさず始まりません");
+                if (!canStart) aProblems.Add($"{aBattle.name} の段階「{stage.Name}」は、このマップで出てくる階層・種類({FormatAppearances(aAppearances)})では層の深さ・エリート戦の条件を満たさず始まりません");
             }
         }
 
-        private static bool HasDepthRow(IReadOnlyList<PPWaveStartCondition> aRows)
+        private static bool HasStaticRow(IReadOnlyList<PPWaveStartCondition> aRows)
         {
             foreach (var row in aRows)
             {
-                if (row != null && row.Kind == PPWaveStartKind.Depth) return true;
+                if (row != null && row.IsStatic) return true;
             }
             return false;
         }
 
-        // 組のどれか 1 つで、深さの行がすべて成り立つか。深さ以外の行は成り立ち得るものとして見る
-        private static bool CanStartAtDepth(IReadOnlyList<PPWaveStartCondition> aRows, int aDepth)
+        // 「1 通常戦・2 エリート」の形
+        private static string FormatAppearances(List<(int Floor, PPMapNodeType Type)> aAppearances)
         {
-            if (aRows.Count == 0) return true;
-            for (int start = 0; start < aRows.Count; start = PPWaveConditionGroups.GetGroupEnd(aRows, start))
-            {
-                if (PPWaveConditionGroups.IsDepthRowsMet(aRows, start, PPWaveConditionGroups.GetGroupEnd(aRows, start), aDepth)) return true;
-            }
-            return false;
+            var parts = new List<string>();
+            foreach (var (floor, type) in aAppearances) parts.Add($"{floor} {GetTypeName(type)}");
+            return string.Join("・", parts);
         }
 
         /* ヘルパー */

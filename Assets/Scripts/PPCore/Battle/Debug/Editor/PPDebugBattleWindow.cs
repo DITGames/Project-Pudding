@@ -147,7 +147,7 @@ namespace PPCore
             }
         }
 
-        // 戦うバトル定義と、マスの階層の代わりに目指す難易度・層の深さを選ぶ
+        // 戦うバトル定義と、マスの階層の代わりに目指す難易度・層の深さ・エリート戦かを選ぶ
         private void DrawStage()
         {
             EditorGUILayout.LabelField("敵", EditorStyles.boldLabel);
@@ -156,8 +156,9 @@ namespace PPCore
             stage = (PPBattleDefinition)EditorGUILayout.ObjectField("バトル定義", stage, typeof(PPBattleDefinition), false);
             mSettings.BattleGuid = GetGuid(stage);
             mSettings.TargetDifficulty = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("目標難易度", "マップでは階層の「難易度(通常戦 / エリート)」。出てくる敵の種類へ、難易度の合計がこの値に近づくまでレベルを割り振る。0 ならレベルを足さない"), mSettings.TargetDifficulty));
-            if (stage != null) EditorGUILayout.LabelField(" ", $"このバトル定義の Lv1 の難易度: {stage.DifficultyPoints}", EditorStyles.miniLabel);
             mSettings.Depth = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("層の深さ", "ウェーブの「層の深さ」の条件が比べる値。マップの開始のマスが 0 で、1 層進むごとに +1(最初のバトルのマスは 1)"), mSettings.Depth));
+            mSettings.IsElite = EditorGUILayout.Toggle(new GUIContent("エリート戦として遊ぶ", "ウェーブの「エリート戦のとき」の条件と、出る敵の収集に使う。目標難易度は変えない"), mSettings.IsElite);
+            if (stage != null) EditorGUILayout.LabelField(" ", $"この深さ・種類での Lv1 の難易度: {stage.GetDifficultyPoints(new PPWaveBattleTraits(mSettings.Depth, mSettings.IsElite))}", EditorStyles.miniLabel);
             EditorGUI.indentLevel--;
         }
 

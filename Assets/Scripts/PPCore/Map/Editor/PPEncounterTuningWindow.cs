@@ -673,12 +673,12 @@ namespace PPCore
             var normal = floorProperty.FindPropertyRelative("NormalDifficulty");
             GUI.Label(new Rect(0f, y, 110f, LineHeight), "難易度(通常戦)");
             normal.floatValue = Mathf.Max(0f, EditorGUI.FloatField(new Rect(110f, y + 1f, 60f, LineHeight - 2f), normal.floatValue));
-            GUI.Label(new Rect(176f, y, width - 176f, LineHeight), BaseDifficultyText(floor, PPMapNodeType.Battle), mSmallLabel);
+            GUI.Label(new Rect(176f, y, width - 176f, LineHeight), BaseDifficultyText(floor, aFloor, PPMapNodeType.Battle), mSmallLabel);
             y += LineHeight;
             var elite = floorProperty.FindPropertyRelative("EliteDifficulty");
             GUI.Label(new Rect(0f, y, 110f, LineHeight), "難易度(エリート)");
             elite.floatValue = Mathf.Max(0f, EditorGUI.FloatField(new Rect(110f, y + 1f, 60f, LineHeight - 2f), elite.floatValue));
-            GUI.Label(new Rect(176f, y, width - 176f, LineHeight), BaseDifficultyText(floor, PPMapNodeType.Elite), mSmallLabel);
+            GUI.Label(new Rect(176f, y, width - 176f, LineHeight), BaseDifficultyText(floor, aFloor, PPMapNodeType.Elite), mSmallLabel);
             y += LineHeight;
             var pickMode = floorProperty.FindPropertyRelative("PickMode");
             GUI.Label(new Rect(0f, y, 110f, LineHeight), "決め方");
@@ -743,7 +743,7 @@ namespace PPCore
                 var current = battle.objectReferenceValue as PPBattleDefinition;
                 using (new EditorGUI.DisabledScope(current == null))
                 {
-                    if (GUI.Button(new Rect(x + aBattleWidth + 2f, aRect.y + 1f, 20f, aRect.height), new GUIContent("W", "ウェーブエディタで開く"), EditorStyles.miniButton)) Defer(() => PPBattleWaveEditorWindow.Open(current));
+                    if (GUI.Button(new Rect(x + aBattleWidth + 2f, aRect.y + 1f, 20f, aRect.height), new GUIContent("B", "バトルエディタで開く"), EditorStyles.miniButton)) Defer(() => PPBattleEditorWindow.Open(current));
                 }
             }
             else
@@ -778,7 +778,7 @@ namespace PPCore
             var current = boss.objectReferenceValue as PPBattleDefinition;
             using (new EditorGUI.DisabledScope(current == null))
             {
-                if (GUI.Button(new Rect(aRect.x + 334f, y + 1f, 110f, LineHeight - 2f), "ウェーブエディタ", EditorStyles.miniButton)) Defer(() => PPBattleWaveEditorWindow.Open(current));
+                if (GUI.Button(new Rect(aRect.x + 334f, y + 1f, 110f, LineHeight - 2f), "バトルエディタ", EditorStyles.miniButton)) Defer(() => PPBattleEditorWindow.Open(current));
             }
             y += LineHeight;
             y += 4f;
@@ -787,7 +787,7 @@ namespace PPCore
             if (GUI.Button(new Rect(aRect.x, y, 120f, LineHeight - 2f), "◀ 最後の階層", EditorStyles.miniButton) && FloorCount > 0) Defer(() => mSelectedFloor = FloorCount);
         }
 
-        // ボスのウェーブに出てくる敵の種類ごとに、レベルを手で決める表。表に無い種類は Lv1。描いた後の y を返す
+        // ボスのウェーブに出てくる敵の種類(ボスの段の深さ・エリートでないで出るもの)ごとに、レベルを手で決める表。表に無い種類は Lv1。描いた後の y を返す
         private float DrawBossLevels(Rect aRect, PPBattleDefinition aBoss)
         {
             float y = aRect.y;
@@ -800,7 +800,7 @@ namespace PPCore
             }
             var levels = mSerialized.FindProperty("mBossLevels");
             float total = 0f;
-            foreach (var unit in aBoss.Wave.CollectUnits())
+            foreach (var unit in aBoss.Wave.CollectUnits(PPEncounterSimulator.GetTraits(mDefinition.Height, PPMapNodeType.Boss)))
             {
                 if (unit == null) continue;
                 var entry = FindBossLevel(levels, unit);
@@ -837,15 +837,15 @@ namespace PPCore
             return null;
         }
 
-        // 階層のその種類のバトル定義の、Lv1 の難易度を並べる。目標の目安に使う
-        private static string BaseDifficultyText(PPMapFloor aFloor, PPMapNodeType aType)
+        // 階層のその種類のバトル定義の、その階層・種類で出る敵の Lv1 の難易度を並べる。目標の目安に使う
+        private static string BaseDifficultyText(PPMapFloor aFloor, int aFloorNumber, PPMapNodeType aType)
         {
             if (aFloor == null) return string.Empty;
             var parts = new List<string>();
             foreach (var floorEvent in aFloor.Events)
             {
                 if (floorEvent == null || floorEvent.Type != aType || !floorEvent.IsAvailable) continue;
-                parts.Add($"{ShortName(floorEvent.Battle)} {PPEncounterSimulator.BaseDifficulty(floorEvent.Battle):0.#}");
+                parts.Add($"{ShortName(floorEvent.Battle)} {PPEncounterSimulator.BaseDifficulty(floorEvent.Battle, aFloorNumber, aType):0.#}");
             }
             return parts.Count > 0 ? "(Lv1: " + string.Join("・", parts) + ")" : "(この種類のバトルなし)";
         }

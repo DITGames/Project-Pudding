@@ -3,7 +3,7 @@
  * @file PPWaveStageEditorGUI.cs
  * @author hqrse
  * @date 2026/11/26
- * @brief ウェーブエディタの中央の欄(段階の名前・目安・Play 中の実行の様子・出す敵の表・この段階のあと。始まる条件は PPWaveConditionEditorGUI)と、画面の色と文字の形
+ * @brief バトルエディタの中央の欄(段階の名前・目安・Play 中の実行の様子・出す敵の表・この段階のあと。始まる条件は PPWaveConditionEditorGUI)と、画面の色と文字の形
  * =====================================*/
 
 using System.Collections.Generic;
@@ -12,7 +12,7 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // ウェーブエディタの色と文字の形。暗い画面と明るい画面で色を変える
+    // バトルエディタの色と文字の形。暗い画面と明るい画面で色を変える
     public static class PPWaveEditorStyles
     {
         /* 状態 */
@@ -36,6 +36,8 @@ namespace PPCore
         private static GUIStyle sRuntimeBar;
         private static GUIStyle sRuntimeCell;
         private static GUIStyle sRuntimeMark;
+        private static GUIStyle sSettingsBar;
+        private static GUIStyle sSettingsHead;
 
         /* プロパティ */
 
@@ -64,6 +66,8 @@ namespace PPCore
         public static Color RunningFillColor => EditorGUIUtility.isProSkin ? new Color(0.16f, 0.3f, 0.16f) : new Color(0.75f, 0.92f, 0.75f);
         public static Color DoneFillColor => EditorGUIUtility.isProSkin ? new Color(0.17f, 0.24f, 0.33f) : new Color(0.78f, 0.85f, 0.97f);
         public static Color RuntimeBarColor => EditorGUIUtility.isProSkin ? new Color(0.13f, 0.22f, 0.3f) : new Color(0.8f, 0.88f, 0.96f);
+        // バトル設定の帯の、全バトル共通の行の地の色
+        public static Color SharedSettingsColor => EditorGUIUtility.isProSkin ? new Color(0.3f, 0.24f, 0.14f) : new Color(0.96f, 0.9f, 0.78f);
         public static Color HistoryStripeColor => EditorGUIUtility.isProSkin ? new Color(1f, 1f, 1f, 0.03f) : new Color(0f, 0f, 0f, 0.04f);
 
         public static GUIStyle Pill => sPill ??= new GUIStyle(EditorStyles.toolbarButton) { fontSize = 11, alignment = TextAnchor.MiddleCenter };
@@ -86,9 +90,11 @@ namespace PPCore
         public static GUIStyle RuntimeBar => sRuntimeBar ??= new GUIStyle { padding = new RectOffset(8, 8, 3, 3) };
         public static GUIStyle RuntimeCell => sRuntimeCell ??= new GUIStyle(EditorStyles.label) { fontSize = 11, clipping = TextClipping.Clip };
         public static GUIStyle RuntimeMark => sRuntimeMark ??= new GUIStyle(EditorStyles.miniBoldLabel);
+        public static GUIStyle SettingsHead => sSettingsHead ??= new GUIStyle(EditorStyles.boldLabel) { fontSize = 11, alignment = TextAnchor.MiddleLeft };
+        public static GUIStyle SettingsBar => sSettingsBar ??= new GUIStyle(EditorStyles.helpBox) { padding = new RectOffset(6, 6, 3, 3), margin = new RectOffset(2, 2, 2, 2) };
     }
 
-    // ウェーブエディタの中央の欄を描く。値はすべて SerializedProperty で読み書きし、変更は呼び出し元がまとめて確定させる
+    // バトルエディタの中央の欄を描く。値はすべて SerializedProperty で読み書きし、変更は呼び出し元がまとめて確定させる
     // 数値の欄は打つたびに値を書く(確定待ちにしない)。プルダウンやピッカーで別のウィンドウに焦点が移ると、確定待ちの値は捨てられるため
     public static class PPWaveStageEditorGUI
     {
@@ -109,7 +115,7 @@ namespace PPCore
         /* 描画 */
 
         // 番号 aIndex の段階 aStage を描く。上から名前・目安・(Play 中は実行の様子)・出す敵の表・始まる条件・この段階のあと(どれも全幅)
-        public static void Draw(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, int aIndex, SerializedProperty aStage)
+        public static void Draw(PPBattleEditorWindow aWindow, PPWaveDefinition aWave, int aIndex, SerializedProperty aStage)
         {
             var stage = aWave.Stages[aIndex];
             DrawHeader(aWave, aIndex, stage, aStage);
@@ -138,7 +144,7 @@ namespace PPCore
         }
 
         // 出す敵の表。行 = ユニット、列 = 数・間隔・最初の待ち(Play 中は今の回も)。マスを直接編集する
-        private static void DrawSpawnTable(PPBattleWaveEditorWindow aWindow, PPWaveStage aStage, SerializedProperty aSpawns)
+        private static void DrawSpawnTable(PPBattleEditorWindow aWindow, PPWaveStage aStage, SerializedProperty aSpawns)
         {
             GUILayout.Label("出す敵", PPWaveEditorStyles.Section);
             DrawTableRow(GUILayoutUtility.GetRect(0f, RowHeight, GUILayout.ExpandWidth(true)), null, -1, aWindow, aStage);
@@ -156,7 +162,7 @@ namespace PPCore
         }
 
         // 表の 1 行を描く。aSpawn が null なら見出し。Play 中は × の右に「今の回」の列を足す(文字だけで、欄の数は変えない)
-        private static void DrawTableRow(Rect aRect, SerializedProperty aSpawn, int aRow, PPBattleWaveEditorWindow aWindow, PPWaveStage aStage)
+        private static void DrawTableRow(Rect aRect, SerializedProperty aSpawn, int aRow, PPBattleEditorWindow aWindow, PPWaveStage aStage)
         {
             var runner = aWindow.LiveRunner;
             float runtimeWidth = runner != null ? RuntimeWidth + ColumnGap : 0f;
@@ -198,7 +204,7 @@ namespace PPCore
         }
 
         // この段階のあと(行き先)。2 つ目からは別の流れとして札を付ける
-        private static void DrawNexts(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, SerializedProperty aNexts)
+        private static void DrawNexts(PPBattleEditorWindow aWindow, PPWaveDefinition aWave, SerializedProperty aNexts)
         {
             GUILayout.Label("この段階のあと", PPWaveEditorStyles.Section);
             if (aNexts.arraySize == 0) GUILayout.Label("行き先なし: この段階のあとは何も待ち始めない", PPWaveEditorStyles.SubLabel);
@@ -213,7 +219,7 @@ namespace PPCore
         }
 
         // 行き先 1 つ。1 行にいつ・行き先・進むときの条件・札・消すボタン
-        private static void DrawNext(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, SerializedProperty aNext, int aIndex)
+        private static void DrawNext(PPBattleEditorWindow aWindow, PPWaveDefinition aWave, SerializedProperty aNext, int aIndex)
         {
             using (new EditorGUILayout.HorizontalScope(PPWaveEditorStyles.RowBox))
             {
