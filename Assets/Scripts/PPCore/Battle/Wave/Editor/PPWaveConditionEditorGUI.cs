@@ -110,8 +110,10 @@ namespace PPCore
                 GUI.backgroundColor = backColor;
 
                 var kind = aCondition.FindPropertyRelative("mKind");
+                // 種類を選び直したイベントの途中で欄の数が変わらないよう、選ぶ前の種類で描く
+                var current = (PPWaveStartKind)kind.enumValueIndex;
                 PPWaveStageEditorGUI.DrawPopup(kind, KindNames, 52f);
-                switch ((PPWaveStartKind)kind.enumValueIndex)
+                switch (current)
                 {
                     case PPWaveStartKind.Elapsed:
                         GUILayout.Label($"{aWave.GetWaitOriginText(aStage)}から", GUILayout.ExpandWidth(false));
