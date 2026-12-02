@@ -223,7 +223,7 @@ namespace PPCore
         }
 
         // バトルを開始して道の両端に拠点を置き、View とコインの橋渡しを接続する
-        // 編成の味方はここで、敵は道に出たときに閲覧済みにする
+        // 最後に、編成の味方を閲覧済みにし、敵は道に出たときに閲覧済みにするよう繋いで、敵の一覧を出す
         private void StartBattle(BattleContext aContext)
         {
             mBattleManager = new BattleManager { TimeProvider = () => Time.time };
@@ -237,12 +237,13 @@ namespace PPCore
             if (mOutputBattleLog) PPBattleLogBinder.Bind(mBattleManager);
             else mBattleManager.Logger = null;
             mBattleManager.StartBattle(aContext);
-            MarkAlliesSeen(aContext.AllyParty);
-            mBattleManager.OnFieldUnitSpawned += MarkSpawnedEnemySeen;
             PlaceBases();
             mBattleUnitViewBinder.Bind(mBattleManager);
             if (mCoinBridge != null) mCoinBridge.Bind(mBattleManager, aContext.AllyParty, mInitialDistribution);
             StartWaves();
+            // 閲覧済みの記録は、バトルの組み立てと View・ウェーブの購読を妨げないよう最後に繋ぐ。最初の敵はこの後の Update で出る
+            MarkAlliesSeen(aContext.AllyParty);
+            mBattleManager.OnFieldUnitSpawned += MarkSpawnedEnemySeen;
             if (mEnemyRoster != null) mEnemyRoster.Bind(mEnemyUnits, mWaveRunner?.Levels);
         }
 
