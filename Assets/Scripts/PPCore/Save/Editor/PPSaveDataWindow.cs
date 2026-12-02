@@ -6,6 +6,7 @@
  * @brief Editor の Play で使うセーブを選び、セーブの作成・複製・削除と閲覧済みの消去を行うウィンドウ
  * =====================================*/
 
+using System;
 using System.Collections.Generic;
 using System.IO;
 using UnityEditor;
@@ -14,6 +15,7 @@ using UnityEngine;
 namespace PPCore
 {
     // セーブの一覧と中身を見て、Editor の Play で使うセーブと書き込まない設定を選ぶ。開発用に閲覧済みを消せる
+    // 欄の数が変わる操作をしたら GUIUtility.ExitGUI でそのイベントを打ち切り、次の描画で描き直す
     public class PPSaveDataWindow : EditorWindow
     {
         /* 状態 */
@@ -83,7 +85,11 @@ namespace PPCore
                 if (name == PPUserDataStore.EditorPlaySaveName) label += "  [Play で使う]";
                 if (name == PPUserDataStore.DefaultSaveName) label += "  (ビルド用)";
                 if (!Directory.Exists(PPUserDataStore.GetSaveFolder(name))) label += "  (まだ無い)";
-                if (GUILayout.Toggle(name == mViewing, label, EditorStyles.miniButton)) mViewing = name;
+                if (GUILayout.Toggle(name == mViewing, label, EditorStyles.miniButton) && name != mViewing)
+                {
+                    mViewing = name;
+                    GUIUtility.ExitGUI();
+                }
             }
         }
 
@@ -96,8 +102,16 @@ namespace PPCore
                 bool isValid = PPUserDataStore.IsValidSaveName(mNewName) && !Directory.Exists(PPUserDataStore.GetSaveFolder(mNewName));
                 using (new EditorGUI.DisabledScope(!isValid))
                 {
-                    if (GUILayout.Button("空で作成", GUILayout.Width(72f))) CreateEmpty(mNewName);
-                    if (GUILayout.Button("複製", GUILayout.Width(48f))) Duplicate(mViewing, mNewName);
+                    if (GUILayout.Button("空で作成", GUILayout.Width(72f)))
+                    {
+                        CreateEmpty(mNewName);
+                        GUIUtility.ExitGUI();
+                    }
+                    if (GUILayout.Button("複製", GUILayout.Width(48f)))
+                    {
+                        Duplicate(mViewing, mNewName);
+                        GUIUtility.ExitGUI();
+                    }
                 }
             }
             EditorGUILayout.HelpBox("名前は英数字と _ - だけです。「複製」は見ているセーブを丸ごと写します", MessageType.None);
@@ -115,11 +129,23 @@ namespace PPCore
             {
                 using (new EditorGUI.DisabledScope(mViewing == PPUserDataStore.EditorPlaySaveName))
                 {
-                    if (GUILayout.Button("Play で使う")) PPUserDataStore.EditorPlaySaveName = mViewing;
+                    if (GUILayout.Button("Play で使う"))
+                    {
+                        PPUserDataStore.EditorPlaySaveName = mViewing;
+                        GUIUtility.ExitGUI();
+                    }
                 }
                 if (GUILayout.Button("フォルダを開く")) RevealFolder(mViewing);
-                if (GUILayout.Button("閲覧済みを消す")) ConfirmClearSeen(mViewing);
-                if (GUILayout.Button("削除")) ConfirmDelete(mViewing);
+                if (GUILayout.Button("閲覧済みを消す"))
+                {
+                    ConfirmClearSeen(mViewing);
+                    GUIUtility.ExitGUI();
+                }
+                if (GUILayout.Button("削除"))
+                {
+                    ConfirmDelete(mViewing);
+                    GUIUtility.ExitGUI();
+                }
             }
 
             if (!File.Exists(path))
@@ -127,11 +153,18 @@ namespace PPCore
                 EditorGUILayout.HelpBox("ユーザーデータのファイルはまだありません(記録されると作られます)", MessageType.Info);
                 return;
             }
-            var data = PPUserDataStore.ReadFile(mViewing);
-            if (data == null)
+            var data = PPUserDataStore.ReadFile(mViewing, out var status);
+            switch (status)
             {
-                EditorGUILayout.HelpBox("ファイルを読み込めません。次にこのセーブで Play すると、.broken を付けて残し、空のデータで始めます", MessageType.Warning);
-                return;
+                case PPUserDataReadStatus.IoError:
+                    EditorGUILayout.HelpBox("ファイルを開けません(ほかのアプリが使っている・権限が無いなど)。開けないまま Play すると、空のデータで始め、ファイルには書きません", MessageType.Warning);
+                    return;
+                case PPUserDataReadStatus.Corrupt:
+                    EditorGUILayout.HelpBox("ファイルを読み込めません。次にこのセーブで Play すると、.broken を付けて残し、空のデータで始めます", MessageType.Warning);
+                    return;
+                case PPUserDataReadStatus.Newer:
+                    EditorGUILayout.HelpBox($"このビルドより新しい版(版 {data.Version})のファイルです。Play では読めた項目だけを使い、書き戻しません。「閲覧済みを消す」もファイルには効きません", MessageType.Warning);
+                    break;
             }
             EditorGUILayout.LabelField("閲覧済みのユニット", $"{data.CountSeen()} 種類");
             using (new EditorGUI.IndentLevelScope())
@@ -148,7 +181,11 @@ namespace PPCore
 
         private void CreateEmpty(string aName)
         {
-            if (!PPUserDataStore.WriteFile(aName, new PPUserData())) return;
+            if (!PPUserDataStore.WriteFile(aName, new PPUserData()))
+            {
+                ShowFailure("セーブを作成できません", $"「{aName}」を作れませんでした。詳しくはコンソールの警告を見てください");
+                return;
+            }
             mViewing = aName;
             mNewName = string.Empty;
         }
@@ -163,10 +200,19 @@ namespace PPCore
                 return;
             }
             string destination = PPUserDataStore.GetSaveFolder(aName);
-            Directory.CreateDirectory(destination);
-            foreach (var file in Directory.GetFiles(source))
+            try
             {
-                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+                Directory.CreateDirectory(destination);
+                foreach (var file in Directory.GetFiles(source))
+                {
+                    File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+                }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                // 途中まで写したフォルダは残す。消すかどうかは、フォルダを見て決めてもらう
+                ShowFailure("セーブを複製できません", $"「{aSource}」を「{aName}」へ写せませんでした。途中まで写したフォルダが残っていることがあります。\n{e.Message}");
+                return;
             }
             mViewing = aName;
             mNewName = string.Empty;
@@ -175,7 +221,10 @@ namespace PPCore
         private void ConfirmClearSeen(string aName)
         {
             if (!EditorUtility.DisplayDialog("閲覧済みを消す", $"「{aName}」の閲覧済みのユニットをすべて未閲覧に戻します。元に戻せません", "消す", "やめる")) return;
-            PPUserDataStore.ClearSeen(aName);
+            if (File.Exists(PPUserDataStore.GetUserDataPath(aName)) && !PPUserDataStore.ClearSeen(aName))
+            {
+                ShowFailure("閲覧済みを消せません", $"「{aName}」のファイルを書き換えられませんでした(開けない・壊れている・新しい版のどれか)。中身の欄の案内を見てください");
+            }
         }
 
         // セーブのフォルダを消す。ビルド用のセーブは、消してよいか念を押す
@@ -187,7 +236,14 @@ namespace PPCore
                 ? $"「{aName}」はこの PC のビルドで遊んだときのセーブです。フォルダごと消します。元に戻せません"
                 : $"「{aName}」のフォルダごと消します。元に戻せません";
             if (!EditorUtility.DisplayDialog("セーブを削除", message, "削除", "やめる")) return;
-            Directory.Delete(folder, true);
+            try
+            {
+                Directory.Delete(folder, true);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                ShowFailure("セーブを削除できません", $"「{aName}」のフォルダを消せませんでした。ほかのアプリがフォルダの中を開いていないか確かめてください。一部だけ消えていることがあります。\n{e.Message}");
+            }
         }
 
         private static void RevealFolder(string aName)
@@ -197,6 +253,8 @@ namespace PPCore
         }
 
         /* ヘルパー */
+
+        private static void ShowFailure(string aTitle, string aMessage) => EditorUtility.DisplayDialog(aTitle, aMessage, "閉じる");
 
         // Save フォルダの中のセーブに、ビルド用・Editor の既定・Play で使うセーブを足して並べる(まだフォルダが無くても出す)
         private static List<string> CollectSaveNames()

@@ -14,6 +14,21 @@ using UnityEngine;
 
 namespace PPCore
 {
+    // ユーザーデータのファイルを読んだ結果
+    public enum PPUserDataReadStatus
+    {
+        // 読めた
+        Loaded,
+        // ファイルが無い(空のデータを返す)
+        Missing,
+        // 中身を解釈できない(壊れている)
+        Corrupt,
+        // ファイルを開けない(ほかのアプリが使っている・権限が無いなど)。ファイルは壊れていないかもしれない
+        IoError,
+        // このビルドより新しい版で書かれている。読めた項目だけ使い、書き戻さない
+        Newer,
+    }
+
     // ユーザーデータの窓口。<persistentDataPath>/Save/<セーブ名>/user.json を最初に使われたときに読み、記録が増えたら書く
     // ビルドは常に Default のセーブを使う。Editor の Play は、セーブデータのウィンドウで選んだセーブ(既定は Editor)を使う
     public static class PPUserDataStore
@@ -40,12 +55,12 @@ namespace PPCore
         // 読み込んだユーザーデータ。null なら未読み込み
         private static PPUserData sData;
         private static string sSaveName;
-        // true ならファイルへ書かず、メモリ上だけで記録する
+        // true ならファイルへ書かず、メモリ上だけで記録する。書き込まない設定のほか、ファイルを安全に書き戻せないと分かったときも true
         private static bool sIsReadOnly;
 
         /* プロパティ */
 
-        // 使っているセーブの名前と、書き込まない設定か。最初に使われたときに決まる
+        // 使っているセーブの名前と、ファイルへ書かないか(書き込まない設定か、安全に書き戻せないファイルだった)。最初に使われたときに決まる
         public static string SaveName
         {
             get
@@ -120,22 +135,44 @@ namespace PPCore
         public static string GetUserDataPath(string aSaveName) => Path.Combine(GetSaveFolder(aSaveName), UserDataFileName);
 
         // セーブのユーザーデータをファイルから読む。使っているセーブの記録には触らない
-        // ファイルが無ければ空のデータ、読み込めなければ null を返す
-        public static PPUserData ReadFile(string aSaveName)
+        // ファイルが無ければ空のデータ、壊れているか開けなければ null を返す。新しい版なら読めた項目だけのデータを返す
+        public static PPUserData ReadFile(string aSaveName, out PPUserDataReadStatus aStatus)
         {
             string path = GetUserDataPath(aSaveName);
-            if (!File.Exists(path)) return new PPUserData();
+            if (!File.Exists(path))
+            {
+                aStatus = PPUserDataReadStatus.Missing;
+                return new PPUserData();
+            }
+            string json;
             try
             {
-                var data = JsonUtility.FromJson<PPUserData>(File.ReadAllText(path));
-                data?.Normalize();
-                return data;
+                json = File.ReadAllText(path);
             }
-            catch (Exception)
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
-                // 壊れたファイルは「読めない」と返し、扱いは呼び出し元に任せる
+                // 開けないだけでファイルは無事かもしれないため、壊れたものとは分けて返す
+                aStatus = PPUserDataReadStatus.IoError;
                 return null;
             }
+            PPUserData data;
+            try
+            {
+                data = JsonUtility.FromJson<PPUserData>(json);
+            }
+            catch (ArgumentException)
+            {
+                // 解釈できない中身は「壊れている」と返し、扱いは呼び出し元に任せる
+                data = null;
+            }
+            if (data == null)
+            {
+                aStatus = PPUserDataReadStatus.Corrupt;
+                return null;
+            }
+            aStatus = data.IsNewerThanSupported ? PPUserDataReadStatus.Newer : PPUserDataReadStatus.Loaded;
+            data.Normalize();
+            return data;
         }
 
         /* 操作 */
@@ -160,20 +197,22 @@ namespace PPCore
             return added;
         }
 
-        // セーブの閲覧済みをすべて消して書く。使っているセーブなら、メモリ上の記録も消して通知する
-        // 開発用。書き込まない設定でも、指定したセーブのファイルは書き換える。ファイルが無いか読めなければ、ファイルには触らない
-        public static void ClearSeen(string aSaveName)
+        // セーブの閲覧済みをすべて消して書く。使っているセーブなら、メモリ上の記録も消して通知する。ファイルを書けたら true
+        // 開発用。書き込まない設定でも、指定したセーブのファイルは書き換える。読めたファイル(新しい版を除く)のときだけファイルに触る
+        public static bool ClearSeen(string aSaveName)
         {
-            var data = File.Exists(GetUserDataPath(aSaveName)) ? ReadFile(aSaveName) : null;
-            if (data != null)
+            var data = ReadFile(aSaveName, out var status);
+            bool isWritten = false;
+            if (status == PPUserDataReadStatus.Loaded)
             {
                 foreach (var unit in data.Units) unit.IsSeen = false;
-                WriteFile(aSaveName, data);
+                isWritten = WriteFile(aSaveName, data);
             }
-            if (sData == null || sSaveName != aSaveName) return;
+            if (sData == null || sSaveName != aSaveName) return isWritten;
 
             foreach (var unit in sData.Units) unit.IsSeen = false;
             OnChanged?.Invoke();
+            return isWritten;
         }
 
         // ユーザーデータをファイルに書く。一時ファイルに書いてから置き換え、途中で止まっても元のファイルを壊さない。書けたら true
@@ -200,32 +239,52 @@ namespace PPCore
         /* 読み込み */
 
         // まだ読んでいなければ、使うセーブを決めて読み込む
-        // 読み込めないファイルは名前の後ろに .broken を付けて残し、空のデータで続ける(書き込まない設定では残さない)
+        // 壊れたファイルは名前の後ろに .broken を付けて残し、空のデータで続ける。開けない・新しい版・退避できないときは、その Play(ビルドはその起動)の間は書かない
         private static void EnsureLoaded()
         {
             if (sData != null) return;
 
             sSaveName = ResolveSaveName(out sIsReadOnly);
-            sData = ReadFile(sSaveName);
-            if (sData != null) return;
-
+            sData = ReadFile(sSaveName, out var status);
             string path = GetUserDataPath(sSaveName);
-            sData = new PPUserData();
+            switch (status)
+            {
+                case PPUserDataReadStatus.Newer:
+                    sIsReadOnly = true;
+                    CustomConsoleLog.Warning(LogTag, $"ユーザーデータがこのビルドより新しい版(版 {sData.Version})で書かれているため、読めた項目だけを使い、書き戻しません({path})。新しいビルドで遊んでください");
+                    break;
+                case PPUserDataReadStatus.IoError:
+                    sData = new PPUserData();
+                    sIsReadOnly = true;
+                    CustomConsoleLog.Warning(LogTag, $"ユーザーデータのファイルを開けなかったため、空のデータで続け、上書きしないよう書き込みもしません({path})。ほかのアプリが開いていないか、権限を確かめてください");
+                    break;
+                case PPUserDataReadStatus.Corrupt:
+                    sData = new PPUserData();
+                    MoveBrokenFile(path);
+                    break;
+            }
+        }
+
+        // 壊れたファイルを .broken に退避する。書き込まない設定のときと、退避できなかったときは、元のファイルを残して書き込みもしない
+        private static void MoveBrokenFile(string aPath)
+        {
             if (sIsReadOnly)
             {
-                CustomConsoleLog.Warning(LogTag, $"ユーザーデータを読み込めなかったため、空のデータで続けます({path})。書き込まない設定のため、ファイルはそのまま残します");
+                CustomConsoleLog.Warning(LogTag, $"ユーザーデータを読み込めなかったため、空のデータで続けます({aPath})。書き込まない設定のため、ファイルはそのまま残します");
                 return;
             }
             try
             {
-                string broken = path + BrokenSuffix;
+                string broken = aPath + BrokenSuffix;
                 if (File.Exists(broken)) File.Delete(broken);
-                File.Move(path, broken);
+                File.Move(aPath, broken);
                 CustomConsoleLog.Warning(LogTag, $"ユーザーデータを読み込めなかったため、空のデータで続けます。読めなかったファイルは {broken} に残しました");
             }
             catch (Exception e)
             {
-                CustomConsoleLog.Warning(LogTag, $"ユーザーデータを読み込めず、退避もできなかったため、空のデータで続けます({path})。{e.Message}");
+                // 元のファイルを空のデータで上書きしないよう、書き込みをやめて続ける
+                sIsReadOnly = true;
+                CustomConsoleLog.Warning(LogTag, $"ユーザーデータを読み込めず、退避もできなかったため、空のデータで続け、書き込みもしません({aPath})。{e.Message}");
             }
         }
 
@@ -256,10 +315,27 @@ namespace PPCore
 
         // Play を始めるたびに読み込み直す。ドメインの再読み込みを切っているため、前回の Play の記録と購読が残るのを防ぐ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetOnPlay()
+        private static void ResetOnPlay() => ResetLoaded();
+
+        private static void ResetLoaded()
         {
             sData = null;
             OnChanged = null;
         }
+
+#if UNITY_EDITOR
+        // Play を終えたときにも記録と購読を消す。Edit モードでウィンドウから操作したとき、破棄済みの購読者を呼ばないようにする
+        [UnityEditor.InitializeOnLoadMethod]
+        private static void WatchPlayModeEnd()
+        {
+            UnityEditor.EditorApplication.playModeStateChanged -= HandlePlayModeStateChanged;
+            UnityEditor.EditorApplication.playModeStateChanged += HandlePlayModeStateChanged;
+        }
+
+        private static void HandlePlayModeStateChanged(UnityEditor.PlayModeStateChange aState)
+        {
+            if (aState == UnityEditor.PlayModeStateChange.EnteredEditMode) ResetLoaded();
+        }
+#endif
     }
 }

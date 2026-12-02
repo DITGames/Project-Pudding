@@ -26,7 +26,7 @@ namespace PPCore
     {
         /* 定数 */
 
-        // 保存する形の版。項目の意味を変えたときに上げ、読み込みで古い版を直す
+        // 保存する形の版。項目の意味を変えたときに上げ、Normalize で古い版を直す
         public const int CurrentVersion = 1;
 
         /* 状態 */
@@ -35,6 +35,9 @@ namespace PPCore
         public List<PPUnitRecord> Units = new();
 
         /* 問い合わせ */
+
+        // このビルドより新しい版で書かれたか。新しい版のファイルは書き戻さない
+        public bool IsNewerThanSupported => Version > CurrentVersion;
 
         // ユニットの記録を引く。無ければ null
         public PPUnitRecord FindUnit(string aUnitId)
@@ -69,11 +72,14 @@ namespace PPCore
             return unit;
         }
 
-        // 読み込んだ値を直す。古い保存内容や手で書き換えたファイルを読んだときの備え
+        // 読み込んだ値を直し、古い版なら今の版の形へ直してから版を上げる。新しい版は版を変えない
         public void Normalize()
         {
             Units ??= new List<PPUnitRecord>();
             Units.RemoveAll(u => u == null || string.IsNullOrEmpty(u.UnitId));
+            if (IsNewerThanSupported) return;
+
+            // 版 1 より前の形は無い。版を上げたときは、ここに「if (Version < 2) { 版 1 → 2 の直し }」のように足す
             Version = CurrentVersion;
         }
     }
