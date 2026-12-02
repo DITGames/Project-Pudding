@@ -191,6 +191,22 @@ namespace PPCore
 
         /* 操作 */
 
+        // 編集用に読み込んだ下書きを、別のユニットとして新しく作る下書きに変える。ユニットIDは空にし、表示名に「のコピー」を付ける
+        public PPUnitCreationDraft AsNewCopy()
+        {
+            mSource = null;
+            mSourceGuid = null;
+            mSourceHash = null;
+            mSourceVisual = null;
+            mSourceVisualHash = null;
+            var so = new SerializedObject(mUnit);
+            so.FindProperty("mUnitId").stringValue = "";
+            so.FindProperty("mDisplayName").stringValue = so.FindProperty("mDisplayName").stringValue + "のコピー";
+            so.ApplyModifiedPropertiesWithoutUndo();
+            mUnit.name = "";
+            return this;
+        }
+
         // 編集モードの保存後に、下書きを保存済みの状態へそろえる。ハッシュを取り直して続けて編集・再保存できるようにする
         public void RecordSave(string aRequestId, int aRevision, string[] aPaths, PPUnitVisualDefinition aVisual)
         {

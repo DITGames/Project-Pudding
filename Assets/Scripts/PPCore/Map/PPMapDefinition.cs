@@ -46,12 +46,21 @@ namespace PPCore
         };
     }
 
+    // ユニットの種類と、そのレベル 1 行分。ボスの敵のレベルの表に使う
+    [Serializable]
+    public sealed class PPUnitLevelEntry
+    {
+        [Label("ユニット定義")] public PPUnitDefinition Unit;
+        [Label("レベル")] [Min(1)] public int Level = 1;
+    }
+
     // 1 つの階層の設定。マスの種類とバトル定義は、イベントの重みで決める
     [Serializable]
     public sealed class PPMapFloor
     {
-        // この階層のバトルで、出てくる敵の種類へ割り振るレベル
-        [Label("割り振るレベル")] [Min(0)] public int LevelPoints;
+        // この階層のバトルで、出てくる敵の種類へレベルを割り振って近づける難易度の目標。通常戦とエリートで別に持つ
+        [Label("難易度(通常戦)")] [Min(0f)] public float NormalDifficulty;
+        [Label("難易度(エリート)")] [Min(0f)] public float EliteDifficulty;
         [Label("決め方")] public PPMapFloorPickMode PickMode = PPMapFloorPickMode.Weighted;
         [Label("イベント", true)] public List<PPMapFloorEvent> Events = new();
 
@@ -93,8 +102,9 @@ namespace PPCore
         [SerializeField] private List<PPMapFloor> mFloors = new();
         [Label("ボス")]
         [SerializeField] private PPBattleDefinition mBoss;
-        [Label("ボスの割り振るレベル")] [Min(0)]
-        [SerializeField] private int mBossLevelPoints;
+        // ボスのバトルは割り振らず、敵の種類ごとのレベルを手で決める。載っていない種類は Lv1
+        [Label("ボスの敵のレベル", true)]
+        [SerializeField] private List<PPUnitLevelEntry> mBossLevels = new();
 
         // このマップのバトルで道の左端に置く拠点。敵の拠点はバトル定義が持つ
         [Header("拠点")]
@@ -130,7 +140,7 @@ namespace PPCore
         public int PathCount => mPathCount;
         public IReadOnlyList<PPMapFloor> Floors => mFloors;
         public PPBattleDefinition Boss => mBoss;
-        public int BossLevelPoints => Mathf.Max(0, mBossLevelPoints);
+        public IReadOnlyList<PPUnitLevelEntry> BossLevels => mBossLevels;
         public PPBaseSettings AllyBase => mAllyBase;
         public IReadOnlyList<PPUnitDefinition> RecruitCandidates => mRecruitCandidates;
         public int RecruitOfferCount => mRecruitOfferCount;
@@ -159,12 +169,23 @@ namespace PPCore
         // 段 aFloor(1 から)の階層の設定。スタート・ボスの段と、並べた数を越える段は null
         public PPMapFloor GetFloor(int aFloor) => aFloor >= 1 && aFloor <= mFloors.Count ? mFloors[aFloor - 1] : null;
 
-        // 深さ aDepth(= 段)のマスで、出てくる敵の種類へ割り振るレベル。ボスの段はボスの値
-        public int GetLevelPoints(int aDepth)
+        // 深さ aDepth(= 段)のマスのバトルで目指す難易度。エリートはエリートの値。階層の無い段は 0(レベルを足さない)
+        public float GetTargetDifficulty(int aDepth, PPMapNodeType aType)
         {
-            if (aDepth >= Height) return BossLevelPoints;
             var floor = GetFloor(aDepth);
-            return floor != null ? Mathf.Max(0, floor.LevelPoints) : 0;
+            if (floor == null) return 0f;
+            return Mathf.Max(0f, aType == PPMapNodeType.Elite ? floor.EliteDifficulty : floor.NormalDifficulty);
+        }
+
+        // ボスのバトルの、敵の種類ごとのレベル。載っていない種類は Lv1
+        public Dictionary<PPUnitDefinition, int> GetBossLevels()
+        {
+            var levels = new Dictionary<PPUnitDefinition, int>();
+            foreach (var entry in mBossLevels)
+            {
+                if (entry != null && entry.Unit != null) levels[entry.Unit] = Mathf.Max(1, entry.Level);
+            }
+            return levels;
         }
 
         // 新しく始めるときのシードを返す。固定しない場合は毎回違う値になる

@@ -18,3 +18,4 @@ MonoBehaviour:
   ViewPrefab: {fileID: 0}
   Animator: {fileID: 0}
   SpawnOffset: {x: 0, y: 0, z: 0}
+  SortingPriority: 0

@@ -18,19 +18,22 @@ MonoBehaviour:
   mWidth: 7
   mPathCount: 6
   mFloors:
-  - LevelPoints: 0
+  - NormalDifficulty: 27.5
+    EliteDifficulty: 27.5
     PickMode: 0
     Events:
     - Type: 0
       Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
       Weight: 60
-  - LevelPoints: 1
+  - NormalDifficulty: 30.8
+    EliteDifficulty: 30.8
     PickMode: 0
     Events:
     - Type: 0
       Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
       Weight: 60
-  - LevelPoints: 2
+  - NormalDifficulty: 35.1
+    EliteDifficulty: 35.1
     PickMode: 0
     Events:
     - Type: 0
@@ -39,7 +42,8 @@ MonoBehaviour:
     - Type: 0
       Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
       Weight: 20
-  - LevelPoints: 3
+  - NormalDifficulty: 36.9
+    EliteDifficulty: 36.9
     PickMode: 0
     Events:
     - Type: 0
@@ -48,7 +52,8 @@ MonoBehaviour:
     - Type: 0
       Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
       Weight: 20
-  - LevelPoints: 4
+  - NormalDifficulty: 40.8
+    EliteDifficulty: 40.8
     PickMode: 0
     Events:
     - Type: 0
@@ -66,7 +71,8 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - LevelPoints: 5
+  - NormalDifficulty: 45
+    EliteDifficulty: 45
     PickMode: 0
     Events:
     - Type: 0
@@ -84,7 +90,8 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - LevelPoints: 6
+  - NormalDifficulty: 47.1
+    EliteDifficulty: 47.1
     PickMode: 0
     Events:
     - Type: 0
@@ -99,13 +106,15 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - LevelPoints: 7
+  - NormalDifficulty: 51.5
+    EliteDifficulty: 51.5
     PickMode: 1
     Events:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 1
-  - LevelPoints: 8
+  - NormalDifficulty: 55.8
+    EliteDifficulty: 55.8
     PickMode: 0
     Events:
     - Type: 0
@@ -123,7 +132,8 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - LevelPoints: 9
+  - NormalDifficulty: 58
+    EliteDifficulty: 58
     PickMode: 0
     Events:
     - Type: 0
@@ -141,7 +151,8 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - LevelPoints: 10
+  - NormalDifficulty: 62.5
+    EliteDifficulty: 62.5
     PickMode: 0
     Events:
     - Type: 0
@@ -159,7 +170,8 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - LevelPoints: 11
+  - NormalDifficulty: 67.4
+    EliteDifficulty: 67.4
     PickMode: 0
     Events:
     - Type: 0
@@ -177,7 +189,8 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - LevelPoints: 12
+  - NormalDifficulty: 69.6
+    EliteDifficulty: 69.6
     PickMode: 0
     Events:
     - Type: 0
@@ -195,14 +208,21 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - LevelPoints: 13
+  - NormalDifficulty: 71.8
+    EliteDifficulty: 71.8
     PickMode: 1
     Events:
     - Type: 3
       Battle: {fileID: 0}
       Weight: 1
   mBoss: {fileID: 11400000, guid: 4b774a6ea19e4434cb7444f827d42cad, type: 2}
-  mBossLevelPoints: 14
+  mBossLevels:
+  - Unit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+    Level: 6
+  - Unit: {fileID: 11400000, guid: 6ff49f69e09e1dc4b82628e637680515, type: 2}
+    Level: 6
+  - Unit: {fileID: 11400000, guid: c10e14ab21b964d49808e9eb4271d6fb, type: 2}
+    Level: 5
   mAllyBase:
     mDisplayName: "\u5473\u65B9\u306E\u62E0\u70B9"
     mMaxHp: 20000

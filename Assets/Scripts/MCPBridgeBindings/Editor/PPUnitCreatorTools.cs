@@ -195,7 +195,7 @@ namespace MCPBridgeBindings.Editor
             {
                 ["operation"] = new JObject { ["type"] = "string", ["enum"] = new JArray("state", "set", "event") },
                 ["draftId"] = new JObject { ["type"] = "string", ["description"] = "set用。その下書きを開く" },
-                ["tab"] = new JObject { ["type"] = "integer", ["description"] = "set用。0=ビジュアル,1=パラメータ,2=ディテイル" },
+                ["tab"] = new JObject { ["type"] = "integer", ["description"] = "set用。0=基本,1=能力,2=戦闘,3=撃破ボーナス,4=ビジュアル" },
                 ["parameterView"] = new JObject { ["type"] = "integer", ["description"] = "set用。0=編集,1=比較,2=ランキング" },
                 ["compareLevel"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "set用。描画時に1〜最大Lvへ丸める" },
                 ["rankingLevel"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "set用。描画時に1〜最大Lvへ丸める" },

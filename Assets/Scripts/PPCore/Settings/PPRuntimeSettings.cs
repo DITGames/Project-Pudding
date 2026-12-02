@@ -62,6 +62,9 @@ namespace PPCore
         // メニューで選んでいる行の左に出す画像。未設定なら行のプレハブにある画像のまま
         [Label("メニューの選択中の印")]
         [SerializeField] private Sprite mMenuCursorSprite;
+        // ユニットの能力値から難易度ポイントを計算するときの基準
+        [Label("難易度ポイントの計算")]
+        [SerializeField] private PPDifficultySettings mDifficulty = new();
 
         /* 状態 */
 
@@ -73,6 +76,7 @@ namespace PPCore
         public PPDefaultKeyConfigDefinition DefaultKeyConfig => mDefaultKeyConfig;
         public GameObject SceneLoadingScreen => mSceneLoadingScreen;
         public Sprite MenuCursorSprite => mMenuCursorSprite;
+        public PPDifficultySettings Difficulty => mDifficulty ??= new PPDifficultySettings();
 
         /* static 関数 */
 

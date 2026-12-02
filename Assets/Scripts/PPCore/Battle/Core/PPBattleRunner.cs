@@ -78,10 +78,10 @@ namespace PPCore
         [Label("バトル定義")]
         [FormerlySerializedAs("mStageDefinition")]
         [SerializeField] private PPBattleDefinition mBattleDefinition;
-        // マップのマスの深さの代わりに、出てくる敵の種類へ割り振るレベル
-        [Label("割り振るレベル")]
-        [Min(0)]
-        [SerializeField] private int mLevelPoints = 0;
+        // マップのマスの階層の代わりに、出てくる敵の種類へレベルを割り振って近づける難易度。0 ならレベルを足さない
+        [Label("目標難易度")]
+        [Min(0f)]
+        [SerializeField] private float mTargetDifficulty = 0f;
         // マップのマスの層の深さの代わりに、ウェーブの「層の深さ」の条件が比べる値(開始のマスが 0。マップの最初のバトルは 1)
         [Label("層の深さ")]
         [Min(0)]
@@ -110,7 +110,12 @@ namespace PPCore
         private BattleManager mBattleManager = new();
         // このバトルで戦うバトル定義と、深さで割り振るレベルと、味方の拠点。コンテキストを作るときに決める
         private PPBattleDefinition mBattle;
-        private int mBattleLevelPoints;
+        // 目指す難易度。ボスのように手で決めたレベルで戦うときは負
+        private float mBattleTargetDifficulty;
+        // 手で決めたレベル(ボス)。割り振るときは null
+        private Dictionary<PPUnitDefinition, int> mBattleFixedLevels;
+        // 割り振った後(手で決めたときはその)の難易度。ウェーブを始めたときに決まる
+        private float mBattleDifficulty;
         private int mBattleDepth;
         private PPBattleStartSource mStartSource = PPBattleStartSource.Standalone;
         private PPBaseSettings mBattleAllyBase;
@@ -128,7 +133,10 @@ namespace PPCore
         // 戦っているバトル定義(無ければ null)と、始まり方・深さで割り振るレベル・層の深さ。Start の最初に決まる
         public PPBattleDefinition Battle => mBattle;
         public PPBattleStartSource StartSource => mStartSource;
-        public int LevelPoints => mBattleLevelPoints;
+        // 目指す難易度。手で決めたレベルで戦うときは負
+        public float TargetDifficulty => mBattleTargetDifficulty;
+        // 敵のレベルを決めた後の難易度(種類ごとの難易度ポイントの合計)
+        public float Difficulty => mBattleDifficulty;
         public int Depth => mBattleDepth;
 
         /* Unity イベント */
@@ -171,7 +179,10 @@ namespace PPCore
             {
                 context.AllyParty = stage.CreateAllyParty();
                 mBattle = stageBattle.Battle;
-                mBattleLevelPoints = stage.Definition.GetLevelPoints(stageBattle.Depth);
+                // ボスは手で決めたレベル、ほかは階層の通常戦・エリートの難易度へ割り振る
+                bool isBoss = stageBattle.Type == PPMapNodeType.Boss;
+                mBattleFixedLevels = isBoss ? stage.Definition.GetBossLevels() : null;
+                mBattleTargetDifficulty = isBoss ? -1f : stage.Definition.GetTargetDifficulty(stageBattle.Depth, stageBattle.Type);
                 mBattleDepth = stageBattle.Depth;
                 mBattleAllyBase = stage.Definition.AllyBase;
                 mInitialDistribution = stage.GetStartMemberIndex();
@@ -180,14 +191,14 @@ namespace PPCore
             {
                 context.AllyParty = debugBattle.CreateAllyParty();
                 mBattle = debugBattle.Battle;
-                mBattleLevelPoints = debugBattle.LevelPoints;
+                mBattleTargetDifficulty = debugBattle.TargetDifficulty;
                 mBattleDepth = debugBattle.Depth;
             }
             else
             {
                 context.AllyParty = PPPartyFactory.CreateFromMembers(mAllyMembers, BattleSide.Ally);
                 mBattle = mBattleDefinition;
-                mBattleLevelPoints = mLevelPoints;
+                mBattleTargetDifficulty = mTargetDifficulty;
                 mBattleDepth = mDepth;
             }
             // 道の長さはバトル定義のもの。道の状態と表示は、この長さで作る
@@ -198,7 +209,7 @@ namespace PPCore
             }
             mStartSource = stageBattle != null ? PPBattleStartSource.Map : debugBattle != null ? PPBattleStartSource.DebugBattle : PPBattleStartSource.Standalone;
             string source = stageBattle != null ? "マップのマス" : debugBattle != null ? "デバッグバトル" : "単体の Play";
-            CustomConsoleLog.Log("Battle", $"バトル: {source}。バトル定義={(mBattle != null ? mBattle.name : "なし")} 割り振るレベル={mBattleLevelPoints} 層の深さ={mBattleDepth} 道の長さ={(mField != null ? mField.Length : 0f)}");
+            CustomConsoleLog.Log("Battle", $"バトル: {source}。バトル定義={(mBattle != null ? mBattle.name : "なし")} 目標難易度={(mBattleFixedLevels != null ? "手で決めたレベル" : mBattleTargetDifficulty.ToString("0.#"))} 層の深さ={mBattleDepth} 道の長さ={(mField != null ? mField.Length : 0f)}");
             return context;
         }
 
@@ -246,11 +257,31 @@ namespace PPCore
                 return;
             }
             float position = Mathf.Max(field.Length - mField.EnemySpawnDistance, field.GetStopLine(BattleSide.Ally));
-            mWaveRunner = new PPWaveRunner(mBattle.Wave, mBattleManager, position, mBattleLevelPoints, mBattleDepth);
-            foreach (var pair in mWaveRunner.LevelBonus)
+            var levels = ResolveEnemyLevels();
+            mWaveRunner = new PPWaveRunner(mBattle.Wave, mBattleManager, position, levels, mBattleDepth);
+            var summary = new System.Text.StringBuilder();
+            foreach (var pair in levels) summary.Append($" {pair.Key.DisplayName} Lv{pair.Value}");
+            CustomConsoleLog.Log("Battle", $"ウェーブ: 難易度 {mBattleDifficulty:0.#}(目標 {(mBattleFixedLevels != null ? "手で決めたレベル" : mBattleTargetDifficulty.ToString("0.#"))}){summary}");
+        }
+
+        // 出てくる敵の種類ごとのレベルを決める。手で決めたレベルがあればそれを、無ければ目標の難易度へ割り振る
+        private Dictionary<PPUnitDefinition, int> ResolveEnemyLevels()
+        {
+            var units = mBattle.Wave.CollectUnits();
+            if (mBattleFixedLevels != null)
             {
-                if (pair.Value > 0) CustomConsoleLog.Log("Battle", $"ウェーブ: {pair.Key.DisplayName} に +{pair.Value} レベル");
+                var levels = new Dictionary<PPUnitDefinition, int>();
+                mBattleDifficulty = 0f;
+                foreach (var unit in units)
+                {
+                    if (unit == null) continue;
+                    levels[unit] = mBattleFixedLevels.GetValueOrDefault(unit, 1);
+                    mBattleDifficulty += unit.EvaluateDifficultyPoint(levels[unit]);
+                }
+                return levels;
             }
+            return PPWaveLevelAllocator.Allocate(units, mBattleTargetDifficulty, mBattleManager.Context.Rules.RandomProvider,
+                PPRuntimeSettings.Current.Difficulty.AllocationDecay, out mBattleDifficulty);
         }
 
         /* 操作 */

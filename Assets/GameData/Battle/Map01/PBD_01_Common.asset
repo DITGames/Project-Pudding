@@ -99,62 +99,8 @@ MonoBehaviour:
       mSpawns:
       - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
         mCount: 0
-        mInterval: 8
-        mFirstDelay: 0
-      - mUnit: {fileID: 11400000, guid: 6ff49f69e09e1dc4b82628e637680515, type: 2}
-        mCount: 5
-        mInterval: 10
-        mFirstDelay: 2
-      mStartConditions: []
-      mNexts: []
-    - mId: 39c717193f2040e1996692463bbb64fc
-      mName: "High \u5148\u767A"
-      mWaitsFromBattleStart: 1
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 5
-        mInterval: 8
-        mFirstDelay: 10
-      - mUnit: {fileID: 11400000, guid: 6ff49f69e09e1dc4b82628e637680515, type: 2}
-        mCount: 2
-        mInterval: 8
-        mFirstDelay: 10
-      mStartConditions:
-      - mKind: 4
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 9
-        mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      mNexts:
-      - mTargetId: 2512a2026d304645801890a03df72652
-        mTiming: 2
-        mCondition: 0
-        mSide: 1
-        mPercent: 50
-    - mId: 2512a2026d304645801890a03df72652
-      mName: "High \u7E70\u308A\u8FD4\u3057"
-      mWaitsFromBattleStart: 0
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 0
         mInterval: 6
         mFirstDelay: 0
-      - mUnit: {fileID: 11400000, guid: 6ff49f69e09e1dc4b82628e637680515, type: 2}
-        mCount: 0
-        mInterval: 8
-        mFirstDelay: 2
-      - mUnit: {fileID: 11400000, guid: c10e14ab21b964d49808e9eb4271d6fb, type: 2}
-        mCount: 0
-        mInterval: 12
-        mFirstDelay: 4
       mStartConditions: []
       mNexts: []
   mEnemyBase:

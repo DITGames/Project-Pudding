@@ -435,16 +435,17 @@ namespace PPCore
         {
             var field = aBattleRunner.BattleManager.Context.Field;
             var sb = sBuilder.Clear();
-            sb.Append($"道 {(field != null ? PPWaveStartCondition.FormatNumber(field.Length) : "—")}・層の深さ {aRunner.Depth}・割り振り {aBattleRunner.LevelPoints}");
-            if (aRunner.LevelBonus.Count > 0)
+            string target = aBattleRunner.TargetDifficulty >= 0f ? $"目標 {aBattleRunner.TargetDifficulty:0.#}" : "手で決めたレベル";
+            sb.Append($"道 {(field != null ? PPWaveStartCondition.FormatNumber(field.Length) : "—")}・層の深さ {aRunner.Depth}・難易度 {aBattleRunner.Difficulty:0.#}({target})");
+            if (aRunner.Levels.Count > 0)
             {
                 sb.Append("(");
                 bool isFirst = true;
-                foreach (var pair in aRunner.LevelBonus)
+                foreach (var pair in aRunner.Levels)
                 {
                     if (!isFirst) sb.Append(" / ");
                     isFirst = false;
-                    sb.Append($"{(pair.Key != null ? pair.Key.DisplayName : "?")} +{pair.Value}");
+                    sb.Append($"{(pair.Key != null ? pair.Key.DisplayName : "?")} Lv{pair.Value}");
                 }
                 sb.Append(")");
             }

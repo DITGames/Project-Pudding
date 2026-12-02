@@ -13,24 +13,97 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // マスの深さで決まるレベルを、出てくる敵の種類へ 1 レベルずつ無作為に割り振る
+    // 目標の難易度に向けて、出てくる敵の種類へレベルを割り振る。難易度は種類ごとの難易度ポイントの合計
     public static class PPWaveLevelAllocator
     {
+        /* 定数 */
+
+        // 割り振るレベルの上限と、繰り返しの上限。設定の誤りで終わらなくならないようにする
+        public const int MaxLevel = 999;
+        private const int MaxSteps = 100000;
+
         /* 操作 */
 
-        // aPoints レベルを aUnits へ割り振る。1 種類に偏ることも、種類ごとに散ることもある
-        public static Dictionary<PPUnitDefinition, int> Allocate(IReadOnlyList<PPUnitDefinition> aUnits, int aPoints, IRandomProvider aRandom)
+        // すべての種類を Lv1 から始め、重みで選んだ種類を +1 レベルする。選ばれた種類の重みには aDecay を掛けて正規化し直し、
+        // 同じ種類に偏りにくくする。合計が目標に届くまで繰り返し、最後の 1 回で目標を越えるときは、越える前と後の近い方で止める
+        // 種類ごとのレベル(1 以上)を返す。aAchieved は割り振った後の合計
+        public static Dictionary<PPUnitDefinition, int> Allocate(IReadOnlyList<PPUnitDefinition> aUnits, float aTarget, IRandomProvider aRandom, float aDecay, out float aAchieved)
         {
-            var bonus = new Dictionary<PPUnitDefinition, int>();
-            foreach (var unit in aUnits) bonus[unit] = 0;
-            if (aUnits.Count == 0) return bonus;
-
-            for (int i = 0; i < aPoints; i++)
+            var levels = new Dictionary<PPUnitDefinition, int>();
+            var units = new List<PPUnitDefinition>();
+            foreach (var unit in aUnits)
             {
-                var unit = aUnits[aRandom.NextInt(aUnits.Count)];
-                bonus[unit]++;
+                if (unit == null || levels.ContainsKey(unit)) continue;
+                levels[unit] = 1;
+                units.Add(unit);
             }
-            return bonus;
+            float total = 0f;
+            foreach (var unit in units) total += unit.EvaluateDifficultyPoint(1);
+            aAchieved = total;
+            if (units.Count == 0) return levels;
+
+            var weights = new float[units.Count];
+            for (int i = 0; i < weights.Length; i++) weights[i] = 1f / weights.Length;
+            for (int step = 0; step < MaxSteps && total < aTarget; step++)
+            {
+                int index = Pick(weights, aRandom);
+                if (index < 0) break;
+                var unit = units[index];
+                int level = levels[unit];
+                if (level >= MaxLevel)
+                {
+                    // これ以上上げられない種類は選ばない
+                    weights[index] = 0f;
+                    Normalize(weights);
+                    continue;
+                }
+                float next = total - unit.EvaluateDifficultyPoint(level) + unit.EvaluateDifficultyPoint(level + 1);
+                if (next >= aTarget)
+                {
+                    if (next - aTarget < aTarget - total)
+                    {
+                        levels[unit] = level + 1;
+                        total = next;
+                    }
+                    break;
+                }
+                levels[unit] = level + 1;
+                total = next;
+                weights[index] *= Mathf.Clamp01(aDecay);
+                Normalize(weights);
+            }
+            aAchieved = total;
+            return levels;
+        }
+
+        /* ヘルパー */
+
+        // 重みの比で 1 つ選ぶ。重みがすべて 0 なら -1
+        private static int Pick(float[] aWeights, IRandomProvider aRandom)
+        {
+            float sum = 0f;
+            foreach (var weight in aWeights) sum += weight;
+            if (sum <= 0f) return -1;
+            float roll = aRandom.NextFloat() * sum;
+            int last = -1;
+            for (int i = 0; i < aWeights.Length; i++)
+            {
+                if (aWeights[i] <= 0f) continue;
+                last = i;
+                roll -= aWeights[i];
+                if (roll < 0f) return i;
+            }
+            // 合計が丸めでわずかに届かないときは、最後に重みのある種類にする
+            return last;
+        }
+
+        // 合計が 1 になるようにそろえる。すべて 0 ならそのまま
+        private static void Normalize(float[] aWeights)
+        {
+            float sum = 0f;
+            foreach (var weight in aWeights) sum += weight;
+            if (sum <= 0f) return;
+            for (int i = 0; i < aWeights.Length; i++) aWeights[i] /= sum;
         }
     }
 
@@ -187,7 +260,7 @@ namespace PPCore
         private readonly BattleManager mManager;
         private readonly float mSpawnPosition;
         private readonly int mDepth;
-        private readonly Dictionary<PPUnitDefinition, int> mLevelBonus;
+        private readonly Dictionary<PPUnitDefinition, int> mLevels;
         // 段階の状態。定義の並び順
         private readonly List<StageState> mStates = new();
         private readonly Dictionary<string, StageState> mStatesById = new();
@@ -209,8 +282,8 @@ namespace PPCore
         /* プロパティ */
 
         public PPWaveDefinition Definition => mWave;
-        // マスの深さで割り振られた、ユニットの種類ごとの追加のレベル
-        public IReadOnlyDictionary<PPUnitDefinition, int> LevelBonus => mLevelBonus;
+        // ユニットの種類ごとのレベル。載っていない種類は Lv1
+        public IReadOnlyDictionary<PPUnitDefinition, int> Levels => mLevels;
         // マップの層の深さ(開始のマスが 0)。始まる条件の「層の深さ」が比べる値で、バトルの間変わらない
         public int Depth => mDepth;
         public float Now => mManager.Context?.Clock.Now ?? 0f;
@@ -232,14 +305,19 @@ namespace PPCore
 
         /* 生成 */
 
-        // aSpawnPosition は敵を出す道の位置(味方拠点からの距離)。aLevelPoints は深さで割り振るレベル、aDepth は層の深さの条件が比べる深さ
-        public PPWaveRunner(PPWaveDefinition aWave, BattleManager aManager, float aSpawnPosition, int aLevelPoints, int aDepth)
+        // aSpawnPosition は敵を出す道の位置(味方拠点からの距離)。aLevels はユニットの種類ごとのレベル(載っていない種類は Lv1)、
+        // aDepth は層の深さの条件が比べる深さ
+        public PPWaveRunner(PPWaveDefinition aWave, BattleManager aManager, float aSpawnPosition, IReadOnlyDictionary<PPUnitDefinition, int> aLevels, int aDepth)
         {
             mWave = aWave;
             mManager = aManager;
             mSpawnPosition = aSpawnPosition;
             mDepth = Mathf.Max(0, aDepth);
-            mLevelBonus = PPWaveLevelAllocator.Allocate(aWave.CollectUnits(), aLevelPoints, aManager.Context.Rules.RandomProvider);
+            mLevels = new Dictionary<PPUnitDefinition, int>();
+            if (aLevels != null)
+            {
+                foreach (var pair in aLevels) mLevels[pair.Key] = Mathf.Max(1, pair.Value);
+            }
             BuildStates();
 
             foreach (var state in mStates)
@@ -393,7 +471,7 @@ namespace PPCore
                     if (spawn.IsFinished || aNow < spawn.NextTime) continue;
 
                     var definition = spawn.Spawn.Unit;
-                    var unit = definition.CreateRuntimeUnit(1 + mLevelBonus.GetValueOrDefault(definition));
+                    var unit = definition.CreateRuntimeUnit(mLevels.GetValueOrDefault(definition, 1));
                     spawn.SpawnedCount++;
                     spawn.NextTime = Mathf.Max(spawn.NextTime + spawn.Spawn.Interval, aNow);
                     if (mManager.SpawnFieldUnit(unit, BattleSide.Enemy, mSpawnPosition) == null) continue;

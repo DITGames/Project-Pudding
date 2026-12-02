@@ -20,7 +20,7 @@ namespace PPCore
         public int Level = 1;
     }
 
-    // デバッグバトルの設定。味方の並び(最大 PPPartyFactory.MaxMembers 体)、読み込むバトル定義、深さで割り振るレベル、層の深さを持つ
+    // デバッグバトルの設定。味方の並び(最大 PPPartyFactory.MaxMembers 体)、読み込むバトル定義、敵のレベルを割り振って近づける難易度、層の深さを持つ
     // アセットを指す値は GUID で持ち、JSON にしてこの PC だけに保存する(Git に入れず、競合させない)
     [Serializable]
     public class PPDebugBattleSettings
@@ -29,7 +29,8 @@ namespace PPCore
 
         public List<PPDebugBattleMember> Allies = new();
         public string BattleGuid;
-        public int LevelPoints;
+        // 0 ならレベルを足さない。この欄が無い古い保存内容は 0 で読む
+        public float TargetDifficulty;
         // ウェーブの「層の深さ」の条件が比べる値(開始のマスが 0)。この欄が無い古い保存内容は 1(マップの最初のバトル)で読む
         public int Depth = 1;
         // 改名前の保存内容にある、バトル定義の GUID。読み込んだら BattleGuid へ移す
@@ -46,7 +47,7 @@ namespace PPCore
             Allies.RemoveAll(m => m == null);
             if (Allies.Count > PPPartyFactory.MaxMembers) Allies.RemoveRange(PPPartyFactory.MaxMembers, Allies.Count - PPPartyFactory.MaxMembers);
             foreach (var member in Allies) member.Level = Mathf.Max(1, member.Level);
-            LevelPoints = Mathf.Max(0, LevelPoints);
+            TargetDifficulty = Mathf.Max(0f, TargetDifficulty);
             Depth = Mathf.Max(0, Depth);
         }
     }
@@ -61,16 +62,16 @@ namespace PPCore
         /* プロパティ */
 
         public PPBattleDefinition Battle { get; }
-        public int LevelPoints { get; }
+        public float TargetDifficulty { get; }
         public int Depth { get; }
 
         /* 生成 */
 
-        public PPDebugBattleRequest(PPPartyMemberEntry[] aAllyMembers, PPBattleDefinition aBattle, int aLevelPoints, int aDepth)
+        public PPDebugBattleRequest(PPPartyMemberEntry[] aAllyMembers, PPBattleDefinition aBattle, float aTargetDifficulty, int aDepth)
         {
             mAllyMembers = aAllyMembers;
             Battle = aBattle;
-            LevelPoints = aLevelPoints;
+            TargetDifficulty = aTargetDifficulty;
             Depth = aDepth;
         }
 
@@ -105,7 +106,7 @@ namespace PPCore
             {
                 members[i] = new PPPartyMemberEntry { Unit = LoadByGuid<PPUnitDefinition>(settings.Allies[i].UnitGuid), Level = settings.Allies[i].Level };
             }
-            return new PPDebugBattleRequest(members, LoadByGuid<PPBattleDefinition>(settings.BattleGuid), settings.LevelPoints, settings.Depth);
+            return new PPDebugBattleRequest(members, LoadByGuid<PPBattleDefinition>(settings.BattleGuid), settings.TargetDifficulty, settings.Depth);
 #else
             return null;
 #endif

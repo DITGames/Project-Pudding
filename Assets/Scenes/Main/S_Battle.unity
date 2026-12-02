@@ -2555,6 +2555,8 @@ MonoBehaviour:
   mSelectLeftAction: {fileID: -2752719062651247803, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   mSelectRightAction: {fileID: 5516326006068409947, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   mView: {fileID: 882795816}
+  mDispenser: {fileID: 227295394}
+  mUnitVisualCatalog: {fileID: 11400000, guid: f7175a8729fe38843938b32f92c4f399, type: 2}
   mSpawnDistance: 2
 --- !u!4 &1628597017
 Transform:

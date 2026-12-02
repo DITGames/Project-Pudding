@@ -3,7 +3,7 @@
  * @file PPCoinUnitBridge.cs
  * @author hqrse
  * @date 2026/11/24
- * @brief プッシャーのコインとバトルの橋渡し(落ちたコインの分配と、生成コスト分溜まったユニットの生成)
+ * @brief プッシャーのコインとバトルの橋渡し(落ちたコインの分配と生成、敵の撃破ボーナスのドロップ)
  * =====================================*/
 
 using System;
@@ -100,10 +100,29 @@ namespace PPCore
             OnChanged?.Invoke();
             return isFull ? slot : null;
         }
+
+        /* 問い合わせ */
+
+        // ユニットアイテムの絵にする枠を選ぶ。生成コストの逆数の比で選ぶ(安いほど出やすい)。枠が無ければ null
+        public Slot PickByInverseCost(IRandomProvider aRandom)
+        {
+            float total = 0f;
+            foreach (var slot in mSlots) total += 1f / slot.Cost;
+            if (total <= 0f) return null;
+
+            float roll = aRandom.NextFloat() * total;
+            foreach (var slot in mSlots)
+            {
+                roll -= 1f / slot.Cost;
+                if (roll < 0f) return slot;
+            }
+            // 合計が丸めでわずかに届かないときは、最後の枠にする
+            return mSlots[^1];
+        }
     }
 
-    // プッシャーのコインとバトルの橋渡し。落下口に落ちたコインを分配し、生成コスト分溜まったユニットを
-    // バトル画面の味方拠点の近くに生み出す。分配先は左右の入力で選ぶ
+    // プッシャーのコインとバトルの橋渡し。落下口に落ちたコインを分配し、生成コスト分溜まったユニットを味方拠点の近くに生む
+    // 敵を倒したら撃破ボーナス(ボーナスコイン・ユニットアイテム)を抽選して台へ落とす。分配先は左右の入力で選ぶ
     public class PPCoinUnitBridge : MonoBehaviour
     {
         /* インスペクタ設定 */
@@ -124,6 +143,14 @@ namespace PPCore
         // 未設定なら分配の様子を出さない
         [Label("分配の表示")]
         [SerializeField] private PPCoinDistributionView mView;
+
+        // 未設定なら撃破ボーナスを落とさない
+        [Header("撃破ボーナス")]
+        [Label("コインの投入")]
+        [SerializeField] private PPCoinDispenser mDispenser;
+        // ユニットアイテムの絵を引く
+        [Label("ユニットの見た目カタログ")]
+        [SerializeField] private PPUnitVisualCatalog mUnitVisualCatalog;
 
         [Header("生成")]
         // 味方拠点(道の左端)からの距離
@@ -154,6 +181,7 @@ namespace PPCore
 
         private void OnDestroy()
         {
+            if (mManager != null) mManager.OnUnitDefeated -= HandleDefeated;
             foreach (var zone in mDropZones)
             {
                 if (zone != null) zone.OnCoinDropped -= HandleDropped;
@@ -183,16 +211,58 @@ namespace PPCore
                 zone.OnCoinDropped += HandleDropped;
             }
             if (mView != null) mView.Bind(mDistribution);
+            mManager.OnUnitDefeated -= HandleDefeated;
+            mManager.OnUnitDefeated += HandleDefeated;
         }
 
         /* イベントハンドラ */
 
         // 落ちたコインを 1 枚分配し、生成コストに達した枠のユニットをパーティのレベルで生み出す
+        // ユニットアイテムはゲージに数えず、絵のユニットをそのまま生む
         private void HandleDropped(GameObject aCoin)
         {
+            if (aCoin.TryGetComponent<PPCoinItem>(out var item) && item.HasUnit)
+            {
+                mManager?.SpawnFieldUnit(item.Unit.CreateRuntimeUnit(item.Level), BattleSide.Ally, mSpawnDistance);
+                return;
+            }
             var full = mDistribution?.AddCoin();
             if (full == null) return;
             mManager?.SpawnFieldUnit(full.Unit.CreateRuntimeUnit(full.Level), BattleSide.Ally, mSpawnDistance);
+        }
+
+        // 敵ユニットを倒したら、ボーナスコインを必ず、ドロップの一覧を行ごとに確率で台へ落とす
+        // 味方・拠点の撃破と、決着の後は出さない
+        private void HandleDefeated(BattleUnit aUnit)
+        {
+            if (mDispenser == null || mManager?.Context == null || mManager.StateMachine.Current == BattleState.BattleEnd) return;
+            if (aUnit is not PPBattleUnit unit || unit.Side != BattleSide.Enemy) return;
+            if (mManager.Context.Field?.FindBase(aUnit) != null || aUnit.SourceDefinition is not PPUnitDefinition definition) return;
+
+            for (int i = 0; i < definition.BonusCoinCount; i++) mDispenser.QueueBonus();
+            var random = mManager.Context.Rules.RandomProvider;
+            foreach (var drop in definition.Drops)
+            {
+                if (drop.Item == null || random.NextFloat() >= drop.Chance) continue;
+                QueueDrop(drop.Item, random);
+            }
+        }
+
+        // ドロップの種類ごとに、台へ落とすコインを用意する
+        private void QueueDrop(PPDropItemDefinition aItem, IRandomProvider aRandom)
+        {
+            switch (aItem.Kind)
+            {
+                case PPDropItemKind.UnitItem:
+                    var slot = mDistribution?.PickByInverseCost(aRandom);
+                    if (slot == null) return;
+                    var icon = PPUnitDisplay.ResolveIcon(mUnitVisualCatalog, slot.Unit);
+                    mDispenser.QueueBonus(aCoin =>
+                    {
+                        if (aCoin.TryGetComponent<PPCoinItem>(out var item)) item.Set(slot.Unit, slot.Level, icon);
+                    });
+                    break;
+            }
         }
 
         /* ヘルパー */

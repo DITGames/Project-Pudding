@@ -7,13 +7,14 @@
  * =====================================*/
 
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
 using AttributeUtility;
 
 namespace PPCore
 {
-    // ユニット定義。属性・追加ステータス・レベル成長曲線・難易度の基本ポイント・生成コストとバトル画面での性質を持つ
+    // ユニット定義。属性・追加ステータス・レベル成長曲線・難易度の補正・生成コストとバトル画面での性質・撃破ボーナスを持つ
     // 成長は AnimationCurve の倍率で表現し、成長後の値は四捨五入で整数に丸める
     [CreateAssetMenu(fileName = "PPBattleUnitDefinition", menuName = "Project-Pudding/Definition/PPUnitDefinition")]
     public class PPUnitDefinition : UnitDefinition
@@ -33,10 +34,10 @@ namespace PPCore
         [Label("属性")]
         [SerializeField]protected PPTypeAttribute mTypeAttribute = PPTypeAttribute.Normal;
 
-        // バトル定義の難易度ポイントの元になる値。バトル定義はウェーブに出てくるユニットの種類ごとにこの値を合計する
+        // 難易度ポイントは能力値と戦闘の設定から計算する(PPDifficultySettings)。計算で表しきれない強さをこの倍率で足す
         [Header("レベルデザイン")]
-        [Label("難易度の基本ポイント")] [Min(0)]
-        [SerializeField]protected int mDifficultyPoint = 10;
+        [Label("難易度の補正(倍率)")] [Min(0f)]
+        [SerializeField]protected float mDifficultyScale = 1f;
 
         // 1 体生むのに要るコインの枚数。落ちたコインをこの枚数分だけ分配すると生まれる
         [Header("生成とバトル画面")]
@@ -73,6 +74,14 @@ namespace PPCore
         [EditCondition(nameof(mHasAttackKnockback), true, false)]
         [SerializeField]protected float mAttackKnockbackChance = 0.3f;
 
+        // 敵として倒されたときに、プッシャーの台へ落ちてくるもの
+        [Header("撃破ボーナス")]
+        // 必ず落ちてくる通常のコインの枚数。0 ならなし
+        [Label("ボーナスコインの枚数")] [Min(0)]
+        [SerializeField]protected int mBonusCoinCount;
+        [Label("ドロップの一覧", true)]
+        [SerializeField]protected List<PPDropEntry> mDrops = new();
+
         [Header("成長曲線 (X = レベル, Y = 倍率)")]
         [Label(PPUnitAbilityDefinition.NameHp + PPUnitAbilityDefinition.GrowthCurveSuffix)][SerializeField]protected AnimationCurve mHpGrowth = AnimationCurve.Linear(1, 1, 50, 3);
         [Label(PPUnitAbilityDefinition.NameStrength + PPUnitAbilityDefinition.GrowthCurveSuffix)][SerializeField]protected AnimationCurve mAttackGrowth = AnimationCurve.Linear(1, 1, 50, 3);
@@ -84,7 +93,7 @@ namespace PPCore
 
         public PPStatBlock ExpandStatBlock => mExpandStatBlock;
         public PPTypeAttribute TypeAttribute => mTypeAttribute;
-        public int DifficultyPoint => mDifficultyPoint;
+        public float DifficultyScale => mDifficultyScale;
         public int SpawnCost => mSpawnCost;
         public float MoveSpeed => mMoveSpeed;
         public float AttackRange => mAttackRange;
@@ -95,6 +104,8 @@ namespace PPCore
         public int KnockbackCount => mKnockbackCount;
         public bool HasAttackKnockback => mHasAttackKnockback;
         public float AttackKnockbackChance => Mathf.Clamp01(mAttackKnockbackChance);
+        public int BonusCoinCount => mBonusCoinCount;
+        public IReadOnlyList<PPDropEntry> Drops => mDrops;
 
         /* static 関数 */
 
@@ -157,7 +168,7 @@ namespace PPCore
         public virtual float EvaluateDexterity(int aLevel)
             => EvaluateGrowthValue(mExpandStatBlock.Dexterity, mDexterityGrowth, aLevel);
 
-        // 指定したレベルでの難易度ポイント。今はレベルによる補正をせず、基本ポイントをそのまま返す
-        public virtual int EvaluateDifficultyPoint(int aLevel) => mDifficultyPoint;
+        // 指定したレベルの能力値で計算した難易度ポイントに、補正(倍率)を掛けて返す
+        public virtual float EvaluateDifficultyPoint(int aLevel) => PPRuntimeSettings.Current.Difficulty.Evaluate(this, aLevel) * mDifficultyScale;
     }
 }
