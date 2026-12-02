@@ -214,7 +214,7 @@ namespace PPCore
         private PPCoinDistribution mDistribution;
         // 上・下・左・右の順の入力。Bind で作る
         private InputActionReference[] mSelectActions;
-        // 押し続けている向き(DirectionUp など)と、次に連続で動かす時刻(timeScale の影響を受けない時計)
+        // 押し続けている上下の向き(DirectionUp か DirectionDown)と、次に連続で動かす時刻(timeScale の影響を受けない時計)
         private int mHeldDirection = DirectionNone;
         private float mNextRepeatTime;
 
@@ -225,7 +225,8 @@ namespace PPCore
 
         /* Unity イベント */
 
-        // 押した向きへ分配先を 1 つ動かし、押し続けている間は一定の間隔で動かし続ける
+        // 押した向きへ分配先を 1 つ動かす。上下は押し続けている間、一定の間隔で動かし続ける
+        // 左右は 2 列を行き来するだけになるため、押すたびに 1 回だけ列を移る
         // メニューを開いている間(timeScale が 0)は、メニューの上下左右で分配先が動かないよう受け付けない
         private void Update()
         {
@@ -239,7 +240,8 @@ namespace PPCore
             {
                 if (!WasPressed(mSelectActions[direction])) continue;
                 MoveSelection(direction);
-                mHeldDirection = direction;
+                bool isVertical = direction == DirectionUp || direction == DirectionDown;
+                mHeldDirection = isVertical ? direction : DirectionNone;
                 mNextRepeatTime = Time.unscaledTime + mRepeatDelay;
                 return;
             }
