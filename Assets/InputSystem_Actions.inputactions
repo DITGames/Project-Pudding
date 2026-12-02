@@ -1068,6 +1068,24 @@
                     "initialStateCheck": false
                 },
                 {
+                    "name": "DistributeUp",
+                    "type": "Button",
+                    "id": "b03d19e0-f23a-4f49-b2ff-faa99504757f",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
+                    "name": "DistributeDown",
+                    "type": "Button",
+                    "id": "e65c61cb-90f9-46f3-9fe9-01ef704d2b16",
+                    "expectedControlType": "Button",
+                    "processors": "",
+                    "interactions": "",
+                    "initialStateCheck": false
+                },
+                {
                     "name": "SetStartUnit",
                     "type": "Button",
                     "id": "0cfb447a-c06c-4b78-87e8-9e2236f40b27",
@@ -1488,6 +1506,50 @@
                     "processors": "",
                     "groups": "Gamepad",
                     "action": "DistributeRight",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "9bb01d09-25e6-40cd-9de4-7d201830f383",
+                    "path": "<Keyboard>/upArrow",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "DistributeUp",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "72c175c9-9f88-4b95-ab99-54ef475aa6b0",
+                    "path": "<Gamepad>/dpad/up",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Gamepad",
+                    "action": "DistributeUp",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "2de46c28-0d5d-4240-97a0-67ca4cfec5a3",
+                    "path": "<Keyboard>/downArrow",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Keyboard&Mouse",
+                    "action": "DistributeDown",
+                    "isComposite": false,
+                    "isPartOfComposite": false
+                },
+                {
+                    "name": "",
+                    "id": "5e0e1c77-dd78-41ea-91f7-f9d6b6ecd8b5",
+                    "path": "<Gamepad>/dpad/down",
+                    "interactions": "",
+                    "processors": "",
+                    "groups": "Gamepad",
+                    "action": "DistributeDown",
                     "isComposite": false,
                     "isPartOfComposite": false
                 },

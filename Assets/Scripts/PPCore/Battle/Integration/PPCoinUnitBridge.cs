@@ -15,7 +15,8 @@ using UnityEngine.InputSystem;
 
 namespace PPCore
 {
-    // 落ちたコインの分配。パーティの枠ごとにゲージを持ち、選んだ枠か「バランス」(左の枠から順番)へ 1 枚ずつ入れる
+    // 落ちたコインの分配。パーティの枠ごとにゲージを持ち、選んだ枠か「バランス」(先頭の枠から順番)へ 1 枚ずつ入れる
+    // 選べる枠はバランスから順に左の列を上から埋め、残りを右の列に並べる(左の列の一番下は所持コインの欄)
     public class PPCoinDistribution
     {
         /* 内部型 */
@@ -40,6 +41,8 @@ namespace PPCore
 
         // 選択が「バランス」であることを表す番号
         public const int BalanceIndex = -1;
+        // 1 列に並べる段数。バランスと最大の編成と所持コインの欄が 2 列に収まる数
+        public const int ColumnRows = (PPPartyFactory.MaxMembers + 3) / 2;
 
         /* 状態 */
 
@@ -55,6 +58,10 @@ namespace PPCore
         public bool IsBalance => Selected == BalanceIndex;
         // 次にコインが入る枠の番号。枠が無ければ -1
         public int NextTarget => mSlots.Count == 0 ? -1 : IsBalance ? mBalanceNext : Selected;
+        // 選べる枠(バランスとユニット)の数
+        public int SelectableCount => mSlots.Count + 1;
+        // 左の列に並べる選べる枠の数。左の列の一番下に所持コインの欄を置くため、段数より 1 つ少ない
+        public int LeftColumnCount => Mathf.Min(SelectableCount, ColumnRows - 1);
 
         /* イベント */
 
@@ -75,15 +82,29 @@ namespace PPCore
 
         /* 操作 */
 
-        // 選択を左右へ 1 つ動かす(左端がバランス)。端では反対側へ回らない。動いたら true
-        public bool MoveSelection(int aDirection)
+        // 選択を列の中で上(-1)か下(+1)へ 1 つ動かす。端では同じ列の反対の端へ回る。動いたら true
+        public bool MoveVertical(int aDirection)
         {
-            int next = Mathf.Clamp(Selected + aDirection, BalanceIndex, mSlots.Count - 1);
-            if (next == Selected) return false;
+            int position = Selected + 1;
+            bool isLeft = position < LeftColumnCount;
+            int start = isLeft ? 0 : LeftColumnCount;
+            int count = isLeft ? LeftColumnCount : SelectableCount - LeftColumnCount;
+            int row = ((position - start + aDirection) % count + count) % count;
+            return Select(start + row - 1);
+        }
 
-            Selected = next;
-            OnChanged?.Invoke();
-            return true;
+        // 選択をもう一方の列の同じ段へ動かす。その列が短ければ一番下の枠へ、空なら動かない。動いたら true
+        public bool MoveColumn()
+        {
+            int position = Selected + 1;
+            int left = LeftColumnCount;
+            int right = SelectableCount - left;
+            if (position < left)
+            {
+                if (right == 0) return false;
+                return Select(left + Mathf.Min(position, right - 1) - 1);
+            }
+            return Select(Mathf.Min(position - left, left - 1) - 1);
         }
 
         // コイン 1 枚を次の枠へ入れる。生成コストに達したら枠を 0 に戻し、その枠を返す。達しなければ null
@@ -99,6 +120,16 @@ namespace PPCore
             if (isFull) slot.Count = 0;
             OnChanged?.Invoke();
             return isFull ? slot : null;
+        }
+
+        // 選択を変える。変わったら通知して true
+        private bool Select(int aIndex)
+        {
+            if (aIndex == Selected) return false;
+
+            Selected = aIndex;
+            OnChanged?.Invoke();
+            return true;
         }
 
         /* 問い合わせ */
@@ -122,9 +153,17 @@ namespace PPCore
     }
 
     // プッシャーのコインとバトルの橋渡し。落下口に落ちたコインを分配し、生成コスト分溜まったユニットを味方拠点の近くに生む
-    // 敵を倒したら撃破ボーナス(ボーナスコイン・ユニットアイテム)を抽選して台へ落とす。分配先は左右の入力で選ぶ
+    // 敵を倒したら撃破ボーナス(ボーナスコイン・ユニットアイテム)を抽選して台へ落とす。分配先は上下(列の中)と左右(列の切り替え)の入力で選ぶ
     public class PPCoinUnitBridge : MonoBehaviour
     {
+        /* 定数 */
+
+        // 分配先を動かす入力の向き。mSelectActions の添字で、2 と 3 は左右(列の切り替え)
+        private const int DirectionUp = 0;
+        private const int DirectionDown = 1;
+        // 押し続けている向きが無いことを表す
+        private const int DirectionNone = -1;
+
         /* インスペクタ設定 */
 
         [Header("プッシャー")]
@@ -132,12 +171,23 @@ namespace PPCore
         [Label("分配する落下口", true)]
         [SerializeField] private PPPusherDropZone[] mDropZones = new PPPusherDropZone[0];
 
-        // キー設定では変更できず、投入位置の左右との入れ替えだけできる
+        // キー設定では変更できず、キーボードだけ投入位置の左右との入れ替えができる
         [Header("入力")]
-        [Label("分配先を左へ動かす入力")]
+        [Label("分配先を上へ動かす入力")]
+        [SerializeField] private InputActionReference mSelectUpAction;
+        [Label("分配先を下へ動かす入力")]
+        [SerializeField] private InputActionReference mSelectDownAction;
+        [Label("分配先を左の列へ動かす入力")]
         [SerializeField] private InputActionReference mSelectLeftAction;
-        [Label("分配先を右へ動かす入力")]
+        [Label("分配先を右の列へ動かす入力")]
         [SerializeField] private InputActionReference mSelectRightAction;
+        // 押し続けたとき、押してから連続で動き始めるまでの秒数
+        [Label("連続移動を始めるまで(秒)")]
+        [Min(0.05f)]
+        [SerializeField] private float mRepeatDelay = 0.35f;
+        [Label("連続移動の間隔(秒)")]
+        [Min(0.02f)]
+        [SerializeField] private float mRepeatInterval = 0.1f;
 
         [Header("表示")]
         // 未設定なら分配の様子を出さない
@@ -162,6 +212,11 @@ namespace PPCore
 
         private BattleManager mManager;
         private PPCoinDistribution mDistribution;
+        // 上・下・左・右の順の入力。Bind で作る
+        private InputActionReference[] mSelectActions;
+        // 押し続けている向き(DirectionUp など)と、次に連続で動かす時刻(timeScale の影響を受けない時計)
+        private int mHeldDirection = DirectionNone;
+        private float mNextRepeatTime;
 
         /* プロパティ */
 
@@ -170,13 +225,33 @@ namespace PPCore
 
         /* Unity イベント */
 
-        // メニューを開いている間(timeScale が 0)は、メニューの左右で分配先が動かないよう受け付けない
+        // 押した向きへ分配先を 1 つ動かし、押し続けている間は一定の間隔で動かし続ける
+        // メニューを開いている間(timeScale が 0)は、メニューの上下左右で分配先が動かないよう受け付けない
         private void Update()
         {
-            if (mDistribution == null || Time.timeScale <= 0f) return;
+            if (mDistribution == null || mSelectActions == null || Time.timeScale <= 0f)
+            {
+                mHeldDirection = DirectionNone;
+                return;
+            }
 
-            if (WasPressed(mSelectLeftAction)) mDistribution.MoveSelection(-1);
-            else if (WasPressed(mSelectRightAction)) mDistribution.MoveSelection(1);
+            for (int direction = 0; direction < mSelectActions.Length; direction++)
+            {
+                if (!WasPressed(mSelectActions[direction])) continue;
+                MoveSelection(direction);
+                mHeldDirection = direction;
+                mNextRepeatTime = Time.unscaledTime + mRepeatDelay;
+                return;
+            }
+            if (mHeldDirection == DirectionNone) return;
+            if (!IsPressed(mSelectActions[mHeldDirection]))
+            {
+                mHeldDirection = DirectionNone;
+                return;
+            }
+            if (Time.unscaledTime < mNextRepeatTime) return;
+            MoveSelection(mHeldDirection);
+            mNextRepeatTime = Time.unscaledTime + mRepeatInterval;
         }
 
         private void OnDestroy()
@@ -200,7 +275,9 @@ namespace PPCore
             {
                 CustomConsoleLog.Warning("Battle", "味方パーティにユニットがいないため、落ちたコインからユニットが生まれません", this);
             }
-            foreach (var action in new[] { mSelectLeftAction, mSelectRightAction })
+            mSelectActions = new[] { mSelectUpAction, mSelectDownAction, mSelectLeftAction, mSelectRightAction };
+            mHeldDirection = DirectionNone;
+            foreach (var action in mSelectActions)
             {
                 if (action != null) action.action.Enable();
             }
@@ -268,9 +345,19 @@ namespace PPCore
 
         /* ヘルパー */
 
+        // 向きに応じて、列の中を上下へ、または列を切り替えて分配先を動かす
+        private void MoveSelection(int aDirection)
+        {
+            if (aDirection == DirectionUp) mDistribution.MoveVertical(-1);
+            else if (aDirection == DirectionDown) mDistribution.MoveVertical(1);
+            else mDistribution.MoveColumn();
+        }
+
         // ドロップアイテムを落とす線を決める。種類にかかわらず動かない床の上へ落とし、アイテムが押し出し板に運ばれないようにする
         private static PPCoinDropLine ResolveDropLine(PPDropItemDefinition aItem) => PPCoinDropLine.ItemFloor;
 
         private static bool WasPressed(InputActionReference aAction) => aAction != null && aAction.action.WasPressedThisFrame();
+
+        private static bool IsPressed(InputActionReference aAction) => aAction != null && aAction.action.IsPressed();
     }
 }

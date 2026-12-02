@@ -1666,11 +1666,6 @@ MonoBehaviour:
   mBaseViews:
   - {fileID: 122063909}
   - {fileID: 2127206558}
-  mAllyBase:
-    mDisplayName: "\u5473\u65B9\u306E\u62E0\u70B9"
-    mMaxHp: 20000
-    mDefense: 0
-    mTypeAttribute: 0
   mBattleUnitViewBinder: {fileID: 2037463420}
   mOpenConfigAction: {fileID: -1142230911242018482, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   mPauseMenu: {fileID: 799393110}
@@ -1689,8 +1684,9 @@ MonoBehaviour:
     IsFixedSeed: 0
     Seed: 0
   mBattleDefinition: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
-  mLevelPoints: 0
+  mTargetDifficulty: 0
   mDepth: 1
+  mIsElite: 0
   mReturnToStageDelay: 2
   mResultView: {fileID: 27115759}
   mTitleSceneName: S_Title
@@ -1705,19 +1701,19 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
       propertyPath: m_Pivot.x
-      value: 0.5
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
       propertyPath: m_Pivot.y
-      value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
-      propertyPath: m_AnchorMax.x
       value: 1
       objectReference: {fileID: 0}
     - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
-      propertyPath: m_AnchorMax.y
+      propertyPath: m_AnchorMax.x
       value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0.66
       objectReference: {fileID: 0}
     - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
       propertyPath: m_AnchorMin.x
@@ -1725,15 +1721,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
       propertyPath: m_AnchorMin.y
-      value: 0
+      value: 0.66
       objectReference: {fileID: 0}
     - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
       propertyPath: m_SizeDelta.x
-      value: -20
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
       propertyPath: m_SizeDelta.y
-      value: 51
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
       propertyPath: m_LocalPosition.x
@@ -1765,11 +1761,11 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
       propertyPath: m_AnchoredPosition.x
-      value: 0
+      value: 6
       objectReference: {fileID: 0}
     - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
       propertyPath: m_AnchoredPosition.y
-      value: 5
+      value: -6
       objectReference: {fileID: 0}
     - target: {fileID: 6519764255501531247, guid: d8faa6c08b865dd40ae701224524fdc7, type: 3}
       propertyPath: m_LocalEulerAnglesHint.x
@@ -2552,8 +2548,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::PPCore.PPCoinUnitBridge
   mDropZones:
   - {fileID: 227295391}
+  mSelectUpAction: {fileID: -6630205619443045964, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  mSelectDownAction: {fileID: 6125156777065932130, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   mSelectLeftAction: {fileID: -2752719062651247803, guid: 052faaac586de48259a63d0c4782560b, type: 3}
   mSelectRightAction: {fileID: 5516326006068409947, guid: 052faaac586de48259a63d0c4782560b, type: 3}
+  mRepeatDelay: 0.35
+  mRepeatInterval: 0.1
   mView: {fileID: 882795816}
   mDispenser: {fileID: 227295394}
   mUnitVisualCatalog: {fileID: 11400000, guid: f7175a8729fe38843938b32f92c4f399, type: 2}
