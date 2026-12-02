@@ -338,10 +338,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 06e57aacbc9525643a98356a555f7a77, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::PPCore.PPCoinDispenser
-  mStock: 10
-  mRecoverInterval: 1
+  mStock: 30
+  mRecoverInterval: 0.75
   mRecoverAmount: 1
-  mStockMax: 10
+  mStockMax: 30
   mLeftPoint: {fileID: 6322332972969603556}
   mRightPoint: {fileID: 6798435043938170393}
   mDropLeftAction: {fileID: 0}
@@ -350,9 +350,9 @@ MonoBehaviour:
   mSpread: 1
   mCursorSpeed: 0.8
   mCursorStart: 0.5
-  mInitialCount: 200
+  mInitialCount: 350
   mInitialArea: {fileID: 2755636174697559776}
-  mInitialSpacing: 1.7
+  mInitialSpacing: 1.85
   mBonusInterval: 0.08
   mItemLeftPoint: {fileID: 1186143555406851653}
   mItemRightPoint: {fileID: 8713272633776590037}

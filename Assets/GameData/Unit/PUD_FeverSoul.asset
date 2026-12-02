@@ -13,11 +13,11 @@ MonoBehaviour:
   m_Name: "\u4F5C\u6210\u8A2D\u5B9A"
   m_EditorClassIdentifier: Assembly-CSharp::PPCore.PPUnitCreationSettings
   mScales:
-  - 9999
-  - 999
-  - 999
-  - 999
-  - 999
+  - 10000
+  - 5000
+  - 5000
+  - 5000
+  - 5000
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -33,15 +33,15 @@ MonoBehaviour:
   mUnitId: PUD_0002
   mDisplayName: "\u30BD\u30A6\u30EB"
   mBaseStatBlock:
-    MaxHP: 130
-    Attack: 35
-    Defense: 16
-    Speed: 10
+    MaxHP: 200
+    Attack: 20
+    Defense: 1
+    Speed: 1
   mExpandStatBlock:
-    Dexterity: 20
+    Dexterity: 1
   mTypeAttribute: 1
   mDifficultyScale: 1
-  mSpawnCost: 20
+  mSpawnCost: 5
   mMoveSpeed: 2.5
   mAttackRange: 0.75
   mAttackWindup: 0.5
@@ -65,7 +65,7 @@ MonoBehaviour:
       inWeight: 0
       outWeight: 0
     - serializedVersion: 3
-      time: 10
+      time: 20
       value: 1
       inSlope: 0
       outSlope: 0
@@ -86,15 +86,15 @@ MonoBehaviour:
       time: 1
       value: 1
       inSlope: 0
-      outSlope: 0.22222221
+      outSlope: 0.99999994
       tangentMode: 0
       weightedMode: 0
       inWeight: 0
       outWeight: 0
     - serializedVersion: 3
-      time: 10
-      value: 3
-      inSlope: 0.22222221
+      time: 20
+      value: 20
+      inSlope: 0.99999994
       outSlope: 0
       tangentMode: 0
       weightedMode: 0
@@ -110,15 +110,15 @@ MonoBehaviour:
       time: 1
       value: 1
       inSlope: 0
-      outSlope: 0.22222221
+      outSlope: 0.9999999
       tangentMode: 0
       weightedMode: 0
       inWeight: 0
       outWeight: 0
     - serializedVersion: 3
-      time: 10
-      value: 3
-      inSlope: 0.22222221
+      time: 20
+      value: 20
+      inSlope: 0.9999999
       outSlope: 0
       tangentMode: 0
       weightedMode: 0
@@ -134,15 +134,15 @@ MonoBehaviour:
       time: 1
       value: 1
       inSlope: 0
-      outSlope: 0.22222221
+      outSlope: 0
       tangentMode: 0
       weightedMode: 0
       inWeight: 0
       outWeight: 0
     - serializedVersion: 3
-      time: 10
-      value: 3
-      inSlope: 0.22222221
+      time: 20
+      value: 1
+      inSlope: 0
       outSlope: 0
       tangentMode: 0
       weightedMode: 0
@@ -158,15 +158,15 @@ MonoBehaviour:
       time: 1
       value: 1
       inSlope: 0
-      outSlope: 0.22222221
+      outSlope: 0
       tangentMode: 0
       weightedMode: 0
       inWeight: 0
       outWeight: 0
     - serializedVersion: 3
-      time: 10
-      value: 3
-      inSlope: 0.22222221
+      time: 20
+      value: 1
+      inSlope: 0
       outSlope: 0
       tangentMode: 0
       weightedMode: 0
@@ -182,15 +182,15 @@ MonoBehaviour:
       time: 1
       value: 1
       inSlope: 0
-      outSlope: 0.22222221
+      outSlope: 0
       tangentMode: 0
       weightedMode: 0
       inWeight: 0
       outWeight: 0
     - serializedVersion: 3
-      time: 10
-      value: 3
-      inSlope: 0.22222221
+      time: 20
+      value: 1
+      inSlope: 0
       outSlope: 0
       tangentMode: 0
       weightedMode: 0
