@@ -261,12 +261,15 @@ namespace PPCore
                     mDispenser.QueueBonus(aCoin =>
                     {
                         if (aCoin.TryGetComponent<PPCoinItem>(out var item)) item.Set(slot.Unit, slot.Level, icon);
-                    });
+                    }, ResolveDropLine(aItem));
                     break;
             }
         }
 
         /* ヘルパー */
+
+        // ドロップアイテムを落とす線を決める。種類にかかわらず動かない床の上へ落とし、アイテムが押し出し板に運ばれないようにする
+        private static PPCoinDropLine ResolveDropLine(PPDropItemDefinition aItem) => PPCoinDropLine.ItemFloor;
 
         private static bool WasPressed(InputActionReference aAction) => aAction != null && aAction.action.WasPressedThisFrame();
     }

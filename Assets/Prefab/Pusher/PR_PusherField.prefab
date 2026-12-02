@@ -174,6 +174,37 @@ BoxCollider:
   serializedVersion: 3
   m_Size: {x: 34, y: 4, z: 0.3}
   m_Center: {x: 0, y: 0, z: 0}
+--- !u!1 &3725771440584471853
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1186143555406851653}
+  m_Layer: 0
+  m_Name: ItemDropPointLeft
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &1186143555406851653
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 3725771440584471853}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -10, y: 3, z: -2.5}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1059671600202073176}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &4621114725383282897
 GameObject:
   m_ObjectHideFlags: 0
@@ -291,6 +322,8 @@ Transform:
   - {fileID: 6322332972969603556}
   - {fileID: 6798435043938170393}
   - {fileID: 2755636174697559776}
+  - {fileID: 1186143555406851653}
+  - {fileID: 8713272633776590037}
   m_Father: {fileID: 1021595930660822909}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &440332914096124815
@@ -320,6 +353,9 @@ MonoBehaviour:
   mInitialCount: 200
   mInitialArea: {fileID: 2755636174697559776}
   mInitialSpacing: 1.7
+  mBonusInterval: 0.08
+  mItemLeftPoint: {fileID: 1186143555406851653}
+  mItemRightPoint: {fileID: 8713272633776590037}
   mStockLabel: {fileID: 0}
 --- !u!1 &7826949136881229667
 GameObject:
@@ -347,6 +383,37 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 10, y: 6, z: 7.5}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 1059671600202073176}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &8055839922567232307
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 8713272633776590037}
+  m_Layer: 0
+  m_Name: ItemDropPointRight
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &8713272633776590037
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 8055839922567232307}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 10, y: 3, z: -2.5}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
