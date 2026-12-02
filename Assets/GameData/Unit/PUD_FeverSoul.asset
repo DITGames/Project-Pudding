@@ -32,7 +32,7 @@ MonoBehaviour:
   m_Name: PUD_FeverSoul
   m_EditorClassIdentifier: Assembly-CSharp::PPCore.PPUnitDefinition
   mUnitId: PUD_0002
-  mDisplayName: FeverSoul
+  mDisplayName: "\u30BD\u30A6\u30EB"
   mBaseStatBlock:
     MaxHP: 130
     Attack: 35
@@ -44,14 +44,14 @@ MonoBehaviour:
   mDifficultyScale: 1
   mSpawnCost: 20
   mMoveSpeed: 2.5
-  mAttackRange: 2
+  mAttackRange: 0.75
   mAttackWindup: 0.5
   mAttackInterval: 2
   mIsAreaAttack: 1
-  mAreaWidth: 3
+  mAreaWidth: 0.5
   mKnockbackCount: 3
   mHasAttackKnockback: 0
-  mAttackKnockbackChance: 0.3
+  mAttackKnockbackChance: 0
   mBonusCoinCount: 3
   mDrops:
   - Item: {fileID: 11400000, guid: a54431c9ecca4e941bc27f786a836c7e, type: 2}

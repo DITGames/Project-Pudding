@@ -32,7 +32,7 @@ MonoBehaviour:
   m_Name: PUD_Bellen
   m_EditorClassIdentifier: Assembly-CSharp::PPCore.PPUnitDefinition
   mUnitId: PUD_0001
-  mDisplayName: Bellen
+  mDisplayName: "\u30D9\u30EB\u30F3"
   mBaseStatBlock:
     MaxHP: 120
     Attack: 30
@@ -44,14 +44,14 @@ MonoBehaviour:
   mDifficultyScale: 1
   mSpawnCost: 10
   mMoveSpeed: 3
-  mAttackRange: 1.5
+  mAttackRange: 0.5
   mAttackWindup: 0.3
   mAttackInterval: 1.2
   mIsAreaAttack: 0
   mAreaWidth: 3
   mKnockbackCount: 2
   mHasAttackKnockback: 0
-  mAttackKnockbackChance: 0.3
+  mAttackKnockbackChance: 0
   mBonusCoinCount: 3
   mDrops:
   - Item: {fileID: 11400000, guid: a54431c9ecca4e941bc27f786a836c7e, type: 2}
