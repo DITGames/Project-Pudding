@@ -868,6 +868,7 @@ namespace PPCore
             {
                 try { mDraft.SetCurveEndLevel(end); mError = null; }
                 catch (Exception error) { mError = error.Message; }
+                Repaint();
             }
         }
 
@@ -1007,14 +1008,15 @@ namespace PPCore
         }
 
         // レベル別ビュー。レベルごとに変わる値を表にし、プレビューレベルの行を強調して内訳を出す。終点Lv より上の行は延長として色を変える
+        // 表の行数は Layout と同じでなければならないため、レベル行が値を変える前に読んだ値でこのイベントの表を並べる。変更は次のイベントから表に出る
         private void DrawLevelTable()
         {
-            using (new EditorGUI.DisabledScope(mDraft.IsCreated)) DrawLevelRow();
             var unit = mDraft.Unit;
             var end = mDraft.CurveEndLevel;
             var preview = mDraft.PreviewLevel;
             var max = DisplayLevelMax(mDraft);
             var step = LevelTableStep(max);
+            using (new EditorGUI.DisabledScope(mDraft.IsCreated)) DrawLevelRow();
             Hint("Lv1〜Lv" + max + "(" + step + " 刻み。Lv1・終点・プレビューの行は必ず出す)。終点 Lv" + end + " より上(灰色の行)は最後の区間の傾きで延びる。"
                 + "秒間の火力は難易度の内訳と同じく基準の敵のまもりを引いた値(範囲攻撃は倍率込み)");
             DrawLevelTableRow(EditorStyles.boldLabel, Color.clear, "Lv", PPUnitAbilityDefinition.NameHp, PPUnitAbilityDefinition.NameStrength, PPUnitAbilityDefinition.NameGuard,

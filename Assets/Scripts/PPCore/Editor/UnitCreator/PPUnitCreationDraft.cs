@@ -310,7 +310,7 @@ namespace PPCore
         }
 
         // ボーナスコインの曲線の終点を終点レベルへそろえる。曲線が無いか空なら倍率 1 の平らな曲線にする
-        private void AlignBonusCurve()
+        internal void AlignBonusCurve()
         {
             var so = new SerializedObject(Unit);
             var property = so.FindProperty(BonusCurveField);
@@ -319,8 +319,8 @@ namespace PPCore
                 curve = mCurveEndLevel == 1 ? new AnimationCurve(new Keyframe(1, 1)) : AnimationCurve.Linear(1, 1, mCurveEndLevel, 1);
             else
             {
+                if (curve[curve.length - 1].time == mCurveEndLevel) return;
                 var oldLevel = Mathf.Max(1, Mathf.RoundToInt(curve[curve.length - 1].time));
-                if (oldLevel == mCurveEndLevel) return;
                 curve = PPUnitGrowthTemplate.Rescale(curve, oldLevel, mCurveEndLevel, curve.Evaluate(oldLevel), curve.Evaluate(oldLevel));
             }
             property.animationCurveValue = curve;
@@ -387,6 +387,8 @@ namespace PPCore
             var objects = InternalEditorUtility.LoadSerializedFileAndForget(path);
             draft = objects.OfType<PPUnitCreationDraft>().FirstOrDefault();
             if (draft == null || draft.Unit == null) throw new InvalidOperationException("下書きを復元できません: " + path);
+            // ボーナスコインの曲線が無かったころの下書きは既定の曲線で読まれるため、終点レベルへそろえる
+            draft.AlignBonusCurve();
             mLoaded[aId] = draft;
             return draft;
         }
