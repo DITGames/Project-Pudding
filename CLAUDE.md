@@ -141,6 +141,7 @@ PPCore/
 - 道の長さ（拠点間の距離）はバトル定義の「道の長さ」で決まる。バトルの始まりに `PPBattleRunner` が `PPBattleField.SetLength()` を呼び、地面の幅・拠点の目印の位置・カメラの開始位置も合わせる
 - 拠点の HP バーは `PPBattleBaseView`（拠点の真上）。決着の結果画面は `PPBattleResultView` で、マップを通さずに Play したときも出す
 - ランの進行とは別に、プレイをまたいで残すユーザーデータ（`PPUserData`。今は閲覧済みのユニット。図鑑などの項目はユニットごとの記録 `PPUnitRecord` に足す）を `PPUserDataStore` がファイル `<persistentDataPath>/Save/<セーブ名>/user.json` に保存する。最初に使われたときに読み、記録が増えたときに書く（一時ファイルに書いてから置き換える。読めないファイルは `.broken` を付けて残し、空のデータで続ける）。ビルドは常にセーブ「Default」、Editor の Play はセーブデータのウィンドウで選んだセーブ（既定は「Editor」。ビルドのセーブを汚さない）を使う。音量・キー設定は今も PlayerPrefs
+- 閲覧済みのユニットは、`PPBattleRunner` がバトル開始時に編成の味方をまとめて、敵は道に出たとき（`BattleManager.OnFieldUnitSpawned` の敵側。拠点は来ない）に `PPUserDataStore.MarkUnitsSeen` で記録する（マップの編成画面やタイトルでは記録しない）。画面右（バトル画面のすぐ下）には、そのバトルで出てくる敵の種類（`PPBattleRunner.EnemyUnits` の順。レベルは `WaveRunner.Levels`）を `PPEnemyRosterView`（行は `PPEnemyRosterItemView`。プレハブ `PR_EnemyRoster` / `PR_EnemyRosterItem`）がアイコンとレベルで縦に並べる。未閲覧はアイコンを黒いシルエットにし（レベルは出す）、アイコンの無いユニットは「?」を出す。`PPUserDataStore.OnChanged` を出ている間だけ購読し、閲覧済みが増えるとその場でシルエットが外れる。`PPBattleRunner` の「敵の一覧」が未設定なら出さず、敵の種類が無いバトル（バトル定義が無いなど）では隠す。16:9 で収まるのは 8 種類までで、それより多いと下にはみ出す
 - View 側は `PPStageUnitViewBinder` が `BattleUnit` ↔ `PPStageUnitView` を対応付ける。重なったときの前後は `PPUnitVisualDefinition` のレイヤー優先度と出た順で決まる
 
 ### エディタ拡張

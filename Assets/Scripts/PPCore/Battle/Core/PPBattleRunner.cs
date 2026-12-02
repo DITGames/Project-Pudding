@@ -53,6 +53,9 @@ namespace PPCore
         [Header("UI")]
         [Label("バトルビューバインダー")]
         [SerializeField] private PPStageUnitViewBinder mBattleUnitViewBinder;
+        // そのバトルで出てくる敵を画面の右に並べる。未設定なら出さない
+        [Label("敵の一覧")]
+        [SerializeField] private PPEnemyRosterView mEnemyRoster;
 
         // バトル中のメニューを開く入力。キー設定では変更できない
         [Header("インプット")]
@@ -220,6 +223,7 @@ namespace PPCore
         }
 
         // バトルを開始して道の両端に拠点を置き、View とコインの橋渡しを接続する
+        // 編成の味方はここで、敵は道に出たときに閲覧済みにする
         private void StartBattle(BattleContext aContext)
         {
             mBattleManager = new BattleManager { TimeProvider = () => Time.time };
@@ -233,10 +237,13 @@ namespace PPCore
             if (mOutputBattleLog) PPBattleLogBinder.Bind(mBattleManager);
             else mBattleManager.Logger = null;
             mBattleManager.StartBattle(aContext);
+            MarkAlliesSeen(aContext.AllyParty);
+            mBattleManager.OnFieldUnitSpawned += MarkSpawnedEnemySeen;
             PlaceBases();
             mBattleUnitViewBinder.Bind(mBattleManager);
             if (mCoinBridge != null) mCoinBridge.Bind(mBattleManager, aContext.AllyParty, mInitialDistribution);
             StartWaves();
+            if (mEnemyRoster != null) mEnemyRoster.Bind(mEnemyUnits, mWaveRunner?.Levels);
         }
 
         // 道の両端に拠点を置き、HP バーを繋ぐ。味方の拠点は ResolveAllyBase、敵の拠点はバトル定義のもの
@@ -356,6 +363,25 @@ namespace PPCore
         }
 
         /* ヘルパー */
+
+        // 編成の味方をまとめて閲覧済みにする(保存は増えたときに 1 回)
+        private static void MarkAlliesSeen(BattleParty aParty)
+        {
+            if (aParty == null) return;
+            var units = new List<PPUnitDefinition>();
+            foreach (var member in aParty.ActiveMembers)
+            {
+                if (member?.SourceDefinition is PPUnitDefinition definition) units.Add(definition);
+            }
+            PPUserDataStore.MarkUnitsSeen(units);
+        }
+
+        // 道に出た敵を閲覧済みにする。拠点は道に出ないため来ない
+        private static void MarkSpawnedEnemySeen(PPFieldUnit aUnit)
+        {
+            if (aUnit.Side != BattleSide.Enemy || aUnit.Definition == null || PPUserDataStore.IsUnitSeen(aUnit.Definition)) return;
+            PPUserDataStore.MarkUnitsSeen(new[] { aUnit.Definition });
+        }
 
         private static bool WasPressed(InputActionReference aAction) => aAction != null && aAction.action.WasPressedThisFrame();
     }
