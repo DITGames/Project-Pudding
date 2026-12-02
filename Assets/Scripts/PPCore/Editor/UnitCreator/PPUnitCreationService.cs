@@ -60,7 +60,7 @@ namespace PPCore
                 var settings = ScriptableObject.CreateInstance<PPUnitCreationSettings>();
                 transient.Add(settings);
                 settings.name = "作成設定";
-                settings.Initialize(aDraft.MaxLevel, aDraft.Scales);
+                settings.Initialize(aDraft.Scales);
                 AssetDatabase.AddObjectToAsset(settings, unit);
                 AddToCatalog(aDraft.UnitCatalog, unit);
                 AddToCatalog(aDraft.VisualCatalog, visual);
@@ -164,12 +164,12 @@ namespace PPCore
                     addedSettings = ScriptableObject.CreateInstance<PPUnitCreationSettings>();
                     transient.Add(addedSettings);
                     addedSettings.name = "作成設定";
-                    addedSettings.Initialize(aDraft.MaxLevel, aDraft.Scales);
+                    addedSettings.Initialize(aDraft.Scales);
                     AssetDatabase.AddObjectToAsset(addedSettings, source);
                 }
                 else
                 {
-                    settings.Initialize(aDraft.MaxLevel, aDraft.Scales);
+                    settings.Initialize(aDraft.Scales);
                     EditorUtility.SetDirty(settings);
                 }
                 AddToCatalog(aDraft.UnitCatalog, source);

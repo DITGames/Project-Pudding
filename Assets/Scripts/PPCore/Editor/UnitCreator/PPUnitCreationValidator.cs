@@ -102,9 +102,10 @@ namespace PPCore
             if (LoadAll<UnitDefinition>().Any(aUnit => aUnit.UnitId == unit.UnitId && (!aDraft.IsEditing || aUnit != aDraft.Source))) result.Errors.Add("既存ユニットとIDが重複しています。");
             if (LoadAll<PPUnitVisualDefinition>().Any(aVisual => aVisual.UnitId == unit.UnitId && (!aDraft.IsEditing || aVisual != aDraft.SourceVisual)))
                 result.Errors.Add(aDraft.IsEditing ? "同じユニットIDのビジュアル定義が読み込み時以外にもあります。重複を解消して開き直してください。" : "既存ビジュアルとIDが重複しています。");
-            if (aDraft.MaxLevel < 1 || aDraft.MaxLevel > 100000 || aDraft.PreviewLevel < 1 || aDraft.PreviewLevel > aDraft.MaxLevel)
-                result.Errors.Add("レベルの範囲が不正です（最大レベル1〜100000）。");
+            if (aDraft.CurveEndLevel < 1 || aDraft.CurveEndLevel > PPUnitCreationDraft.LevelLimit || aDraft.PreviewLevel < 1 || aDraft.PreviewLevel > PPUnitCreationDraft.LevelLimit)
+                result.Errors.Add("レベルの範囲が不正です（曲線の終点レベル・プレビューレベルは1〜" + PPUnitCreationDraft.LevelLimit + "）。");
             for (var i = 0; i < PPUnitCreationDraft.StatNames.Length; i++) ValidateCurve(aDraft, i, result);
+            ValidateBonusCurve(aDraft, result);
             ValidateReference(aDraft.Icon, "アイコン", result);
             if (aDraft.Icon == null) result.Warnings.Add("アイコンが未設定です。");
             ValidateReference(aDraft.Portrait, "立ち絵", result);
@@ -146,30 +147,47 @@ namespace PPCore
         {
             var label = PPUnitCreationDraft.StatNames[aIndex];
             var initial = aDraft.GetInitial(aIndex);
-            var curve = aDraft.GetCurve(aIndex);
             if (!IsFinite(initial) || initial < 0) aResult.Errors.Add(label + ": 初期値は有限の0以上の値が必要です。");
             if (aIndex == 0 && initial == 0) aResult.Warnings.Add("HPが0のユニットは戦闘開始時点で戦闘不能になります。");
             if (!IsFinite(aDraft.Scales[aIndex]) || aDraft.Scales[aIndex] <= 0) aResult.Errors.Add(label + ": チャート基準値は正の有限値が必要です。");
-            if (curve == null || curve.length < (aDraft.MaxLevel == 1 ? 1 : 2)) { aResult.Errors.Add(label + ": 曲線のキーが不足しています。"); return; }
-            var keys = curve.keys;
-            if (keys[0].time != 1 || keys[0].value != 1 || keys[keys.Length - 1].time != aDraft.MaxLevel)
-                aResult.Errors.Add(label + ": 曲線の始点・終点が不正です。");
-            if (keys.Any(aKey => !IsFinite(aKey.time) || !IsFinite(aKey.value) || aKey.value < 1 || float.IsNaN(aKey.inTangent) || float.IsNaN(aKey.outTangent) || !IsFinite(aKey.inWeight) || !IsFinite(aKey.outWeight) || aKey.time < 1 || aKey.time > aDraft.MaxLevel))
-                aResult.Errors.Add(label + ": キーの範囲・倍率・接線が不正です。");
-            var end = initial * Mathf.Max(1, curve.Evaluate(aDraft.MaxLevel));
-            var previous = initial;
+            ValidateCurveShape(aDraft, label, initial, aDraft.GetCurve(aIndex), aResult);
+        }
+
+        private static void ValidateBonusCurve(PPUnitCreationDraft aDraft, PPUnitCreationValidation aResult)
+        {
+            const string label = "ボーナスコイン";
+            var initial = aDraft.GetBonusInitial();
+            if (initial < 0) aResult.Errors.Add(label + ": Lv1 の枚数は0以上が必要です。");
+            ValidateCurveShape(aDraft, label, initial, aDraft.GetBonusCurve(), aResult);
+        }
+
+        // 曲線が 1〜終点レベルに張られ、倍率・接線が有限かを確かめ、途中の減少・終点超え・終点より先で伸びないことを警告する
+        private static void ValidateCurveShape(PPUnitCreationDraft aDraft, string aLabel, float aInitial, AnimationCurve aCurve, PPUnitCreationValidation aResult)
+        {
+            var endLevel = aDraft.CurveEndLevel;
+            if (aCurve == null || aCurve.length < (endLevel == 1 ? 1 : 2)) { aResult.Errors.Add(aLabel + ": 曲線のキーが不足しています。"); return; }
+            var keys = aCurve.keys;
+            if (keys[0].time != 1 || keys[0].value != 1 || keys[keys.Length - 1].time != endLevel)
+                aResult.Errors.Add(aLabel + ": 曲線の始点・終点が不正です。");
+            if (keys.Any(aKey => !IsFinite(aKey.time) || !IsFinite(aKey.value) || aKey.value < 1 || float.IsNaN(aKey.inTangent) || float.IsNaN(aKey.outTangent) || !IsFinite(aKey.inWeight) || !IsFinite(aKey.outWeight) || aKey.time < 1 || aKey.time > endLevel))
+                aResult.Errors.Add(aLabel + ": キーの範囲・倍率・接線が不正です。");
+            var end = aInitial * Mathf.Max(1, aCurve.Evaluate(endLevel));
+            var previous = aInitial;
             var decreases = false;
             var overshoots = false;
-            for (var level = 1; level <= Mathf.Clamp(aDraft.MaxLevel, 1, 100000); level++)
+            for (var level = 1; level <= Mathf.Clamp(endLevel, 1, PPUnitCreationDraft.LevelLimit); level++)
             {
-                var value = initial * Mathf.Max(1, curve.Evaluate(level));
-                if (!IsFinite(value)) { aResult.Errors.Add(label + ": 評価結果が有限値ではありません。"); break; }
+                var value = aInitial * Mathf.Max(1, aCurve.Evaluate(level));
+                if (!IsFinite(value)) { aResult.Errors.Add(aLabel + ": 評価結果が有限値ではありません。"); break; }
                 decreases |= value < previous - 0.0001f;
                 overshoots |= value > end + 0.0001f;
                 previous = value;
             }
-            if (decreases) aResult.Warnings.Add(label + ": 途中レベルで値が減少します。");
-            if (overshoots) aResult.Warnings.Add(label + ": 途中レベルで最大レベル時の値を超えます。");
+            if (decreases) aResult.Warnings.Add(aLabel + ": 途中レベルで値が減少します。");
+            if (overshoots) aResult.Warnings.Add(aLabel + ": 途中レベルで終点レベル時の値を超えます。");
+            // 終点より先は最後の区間の傾きで延びる。平らな曲線(倍率がずっと 1)は意図どおりなので警告しない
+            if (keys.Length >= 2 && keys[keys.Length - 1].value > 1 + 0.0001f && keys[keys.Length - 1].value <= keys[keys.Length - 2].value + 0.0001f)
+                aResult.Warnings.Add(aLabel + ": 最後の区間が伸びていないため、終点レベルより上では値が増えません。");
         }
 
         private static void ValidateReference(UnityEngine.Object aObject, string aLabel, PPUnitCreationValidation aResult)

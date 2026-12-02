@@ -231,7 +231,7 @@ namespace PPCore
             mManager?.SpawnFieldUnit(full.Unit.CreateRuntimeUnit(full.Level), BattleSide.Ally, mSpawnDistance);
         }
 
-        // 敵ユニットを倒したら、ボーナスコインを必ず、ドロップの一覧を行ごとに確率で台へ落とす
+        // 敵ユニットを倒したら、そのレベルのボーナスコインを必ず、ドロップの一覧を行ごとに確率で台へ落とす
         // 味方・拠点の撃破と、決着の後は出さない
         private void HandleDefeated(BattleUnit aUnit)
         {
@@ -239,7 +239,8 @@ namespace PPCore
             if (aUnit is not PPBattleUnit unit || unit.Side != BattleSide.Enemy) return;
             if (mManager.Context.Field?.FindBase(aUnit) != null || aUnit.SourceDefinition is not PPUnitDefinition definition) return;
 
-            for (int i = 0; i < definition.BonusCoinCount; i++) mDispenser.QueueBonus();
+            int bonusCoins = definition.EvaluateBonusCoinCount(unit.Level);
+            for (int i = 0; i < bonusCoins; i++) mDispenser.QueueBonus();
             var random = mManager.Context.Rules.RandomProvider;
             foreach (var drop in definition.Drops)
             {

@@ -23,8 +23,8 @@ namespace MCPBridgeBindings.Editor
         public string Name => "pp_unit_creator_draft";
         public string Description => "ユニット下書きのcreate/get/update/evaluate/validate/open/compare/ranking。createにsource（既存PPUnitDefinitionの{guid,localFileId}）を渡すと、既存ユニットを編集する下書き（mode=edit）を作る。"
             + "編集モードではunitId・folderは変更不可で、pp_unit_creator_generateが元アセットへの保存（書き戻し）になる。updateはexpectedRevision必須。patchで共通入力、stats、skills、compareTarget、portraitを編集。"
-            + "compareはtarget（省略時は下書きの比較対象）と下書きをlevels（省略時は1/プレビューLv/最大Lv）で評価し、下書き・比較対象・差分（下書き−比較対象）の5能力を返す。"
-            + "rankingはstatとlevel（省略時は最大Lv）でAssets配下の全PPUnitDefinitionと下書きを降順に並べる（同値は同順位）。生成はpp_unit_creator_generateを使用。";
+            + "compareはtarget（省略時は下書きの比較対象）と下書きをlevels（省略時は1/プレビューLv/曲線の終点Lv。1〜999）で評価し、下書き・比較対象・差分（下書き−比較対象）の5能力を返す。"
+            + "rankingはstatとlevel（省略時は曲線の終点Lv。1〜999）でAssets配下の全PPUnitDefinitionと下書きを降順に並べる（同値は同順位）。生成はpp_unit_creator_generateを使用。";
         public JObject InputSchema => new()
         {
             ["type"] = "object",
@@ -34,10 +34,10 @@ namespace MCPBridgeBindings.Editor
                 ["draftId"] = new JObject { ["type"] = "string" },
                 ["source"] = PPUnitCreatorAdapter.ReferenceSchema("create用。編集する既存PPUnitDefinition。指定すると編集モードの下書きを作る"),
                 ["expectedRevision"] = new JObject { ["type"] = "integer" },
-                ["levels"] = new JObject { ["type"] = "array", ["description"] = "evaluate/compare用。省略時は1/プレビューLv/最大Lv", ["items"] = new JObject { ["type"] = "integer", ["minimum"] = 1 } },
+                ["levels"] = new JObject { ["type"] = "array", ["description"] = "evaluate/compare用。1〜999。省略時は1/プレビューLv/曲線の終点Lv", ["items"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = PPUnitCreationDraft.LevelLimit } },
                 ["target"] = PPUnitCreatorAdapter.ReferenceSchema("compare用の比較対象PPUnitDefinition。省略時は下書きの比較対象"),
                 ["stat"] = new JObject { ["type"] = new JArray("integer", "string"), ["description"] = "ranking用。indexまたはキー名: " + PPUnitCreatorAdapter.StatLegend },
-                ["level"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "ranking用の評価レベル。省略時は下書きの最大Lv" },
+                ["level"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = PPUnitCreationDraft.LevelLimit, ["description"] = "ranking用の評価レベル。省略時は下書きの曲線の終点Lv" },
                 ["patch"] = PPUnitCreatorAdapter.PatchSchema,
             },
             ["required"] = new JArray("operation"),
@@ -104,8 +104,8 @@ namespace MCPBridgeBindings.Editor
                     };
                 case "ranking":
                     var stat = PPUnitCreatorAdapter.StatIndex(aArguments["stat"]);
-                    var level = aArguments["level"] != null ? aArguments.Value<int>("level") : draft.MaxLevel;
-                    if (level < 1 || level > draft.MaxLevel) throw new ArgumentException("levelは下書きのレベル範囲内で指定してください。");
+                    var level = aArguments["level"] != null ? aArguments.Value<int>("level") : draft.CurveEndLevel;
+                    if (level < 1 || level > PPUnitCreationDraft.LevelLimit) throw new ArgumentException("levelは1〜" + PPUnitCreationDraft.LevelLimit + "で指定してください。");
                     var ranking = PPUnitStatComparer.Rank(draft, PPUnitStatComparer.FindUnits(), stat, level);
                     return new JObject
                     {
@@ -123,11 +123,11 @@ namespace MCPBridgeBindings.Editor
             }
         });
 
-        // 評価レベルの一覧。省略時は初期・プレビュー・最大の3点
+        // 評価レベルの一覧。省略時は初期・プレビュー・曲線の終点の3点
         private static int[] Levels(JObject aArguments, PPUnitCreationDraft aDraft)
         {
-            var levels = aArguments["levels"]?.ToObject<int[]>() ?? new[] { 1, aDraft.PreviewLevel, aDraft.MaxLevel };
-            if (levels.Length > 1000 || levels.Any(aLevel => aLevel < 1 || aLevel > aDraft.MaxLevel)) throw new ArgumentException("levelsは下書きのレベル範囲内、1000件以下で指定してください。");
+            var levels = aArguments["levels"]?.ToObject<int[]>() ?? new[] { 1, aDraft.PreviewLevel, aDraft.CurveEndLevel };
+            if (levels.Length > 1000 || levels.Any(aLevel => aLevel < 1 || aLevel > PPUnitCreationDraft.LevelLimit)) throw new ArgumentException("levelsは1〜" + PPUnitCreationDraft.LevelLimit + "、1000件以下で指定してください。");
             return levels;
         }
     }
@@ -196,12 +196,12 @@ namespace MCPBridgeBindings.Editor
                 ["operation"] = new JObject { ["type"] = "string", ["enum"] = new JArray("state", "set", "event") },
                 ["draftId"] = new JObject { ["type"] = "string", ["description"] = "set用。その下書きを開く" },
                 ["tab"] = new JObject { ["type"] = "integer", ["description"] = "set用。0=基本,1=能力,2=戦闘,3=撃破ボーナス,4=ビジュアル" },
-                ["parameterView"] = new JObject { ["type"] = "integer", ["description"] = "set用。0=編集,1=比較,2=ランキング" },
-                ["compareLevel"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "set用。描画時に1〜最大Lvへ丸める" },
-                ["rankingLevel"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "set用。描画時に1〜最大Lvへ丸める" },
+                ["parameterView"] = new JObject { ["type"] = "integer", ["description"] = "set用。0=編集,1=比較,2=ランキング,3=レベル別" },
+                ["compareLevel"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "set用。描画時に1〜表示の上限Lvへ丸める" },
+                ["rankingLevel"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "set用。描画時に1〜表示の上限Lvへ丸める" },
                 ["rankingStat"] = new JObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 4, ["description"] = "set用。" + PPUnitCreatorAdapter.StatLegend },
                 ["extraCollapsed"] = new JObject { ["type"] = "boolean", ["description"] = "set用。追加パラメータを閉じるか" },
-                ["series"] = new JObject { ["type"] = "array", ["maxItems"] = 3, ["items"] = new JObject { ["type"] = "boolean" }, ["description"] = "set用。編集ビューの系列（初期・指定・最大）の表示" },
+                ["series"] = new JObject { ["type"] = "array", ["maxItems"] = 3, ["items"] = new JObject { ["type"] = "boolean" }, ["description"] = "set用。編集ビューの系列（初期・指定・終点）の表示" },
                 ["size"] = new JObject
                 {
                     ["type"] = "object", ["description"] = "set用。ウィンドウの大きさ（論理ピクセル）",
@@ -368,6 +368,7 @@ namespace MCPBridgeBindings.Editor
             var stat = Mathf.Clamp(PPUnitCreatorWindow.PPWindowAccess.RankingStat(aWindow), 0, PPUnitStatComparer.StatCount - 1);
             var scroll = PPUnitCreatorWindow.PPWindowAccess.BodyScroll(aWindow);
             var rects = PPUnitCreatorWindow.PPWindowAccess.Rects(aWindow);
+            var displayMax = PPUnitCreatorWindow.PPWindowAccess.DisplayLevelMax(aWindow, draft);
             var rectData = new JObject();
             foreach (var key in RectKeys)
                 rectData[key] = rects.TryGetValue(key, out var rect) ? RectData(rect) : JValue.CreateNull();
@@ -376,9 +377,9 @@ namespace MCPBridgeBindings.Editor
                 ["draftId"] = id, ["revision"] = draft.Revision, ["mode"] = draft.IsEditing ? "edit" : "create",
                 ["tab"] = new JObject { ["index"] = tab, ["name"] = PPUnitCreatorWindow.PPWindowAccess.TabNames[tab] },
                 ["parameterView"] = new JObject { ["index"] = view, ["name"] = PPUnitCreatorWindow.PPWindowAccess.ParameterViews[view] },
-                ["previewLevel"] = draft.PreviewLevel, ["maxLevel"] = draft.MaxLevel,
-                ["compareLevel"] = Mathf.Clamp(PPUnitCreatorWindow.PPWindowAccess.CompareLevel(aWindow), 1, draft.MaxLevel),
-                ["rankingLevel"] = Mathf.Clamp(PPUnitCreatorWindow.PPWindowAccess.RankingLevel(aWindow), 1, draft.MaxLevel),
+                ["previewLevel"] = draft.PreviewLevel, ["curveEndLevel"] = draft.CurveEndLevel, ["displayLevelMax"] = displayMax,
+                ["compareLevel"] = Mathf.Clamp(PPUnitCreatorWindow.PPWindowAccess.CompareLevel(aWindow), 1, displayMax),
+                ["rankingLevel"] = Mathf.Clamp(PPUnitCreatorWindow.PPWindowAccess.RankingLevel(aWindow), 1, displayMax),
                 ["rankingStat"] = new JObject { ["index"] = stat, ["key"] = PPUnitStatComparer.StatKeys[stat], ["name"] = PPUnitCreationDraft.StatNames[stat] },
                 ["extraCollapsed"] = PPUnitCreatorWindow.PPWindowAccess.ExtraCollapsed(aWindow),
                 ["series"] = new JArray(PPUnitCreatorWindow.PPWindowAccess.Series(aWindow)),
@@ -400,7 +401,7 @@ namespace MCPBridgeBindings.Editor
             ["properties"] = new JObject
             {
                 ["unitId"] = new JObject { ["type"] = "string" }, ["displayName"] = new JObject { ["type"] = "string" },
-                ["folder"] = new JObject { ["type"] = "string" }, ["maxLevel"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = 100000 },
+                ["folder"] = new JObject { ["type"] = "string" }, ["curveEndLevel"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["maximum"] = PPUnitCreationDraft.LevelLimit, ["description"] = "成長曲線を描く範囲（上限ではない。これより上は最後の区間の傾きで延びる）" },
                 ["previewLevel"] = new JObject { ["type"] = "integer" },
                 ["typeAttribute"] = new JObject { ["type"] = "string", ["enum"] = new JArray(Enum.GetNames(typeof(PPTypeAttribute))) },
                 ["icon"] = ReferenceSchema(), ["portrait"] = ReferenceSchema("立ち絵のSprite"),
@@ -477,7 +478,7 @@ namespace MCPBridgeBindings.Editor
             ["plannedPaths"] = aDraft.IsEditing ? new JArray(PPUnitCreationValidator.EditPlan(aDraft).AllPaths) : new JArray(PPUnitCreationValidator.Validate(aDraft).Paths),
             ["lastSave"] = aDraft.SavedRevision >= 0 ? new JObject { ["requestId"] = aDraft.SavedRequestId, ["revision"] = aDraft.SavedRevision, ["paths"] = new JArray(aDraft.SavedPaths) } : JValue.CreateNull(),
             ["unitId"] = aDraft.Unit.UnitId, ["displayName"] = aDraft.Unit.DisplayName,
-            ["folder"] = aDraft.Folder, ["maxLevel"] = aDraft.MaxLevel, ["previewLevel"] = aDraft.PreviewLevel,
+            ["folder"] = aDraft.Folder, ["curveEndLevel"] = aDraft.CurveEndLevel, ["previewLevel"] = aDraft.PreviewLevel,
             ["typeAttribute"] = aDraft.Unit.TypeAttribute.ToString(), ["icon"] = Reference(aDraft.Icon), ["portrait"] = Reference(aDraft.Portrait),
             ["unitCatalog"] = Reference(aDraft.UnitCatalog), ["visualCatalog"] = Reference(aDraft.VisualCatalog),
             ["compareTarget"] = Reference(aDraft.CompareTarget),
@@ -507,7 +508,7 @@ namespace MCPBridgeBindings.Editor
             // 編集モードではユニットIDと保存先を元アセットのまま固定する
             if (aDraft.IsEditing && aPatch["unitId"] != null && aPatch.Value<string>("unitId") != aDraft.Unit.UnitId) throw new ArgumentException("編集モードではunitIdを変更できません。");
             if (aDraft.IsEditing && aPatch["folder"] != null && aPatch.Value<string>("folder") != aDraft.Folder) throw new ArgumentException("編集モードではfolderを変更できません。");
-            if (aPatch["maxLevel"] != null) aDraft.SetMaxLevel(aPatch.Value<int>("maxLevel"));
+            if (aPatch["curveEndLevel"] != null) aDraft.SetCurveEndLevel(aPatch.Value<int>("curveEndLevel"));
             if (aPatch["previewLevel"] != null) aDraft.PreviewLevel = aPatch.Value<int>("previewLevel");
             if (aPatch["folder"] != null) aDraft.Folder = aPatch.Value<string>("folder") ?? "";
             if (aPatch["icon"] != null) aDraft.Icon = Resolve<Sprite>(aPatch["icon"]);
@@ -537,15 +538,15 @@ namespace MCPBridgeBindings.Editor
                     var index = entry.Value<int>("index");
                     if (index < 0 || index > 3) throw new ArgumentException("stats.indexは0〜3です。");
                     var initial = entry["initial"]?.Value<float>() ?? aDraft.GetInitial(index);
-                    var final = entry["final"]?.Value<float>() ?? (aDraft.MaxLevel == 1 ? initial : aDraft.GetFinal(index));
-                    if (!PPUnitCreationValidator.IsFinite(initial) || !PPUnitCreationValidator.IsFinite(final) || initial < 0 || final < initial || (initial == 0 && final != 0) || (aDraft.MaxLevel == 1 && initial != final)) throw new ArgumentException("初期値と終端値の組が不正です。");
+                    var final = entry["final"]?.Value<float>() ?? (aDraft.CurveEndLevel == 1 ? initial : aDraft.GetFinal(index));
+                    if (!PPUnitCreationValidator.IsFinite(initial) || !PPUnitCreationValidator.IsFinite(final) || initial < 0 || final < initial || (initial == 0 && final != 0) || (aDraft.CurveEndLevel == 1 && initial != final)) throw new ArgumentException("初期値と終端値の組が不正です。");
                     aDraft.SetStat(index, initial, final);
                     if (entry["template"] != null && entry["curve"] != null) throw new ArgumentException("templateとcurveは同時指定できません。");
                     if (entry["template"] != null)
                     {
                         var kind = Array.IndexOf(PPUnitGrowthTemplate.Names, entry.Value<string>("template"));
                         if (kind < 0) throw new ArgumentException("不明な成長テンプレートです。");
-                        aDraft.SetCurve(index, PPUnitGrowthTemplate.Create(kind, aDraft.MaxLevel, initial > 0 ? final / initial : 1));
+                        aDraft.SetCurve(index, PPUnitGrowthTemplate.Create(kind, aDraft.CurveEndLevel, initial > 0 ? final / initial : 1));
                     }
                     if (entry["curve"] != null) aDraft.SetCurve(index, ReadCurve(entry["curve"]));
                 }

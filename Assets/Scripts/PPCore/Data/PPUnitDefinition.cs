@@ -15,7 +15,7 @@ using AttributeUtility;
 namespace PPCore
 {
     // ユニット定義。属性・追加ステータス・レベル成長曲線・難易度の補正・生成コストとバトル画面での性質・撃破ボーナスを持つ
-    // 成長は AnimationCurve の倍率で表現し、成長後の値は四捨五入で整数に丸める
+    // 成長は AnimationCurve の倍率で表し(最後のキーより上は延長)、成長後の値は四捨五入で整数に丸める
     [CreateAssetMenu(fileName = "PPBattleUnitDefinition", menuName = "Project-Pudding/Definition/PPUnitDefinition")]
     public class PPUnitDefinition : UnitDefinition
     {
@@ -76,9 +76,11 @@ namespace PPCore
 
         // 敵として倒されたときに、プッシャーの台へ落ちてくるもの
         [Header("撃破ボーナス")]
-        // 必ず落ちてくる通常のコインの枚数。0 ならなし
-        [Label("ボーナスコインの枚数")] [Min(0)]
+        // 必ず落ちてくる通常のコインの Lv1 での枚数。0 ならどのレベルでもなし。レベルごとの枚数は下の成長曲線で決まる
+        [Label("ボーナスコインの枚数(Lv1)")] [Min(0)]
         [SerializeField]protected int mBonusCoinCount;
+        [Label("ボーナスコインの成長曲線 (X = レベル, Y = 倍率)")]
+        [SerializeField]protected AnimationCurve mBonusCoinGrowth = AnimationCurve.Linear(1, 1, 50, 1);
         [Label("ドロップの一覧", true)]
         [SerializeField]protected List<PPDropEntry> mDrops = new();
 
@@ -104,6 +106,7 @@ namespace PPCore
         public int KnockbackCount => mKnockbackCount;
         public bool HasAttackKnockback => mHasAttackKnockback;
         public float AttackKnockbackChance => Mathf.Clamp01(mAttackKnockbackChance);
+        // Lv1 での枚数。レベルごとの枚数は EvaluateBonusCoinCount
         public int BonusCoinCount => mBonusCoinCount;
         public IReadOnlyList<PPDropEntry> Drops => mDrops;
 
@@ -115,11 +118,24 @@ namespace PPCore
             => (float)Math.Round((double)aValue, MidpointRounding.AwayFromZero);
 
         // 基礎値へ成長倍率を掛けて育成値を求める。表示と生成で共通の計算式
-        // 倍率は最低 1 に丸め、曲線が未設定の場合は倍率 1 として扱う
         public static float EvaluateGrowthValue(float aBase, AnimationCurve aCurve, int aLevel)
+            => RoundGrowthValue(aBase * EvaluateGrowthRate(aCurve, aLevel));
+
+        // 成長倍率を求める。最後のキーより上は最後の 2 キーを結ぶ直線の傾きで延ばし(負なら横ばい)、倍率は最低 1 に丸める
+        // 曲線が未設定なら倍率 1。敵のレベル割り振りで何度も呼ばれるため、keys(配列の複製)ではなくインデクサで読む
+        public static float EvaluateGrowthRate(AnimationCurve aCurve, int aLevel)
         {
-            float rate = aCurve == null ? 1f : Mathf.Max(1f, aCurve.Evaluate(aLevel));
-            return RoundGrowthValue(aBase * rate);
+            if (aCurve == null || aCurve.length == 0) return 1f;
+            var last = aCurve[aCurve.length - 1];
+            if (aLevel <= last.time) return Mathf.Max(1f, aCurve.Evaluate(aLevel));
+            float slope = 0f;
+            if (aCurve.length >= 2)
+            {
+                var previous = aCurve[aCurve.length - 2];
+                float span = last.time - previous.time;
+                if (span > 0f) slope = Mathf.Max(0f, (last.value - previous.value) / span);
+            }
+            return Mathf.Max(1f, last.value + slope * (aLevel - last.time));
         }
 
         /* 生成 */
@@ -167,6 +183,10 @@ namespace PPCore
         // きようさの育成値を評価する。他の 4 能力と同じ丸め規則を使う
         public virtual float EvaluateDexterity(int aLevel)
             => EvaluateGrowthValue(mExpandStatBlock.Dexterity, mDexterityGrowth, aLevel);
+
+        // 指定したレベルで倒されたときに落ちるボーナスコインの枚数。Lv1 の枚数に成長倍率を掛けて四捨五入する
+        public virtual int EvaluateBonusCoinCount(int aLevel)
+            => (int)EvaluateGrowthValue(mBonusCoinCount, mBonusCoinGrowth, aLevel);
 
         // 指定したレベルの能力値で計算した難易度ポイントに、補正(倍率)を掛けて返す
         public virtual float EvaluateDifficultyPoint(int aLevel) => PPRuntimeSettings.Current.Difficulty.Evaluate(this, aLevel) * mDifficultyScale;

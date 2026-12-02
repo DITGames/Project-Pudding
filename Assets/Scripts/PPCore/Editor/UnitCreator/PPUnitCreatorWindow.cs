@@ -72,6 +72,8 @@ namespace PPCore
             /* 評価・判定 */
 
             internal static int CompareLevel(PPUnitCreatorWindow aWindow) => aWindow.mCompareEvalLevel;
+
+            internal static int DisplayLevelMax(PPUnitCreatorWindow aWindow, PPUnitCreationDraft aDraft) => aWindow.DisplayLevelMax(aDraft);
         }
 
         /* 定数 */
@@ -82,7 +84,10 @@ namespace PPCore
         private const int CombatTab = 2;
         private const int BonusTab = 3;
         private const int VisualTab = 4;
-        private static readonly string[] ParameterViews = { "編集", "比較", "ランキング" };
+        private static readonly string[] ParameterViews = { "編集", "比較", "ランキング", "レベル別" };
+        private const int CompareView = 1;
+        private const int RankingView = 2;
+        private const int LevelTableView = 3;
         private static readonly Color[] SeriesColors = { new(0.4f, 0.8f, 1), new(1, 0.7f, 0.2f), new(0.6f, 1, 0.5f) };
         private static readonly Color[] CompareColors = { new(0.4f, 0.8f, 1), new(1, 0.45f, 0.45f) };
         // 編集ビューの表の列幅と棒グラフの高さ。既定サイズ付近で1画面に収まるよう詰めている
@@ -100,18 +105,28 @@ namespace PPCore
         private static readonly Color RangeColor = new(0.31f, 0.64f, 0.88f, 0.75f);
         private static readonly Color AreaColor = new(0.88f, 0.7f, 0.31f, 0.6f);
         private static readonly Color HitColor = new(0.88f, 0.7f, 0.31f, 1f);
+        // レベル別の表。表示の上限Lv の自動の最低値、1 刻みで並べる行数の上限、刻みを広げるときの目安の行数と候補
+        private const int DisplayLevelAutoMin = 20;
+        private const int LevelTableFullRows = 25;
+        private const int LevelTableTargetRows = 20;
+        private static readonly int[] LevelTableSteps = { 2, 5, 10, 20, 25, 50, 100 };
+        private const float LevelColumnWidth = 56;
+        private static readonly Color SelectedRowColor = new(1, 0.7f, 0.2f, 0.3f);
+        private static readonly Color ExtendedRowColor = new(0.5f, 0.5f, 0.5f, 0.15f);
 
         /* インスペクタ設定 */
 
         [Label("下書きID")][SerializeField] private string mDraftId;
         [Label("選択中タブ")][SerializeField] private int mTab;
         [Label("パラメータ表示")][SerializeField] private int mParameterView;
-        // 比較・ランキングの評価レベルは編集のプレビューレベルと独立に持つ。初期値は最大Lvへ丸められる
+        // 比較・ランキングの評価レベルは編集のプレビューレベルと独立に持つ。初期値は表示の上限Lvへ丸められる
         [Label("比較の評価レベル")][SerializeField] private int mCompareEvalLevel = int.MaxValue;
         [Label("ランキング能力")][SerializeField] private int mRankingStat;
         [Label("ランキングの評価レベル")][SerializeField] private int mRankingEvalLevel = int.MaxValue;
         // 既定は展開。旧フィールド（mExtraExpanded=false）の保存値を引き継がないよう名前を変えている
         [Label("追加パラメータを閉じる")][SerializeField] private bool mExtraCollapsed;
+        // スライダーとレベル別の表で扱うレベルの上限。0 なら自動(曲線の終点Lv × 2 と 20 の大きい方)。ユニットには保存しない
+        [Label("表示の上限レベル")][SerializeField] private int mDisplayLevelMax;
 
         /* 状態 */
 
@@ -124,6 +139,7 @@ namespace PPCore
         // 一覧に出すアイコン。プロジェクトが変わったら作り直す
         [NonSerialized] private readonly Dictionary<PPUnitDefinition, Sprite> mIconCache = new();
         private readonly int[] mTemplates = new int[PPUnitCreationDraft.StatNames.Length];
+        private int mBonusTemplate;
         private readonly bool[] mSeries = { true, true, true };
         [NonSerialized] private PPUnitCreationValidation mValidation;
         [NonSerialized] private int mValidatedRevision = -1;
@@ -301,11 +317,19 @@ namespace PPCore
             catch (Exception error) { mError = error.Message; }
         }
 
-        // 評価レベルのスライダー。最大Lvが下がった場合もここで 1〜最大Lv に丸める
+        // 評価レベルのスライダー。表示の上限Lv が下がった場合もここで 1〜上限 に丸める
         private int LevelSlider(int aLevel)
         {
-            var level = Mathf.Clamp(aLevel, 1, mDraft.MaxLevel);
-            return KeepChanged(() => EditorGUILayout.IntSlider("評価レベル", level, 1, mDraft.MaxLevel));
+            var max = DisplayLevelMax(mDraft);
+            var level = Mathf.Clamp(aLevel, 1, max);
+            return KeepChanged(() => EditorGUILayout.IntSlider("評価レベル", level, 1, max));
+        }
+
+        // スライダーと表で扱うレベルの上限。自動なら曲線の終点Lv × 2 と 20 の大きい方。プレビューレベルは必ず含める
+        private int DisplayLevelMax(PPUnitCreationDraft aDraft)
+        {
+            var max = mDisplayLevelMax > 0 ? mDisplayLevelMax : Mathf.Max(aDraft.CurveEndLevel * 2, DisplayLevelAutoMin);
+            return Mathf.Clamp(Mathf.Max(max, aDraft.PreviewLevel), 1, PPUnitCreationDraft.LevelLimit);
         }
 
         // 直前に描いた要素（または指定の矩形）をウィンドウ座標で記録する。スライダーは値を動かす溝の範囲も「〜Track」で記録する
@@ -442,7 +466,7 @@ namespace PPCore
             DrawChips(chipArea, BuildChips());
         }
 
-        // 要点の帯に出す文。生成コスト・難易度・プレビューレベルの能力・秒間ダメージの目安・撃破ボーナス
+        // 要点の帯に出す文。生成コスト・難易度・プレビューレベルの能力・秒間ダメージの目安・プレビューレベルの撃破ボーナス
         private List<string> BuildChips()
         {
             var unit = mDraft.Unit;
@@ -454,7 +478,7 @@ namespace PPCore
                 "難易度 Lv1 <b>" + unit.EvaluateDifficultyPoint(1).ToString("0.0") + "</b>・Lv" + mDraft.PreviewLevel + " <b>" + unit.EvaluateDifficultyPoint(mDraft.PreviewLevel).ToString("0.0") + "</b>",
                 "Lv" + mDraft.PreviewLevel + " HP <b>" + stats[0].ToString("0") + "</b>・ちから <b>" + stats[1].ToString("0") + "</b>",
                 "秒間ダメージ目安 <b>" + (stats[1] / Mathf.Max(0.05f, unit.AttackInterval)).ToString("0") + "</b>" + (unit.IsAreaAttack ? " × 範囲" : ""),
-                "撃破ボーナス コイン <b>" + unit.BonusCoinCount + "</b>・アイテム <b>" + (itemRate * 100f).ToString("0.#") + "%</b>",
+                "撃破ボーナス Lv" + mDraft.PreviewLevel + " コイン <b>" + unit.EvaluateBonusCoinCount(mDraft.PreviewLevel) + "</b>・アイテム <b>" + (itemRate * 100f).ToString("0.#") + "%</b>",
             };
         }
 
@@ -568,17 +592,17 @@ namespace PPCore
             EditorGUILayout.EndHorizontal();
         }
 
-        // 撃破ボーナスタブ。ボーナスコインの枚数と、ドロップの一覧(確率は % で入れる)
+        // 撃破ボーナスタブ。ボーナスコインの Lv1 の枚数と成長曲線、ドロップの一覧(確率は % で入れる)
         private void DrawBonus()
         {
             var so = new SerializedObject(mDraft.Unit);
             EditorGUILayout.BeginHorizontal();
             using (new EditorGUILayout.VerticalScope(GUILayout.Width(Mathf.Max(380, (position.width - SideWidth) * 0.55f))))
             {
-                GroupLabel("ボーナスコイン(必ず落ちる)");
-                var coins = so.FindProperty("mBonusCoinCount");
+                GroupLabel("ボーナスコイン(必ず落ちる。倒した敵のレベルで枚数が変わる)");
+                var coins = so.FindProperty(PPUnitCreationDraft.BonusBaseField);
                 EditorGUILayout.BeginHorizontal();
-                EditorGUILayout.PrefixLabel("枚数");
+                EditorGUILayout.PrefixLabel("Lv1 の枚数");
                 // ボタンは押しても変更の合図が立たないため、自分で立てて下書きへ反映させる
                 if (GUILayout.Button("−", GUILayout.Width(24))) { coins.intValue = Mathf.Max(0, coins.intValue - 1); GUI.changed = true; }
                 RecordRect("bonusCoinMinus");
@@ -588,6 +612,10 @@ namespace PPCore
                 RecordRect("bonusCoinPlus");
                 GUILayout.Label("枚(所持コインは使わない)", EditorStyles.miniLabel);
                 EditorGUILayout.EndHorizontal();
+                // 曲線の行は下書きの操作で直接書き換えるため、先に枚数を反映し、あとで読み直す
+                so.ApplyModifiedPropertiesWithoutUndo();
+                DrawBonusGrowth();
+                so.Update();
 
                 EditorGUILayout.Space(6);
                 GroupLabel("ドロップの一覧(行ごとに別々に判定)");
@@ -621,14 +649,54 @@ namespace PPCore
             }
             using (new EditorGUILayout.VerticalScope())
             {
-                GroupLabel("1 体倒したときの目安");
+                GroupLabel("Lv" + mDraft.PreviewLevel + " の敵を 1 体倒したときの目安(プレビューレベル)");
                 var unit = mDraft.Unit;
+                int bonusCoins = unit.EvaluateBonusCoinCount(mDraft.PreviewLevel);
                 float itemRate = unit.Drops.Where(aDrop => aDrop.Item != null && aDrop.Item.Kind == PPDropItemKind.UnitItem).Sum(aDrop => Mathf.Clamp01(aDrop.Chance));
-                EditorGUILayout.LabelField("落ちてくるコイン", (unit.BonusCoinCount + itemRate).ToString("0.##") + " 枚(ボーナス " + unit.BonusCoinCount + "・アイテム " + itemRate.ToString("0.##") + ")");
+                EditorGUILayout.LabelField("落ちてくるコイン", (bonusCoins + itemRate).ToString("0.##") + " 枚(ボーナス " + bonusCoins + "・アイテム " + itemRate.ToString("0.##") + ")");
                 EditorGUILayout.LabelField("ユニットアイテム", itemRate > 0f ? (1f / itemRate).ToString("0.#") + " 体に 1 回" : "出ない");
                 Hint("ユニットアイテムの絵は、戦うときの編成の生成コストで決まる");
             }
             EditorGUILayout.EndHorizontal();
+        }
+
+        // ボーナスコインの成長の行。終点Lv の枚数・テンプレート＋適用・成長曲線・プレビューレベルの枚数を能力の表と同じ考え方で並べる
+        private void DrawBonusGrowth()
+        {
+            var initial = mDraft.GetBonusInitial();
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.PrefixLabel("終点 Lv" + mDraft.CurveEndLevel + " の枚数");
+            int final;
+            using (new EditorGUI.DisabledScope(mDraft.CurveEndLevel == 1 || initial == 0))
+                final = EditorGUILayout.DelayedIntField(Mathf.RoundToInt(mDraft.GetBonusFinal()), GUILayout.Width(50));
+            GUILayout.Label("Lv" + mDraft.PreviewLevel + " で " + mDraft.Unit.EvaluateBonusCoinCount(mDraft.PreviewLevel) + " 枚", EditorStyles.miniLabel);
+            EditorGUILayout.EndHorizontal();
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.PrefixLabel("成長曲線");
+            // テンプレートの選択は適用ボタンを押すまで下書きを変えない
+            mBonusTemplate = KeepChanged(() => EditorGUILayout.Popup(mBonusTemplate, PPUnitGrowthTemplate.Names, GUILayout.Width(CellWidth)));
+            var apply = GUILayout.Button("適用", GUILayout.Width(ApplyWidth));
+            EditorGUI.BeginChangeCheck();
+            var curve = EditorGUILayout.CurveField(mDraft.GetBonusCurve(), GUILayout.MinWidth(80), GUILayout.ExpandWidth(true));
+            var curveChanged = EditorGUI.EndChangeCheck();
+            EditorGUILayout.EndHorizontal();
+            Hint("枚数 = Lv1 の枚数 × 曲線の倍率(四捨五入)。終点 Lv" + mDraft.CurveEndLevel + " より上は最後の区間の傾きで増える。Lv1 が 0 枚ならどのレベルでも 0 枚");
+            if (initial > 0 && final != Mathf.RoundToInt(mDraft.GetBonusFinal()))
+            {
+                if (final < initial) mError = "終点の枚数は Lv1 の枚数以上にしてください。";
+                else { mDraft.SetBonusCoins(initial, final); mError = null; }
+            }
+            if (apply)
+            {
+                var ratio = initial > 0 ? mDraft.GetBonusFinal() / initial : 1;
+                mDraft.SetBonusCurve(PPUnitGrowthTemplate.Create(mBonusTemplate, mDraft.CurveEndLevel, ratio));
+                GUI.changed = true;
+            }
+            else if (curveChanged)
+            {
+                try { mDraft.SetBonusCurve(curve); mError = null; }
+                catch (Exception error) { mError = error.Message; }
+            }
         }
 
         // 道を横に引き、ユニットの位置から射程と範囲を色の帯で出す。下の目盛りはほかのユニットの射程
@@ -758,8 +826,9 @@ namespace PPCore
             var view = KeepChanged(() => GUILayout.Toolbar(mParameterView, ParameterViews));
             RecordRect("parameterViewToolbar");
             EditorGUILayout.Space(4);
-            if (mParameterView == 1) DrawCompare();
-            else if (mParameterView == 2) DrawRanking();
+            if (mParameterView == CompareView) DrawCompare();
+            else if (mParameterView == RankingView) DrawRanking();
+            else if (mParameterView == LevelTableView) DrawLevelTable();
             else DrawParameters();
             if (view != mParameterView) { mParameterView = view; Repaint(); }
         }
@@ -774,34 +843,42 @@ namespace PPCore
             DrawExtraParameters();
         }
 
+        // 曲線の終点Lv・プレビューレベル・表示の上限Lv の 1 行。編集ビューとレベル別ビューで共有する
         private void DrawLevelRow()
         {
+            var displayMax = DisplayLevelMax(mDraft);
             EditorGUILayout.BeginHorizontal();
             var oldLabelWidth = EditorGUIUtility.labelWidth;
-            EditorGUIUtility.labelWidth = 70;
-            var max = EditorGUILayout.DelayedIntField("最大レベル", mDraft.MaxLevel, GUILayout.Width(150));
+            EditorGUIUtility.labelWidth = 76;
+            var end = EditorGUILayout.DelayedIntField(new GUIContent("曲線の終点Lv", "成長曲線を描く範囲。上限ではなく、これより上のレベルは最後の区間の傾きで延びる"), mDraft.CurveEndLevel, GUILayout.Width(150));
             EditorGUIUtility.labelWidth = 100;
             // プレビューレベルはドラッグ中に毎フレーム確定せず、離した時点で確定する（OnGUI末尾）
-            var preview = KeepChanged(() => EditorGUILayout.IntSlider("プレビューレベル", mDraft.PreviewLevel, 1, mDraft.MaxLevel));
+            var preview = KeepChanged(() => EditorGUILayout.IntSlider("プレビューレベル", mDraft.PreviewLevel, 1, displayMax));
             RecordRect("previewSlider", aSlider: true);
+            // 表示の上限はウィンドウの状態なので、下書きの変更として扱わない
+            EditorGUIUtility.labelWidth = 64;
+            var limit = KeepChanged(() => EditorGUILayout.DelayedIntField(new GUIContent("表示の上限", "スライダーとレベル別の表で扱うレベルの上限(ユニットには保存しない)"), displayMax, GUILayout.Width(120)));
+            var auto = KeepChanged(() => GUILayout.Toggle(mDisplayLevelMax <= 0, "自動", EditorStyles.miniButton, GUILayout.Width(40)));
             EditorGUIUtility.labelWidth = oldLabelWidth;
             EditorGUILayout.EndHorizontal();
             if (preview != mDraft.PreviewLevel) { mDraft.PreviewLevel = preview; mPreviewPending = true; }
-            if (max != mDraft.MaxLevel)
+            if (auto && mDisplayLevelMax > 0) { mDisplayLevelMax = 0; Repaint(); }
+            else if (limit != displayMax || (!auto && mDisplayLevelMax <= 0)) { mDisplayLevelMax = Mathf.Clamp(limit, 1, PPUnitCreationDraft.LevelLimit); Repaint(); }
+            if (end != mDraft.CurveEndLevel)
             {
-                try { mDraft.SetMaxLevel(max); mError = null; }
+                try { mDraft.SetCurveEndLevel(end); mError = null; }
                 catch (Exception error) { mError = error.Message; }
             }
         }
 
-        // 列: 能力 / 初期 / 終端 / 指定Lvの値 / テンプレート＋適用 / 成長曲線 / 基準値 / 会心率
+        // 列: 能力 / 初期 / 終点Lvの値 / 指定Lvの値 / テンプレート＋適用 / 成長曲線 / 基準値 / 会心率
         private void DrawStatTable()
         {
             var values = PPUnitStatComparer.Evaluate(mDraft.Unit, mDraft.PreviewLevel);
             EditorGUILayout.BeginHorizontal();
             GUILayout.Label("能力", EditorStyles.boldLabel, GUILayout.Width(NameWidth));
             GUILayout.Label("初期", EditorStyles.boldLabel, GUILayout.Width(CellWidth));
-            GUILayout.Label("終端", EditorStyles.boldLabel, GUILayout.Width(CellWidth));
+            GUILayout.Label("終点", EditorStyles.boldLabel, GUILayout.Width(CellWidth));
             GUILayout.Label("Lv" + mDraft.PreviewLevel, EditorStyles.boldLabel, GUILayout.Width(CellWidth));
             GUILayout.Label("テンプレート", EditorStyles.boldLabel, GUILayout.Width(CellWidth + ApplyWidth + 4));
             GUILayout.Label("成長曲線", EditorStyles.boldLabel, GUILayout.MinWidth(80), GUILayout.ExpandWidth(true));
@@ -815,8 +892,8 @@ namespace PPCore
                 GUILayout.Label(PPUnitCreationDraft.StatNames[i], GUILayout.Width(NameWidth));
                 var initial = EditorGUILayout.DelayedFloatField(mDraft.GetInitial(i), GUILayout.Width(CellWidth));
                 float final;
-                using (new EditorGUI.DisabledScope(mDraft.MaxLevel == 1))
-                    final = EditorGUILayout.DelayedFloatField(mDraft.MaxLevel == 1 ? initial : mDraft.GetFinal(i), GUILayout.Width(CellWidth));
+                using (new EditorGUI.DisabledScope(mDraft.CurveEndLevel == 1))
+                    final = EditorGUILayout.DelayedFloatField(mDraft.CurveEndLevel == 1 ? initial : mDraft.GetFinal(i), GUILayout.Width(CellWidth));
                 GUILayout.Label(values[i].ToString("G7"), GUILayout.Width(CellWidth));
                 // テンプレートの選択は適用ボタンを押すまで下書きを変えない
                 mTemplates[i] = KeepChanged(() => EditorGUILayout.Popup(mTemplates[index], PPUnitGrowthTemplate.Names, GUILayout.Width(CellWidth)));
@@ -830,13 +907,13 @@ namespace PPCore
                 EditorGUILayout.EndHorizontal();
                 if (initial != mDraft.GetInitial(i) || final != mDraft.GetFinal(i))
                 {
-                    if (!PPUnitCreationValidator.IsFinite(initial) || !PPUnitCreationValidator.IsFinite(final) || initial < 0 || final < initial || (initial == 0 && final != 0) || (mDraft.MaxLevel == 1 && initial != final))
-                        mError = "初期値・終端値が不正です。初期値0は終端0、最大レベル1は初期値と終端を同じにしてください。";
+                    if (!PPUnitCreationValidator.IsFinite(initial) || !PPUnitCreationValidator.IsFinite(final) || initial < 0 || final < initial || (initial == 0 && final != 0) || (mDraft.CurveEndLevel == 1 && initial != final))
+                        mError = "初期値・終点値が不正です。初期値0は終点0、曲線の終点Lv 1 は初期値と終点を同じにしてください。";
                     else { mDraft.SetStat(i, initial, final); mError = null; }
                 }
                 if (apply)
                 {
-                    mDraft.SetCurve(i, PPUnitGrowthTemplate.Create(mTemplates[i], mDraft.MaxLevel, mDraft.GetInitial(i) > 0 ? mDraft.GetFinal(i) / mDraft.GetInitial(i) : 1));
+                    mDraft.SetCurve(i, PPUnitGrowthTemplate.Create(mTemplates[i], mDraft.CurveEndLevel, mDraft.GetInitial(i) > 0 ? mDraft.GetFinal(i) / mDraft.GetInitial(i) : 1));
                     GUI.changed = true;
                 }
                 else if (curveChanged)
@@ -927,6 +1004,81 @@ namespace PPCore
             GUI.Label(new Rect(rect.x + 58, rect.y, Mathf.Max(60, rect.width - 348), rect.height), aName, aStyle);
             GUI.Label(new Rect(rect.xMax - 286, rect.y, 150, rect.height), aId, aStyle);
             GUI.Label(new Rect(rect.xMax - 132, rect.y, 130, rect.height), aValue, aStyle);
+        }
+
+        // レベル別ビュー。レベルごとに変わる値を表にし、プレビューレベルの行を強調して内訳を出す。終点Lv より上の行は延長として色を変える
+        private void DrawLevelTable()
+        {
+            using (new EditorGUI.DisabledScope(mDraft.IsCreated)) DrawLevelRow();
+            var unit = mDraft.Unit;
+            var end = mDraft.CurveEndLevel;
+            var preview = mDraft.PreviewLevel;
+            var max = DisplayLevelMax(mDraft);
+            var step = LevelTableStep(max);
+            Hint("Lv1〜Lv" + max + "(" + step + " 刻み。Lv1・終点・プレビューの行は必ず出す)。終点 Lv" + end + " より上(灰色の行)は最後の区間の傾きで延びる。"
+                + "秒間の火力は難易度の内訳と同じく基準の敵のまもりを引いた値(範囲攻撃は倍率込み)");
+            DrawLevelTableRow(EditorStyles.boldLabel, Color.clear, "Lv", PPUnitAbilityDefinition.NameHp, PPUnitAbilityDefinition.NameStrength, PPUnitAbilityDefinition.NameGuard,
+                PPUnitAbilityDefinition.NameAgility, PPUnitAbilityDefinition.NameDexterity, "会心率", "難易度", "ボーナスコイン", "秒間の火力");
+            var formula = PPRuntimeSettings.Current.Difficulty;
+            foreach (var level in LevelTableLevels(max, step, end, preview))
+            {
+                var stats = PPUnitStatComparer.Evaluate(unit, level);
+                var background = level == preview ? SelectedRowColor : level > end ? ExtendedRowColor : Color.clear;
+                DrawLevelTableRow(level == preview ? EditorStyles.boldLabel : EditorStyles.label, background, "Lv" + level,
+                    stats[0].ToString("0"), stats[1].ToString("0"), stats[2].ToString("0"), stats[3].ToString("0"), stats[4].ToString("0"),
+                    PPCriticalResolver.ToCriticalPercent(stats[4]).ToString("0.##") + "%", unit.EvaluateDifficultyPoint(level).ToString("0.0"),
+                    unit.EvaluateBonusCoinCount(level).ToString(), formula.Explain(unit, level).Firepower.ToString("0.0"));
+            }
+            EditorGUILayout.Space(6);
+            GroupLabel("Lv" + preview + " の内訳" + (preview > end ? "(終点 Lv" + end + " より上の延長)" : ""));
+            DrawLevelBreakdown(preview);
+        }
+
+        // 選んだレベルの、能力の倍率・難易度ポイント・ボーナスコイン・ノックバックの区切りの内訳
+        private void DrawLevelBreakdown(int aLevel)
+        {
+            var unit = mDraft.Unit;
+            var rates = Enumerable.Range(0, PPUnitCreationDraft.StatNames.Length)
+                .Select(aIndex => PPUnitCreationDraft.StatNames[aIndex] + " ×" + PPUnitDefinition.EvaluateGrowthRate(mDraft.GetCurve(aIndex), aLevel).ToString("0.###"));
+            EditorGUILayout.LabelField("能力の倍率", string.Join("・", rates));
+            var parts = PPRuntimeSettings.Current.Difficulty.Explain(unit, aLevel);
+            EditorGUILayout.LabelField("難易度ポイント", "耐久 " + parts.Durability.ToString("0.0") + " 回 × 秒間の火力 " + parts.Firepower.ToString("0.0") + " × 射程の分 " + parts.RangeFactor.ToString("0.00")
+                + " → √ = " + parts.Value.ToString("0.0") + " × 補正 " + unit.DifficultyScale.ToString("0.##") + " = " + unit.EvaluateDifficultyPoint(aLevel).ToString("0.0"));
+            var bonusRate = PPUnitDefinition.EvaluateGrowthRate(mDraft.GetBonusCurve(), aLevel);
+            EditorGUILayout.LabelField("ボーナスコイン", "Lv1 の " + unit.BonusCoinCount + " 枚 × 倍率 " + bonusRate.ToString("0.###") + " = " + (unit.BonusCoinCount * bonusRate).ToString("0.##")
+                + " → " + unit.EvaluateBonusCoinCount(aLevel) + " 枚(四捨五入)");
+            var hp = PPUnitStatComparer.Evaluate(unit, aLevel)[0];
+            var count = Mathf.Max(1, unit.KnockbackCount);
+            var lines = Enumerable.Range(1, count - 1).Select(aIndex => (hp * (count - aIndex) / count).ToString("0"));
+            EditorGUILayout.LabelField("ノックバックの区切り", count <= 1 ? "撃破時だけ" : "HP " + string.Join("・", lines) + " と撃破時(HP " + hp.ToString("0") + ")");
+        }
+
+        // 表の刻み。上限が 1 刻みで収まる行数以下なら 1、超えるなら目安の行数に収まる最小の候補(どれも足りなければ最大の候補)
+        private static int LevelTableStep(int aMax)
+        {
+            if (aMax <= LevelTableFullRows) return 1;
+            foreach (var step in LevelTableSteps)
+                if (aMax / step <= LevelTableTargetRows) return step;
+            return LevelTableSteps[LevelTableSteps.Length - 1];
+        }
+
+        // 表に出すレベル。Lv1・刻みごと・終点・プレビューを上限まで、重なりを除いて昇順に並べる
+        private static List<int> LevelTableLevels(int aMax, int aStep, int aEnd, int aPreview)
+        {
+            var levels = new SortedSet<int> { 1, aPreview };
+            for (var level = aStep; level <= aMax; level += aStep) levels.Add(level);
+            if (aEnd <= aMax) levels.Add(aEnd);
+            return levels.ToList();
+        }
+
+        // レベル別の表の 1 行。先頭はレベル、残りは同じ幅の列
+        private static void DrawLevelTableRow(GUIStyle aStyle, Color aBackground, params string[] aCells)
+        {
+            var rect = GUILayoutUtility.GetRect(0, 18, GUILayout.ExpandWidth(true));
+            if (aBackground.a > 0) EditorGUI.DrawRect(rect, aBackground);
+            GUI.Label(new Rect(rect.x + 4, rect.y, LevelColumnWidth, rect.height), aCells[0], aStyle);
+            var width = Mathf.Max(CellWidth, (rect.width - LevelColumnWidth - 8) / (aCells.Length - 1));
+            for (var i = 1; i < aCells.Length; i++) GUI.Label(new Rect(rect.x + 4 + LevelColumnWidth + width * (i - 1), rect.y, width, rect.height), aCells[i], aStyle);
         }
 
         // 能力ごとに系列の縦棒を並べる。高さは基準値で正規化し、基準超過は上端で止めて赤線で示す
