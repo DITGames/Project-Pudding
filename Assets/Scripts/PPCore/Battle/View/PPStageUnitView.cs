@@ -73,10 +73,24 @@ namespace PPCore
         /* プロパティ */
 
         public BattleUnit BattleUnit => mBattleUnit;
+        // 透明な余白を除いた絵の高さ(道の距離と同じ単位)
+        public float SpriteHeight => mSpriteHeight;
         // 撃破の動きが終わるまでの秒数
         public float DefeatDuration => mDefeatDuration;
 
         /* static 関数 */
+
+        // 絵を左右反転して出すか。元の絵は左向きのため、右を向く味方だけ反転する
+        public static bool IsFlipped(BattleSide aSide) => aSide == BattleSide.Ally;
+
+        // 透明な余白を除いた高さが aHeight になる倍率と、足元を立ち位置に合わせるために持ち上げる量を求める
+        public static float GetSpriteScale(Sprite aSprite, float aHeight, out float aLift)
+        {
+            GetVisibleRange(aSprite, out float minY, out float maxY);
+            float scale = aHeight / Mathf.Max(0.0001f, maxY - minY);
+            aLift = -minY * scale;
+            return scale;
+        }
 
         // 描画順の値を求める。優先度が大きいほど、同じ優先度なら出た順が後ほど手前になる
         public static int GetSortingOrder(int aPriority, int aSpawnIndex)
@@ -165,17 +179,12 @@ namespace PPCore
                 CustomConsole.CustomConsoleLog.Warning("Battle", $"{aUnit.UnitId} の絵が見つからないため、絵なしで表示します。ユニットの見た目定義に立ち絵かアイコンを設定してください", this);
             }
             mSpriteRenderer.sprite = sprite;
-            // 元の絵は左向きのため、右を向く味方だけ反転する
-            mSpriteRenderer.flipX = aSide == BattleSide.Ally;
+            mSpriteRenderer.flipX = IsFlipped(aSide);
 
             if (sprite != null)
             {
-                // 画像の余白を除いた、絵が描かれている範囲の高さで大きさを決める
-                GetVisibleRange(sprite, out float minY, out float maxY);
-                float scale = mSpriteHeight / Mathf.Max(0.0001f, maxY - minY);
-                mSpriteRenderer.transform.localScale = Vector3.one * scale;
-                // 絵の下端が立ち位置に来るよう持ち上げる
-                mSpriteBasePosition = new Vector3(0f, -minY * scale, 0f);
+                mSpriteRenderer.transform.localScale = Vector3.one * GetSpriteScale(sprite, mSpriteHeight, out float lift);
+                mSpriteBasePosition = new Vector3(0f, lift, 0f);
             }
             if (aVisual != null) mSpriteBasePosition += aVisual.SpawnOffset;
             mSpriteRenderer.transform.localPosition = mSpriteBasePosition;

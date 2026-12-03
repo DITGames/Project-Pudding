@@ -255,12 +255,16 @@ namespace PPCore
             return nearest;
         }
 
+        // お互いの体の端のすき間が攻撃範囲に入っているか。ユニット作成ウィンドウの図も同じ判定を使う
+        public static bool IsGapInRange(float aGap, float aStart, float aEnd)
+            => aGap >= aStart - CompareEpsilon && aGap <= aEnd + CompareEpsilon;
+
         // 生きた敵が攻撃範囲にいれば、そのすき間と true を返す
         private static bool TryGetGapInRange(PPFieldUnit aSelf, PPFieldUnit aOther, out float aGap)
         {
             aGap = 0f;
             return IsLivingEnemy(aSelf, aOther) && TryGetGap(aSelf, aOther, out aGap)
-                && aGap >= aSelf.AttackRangeStart - CompareEpsilon && aGap <= aSelf.AttackRangeEnd + CompareEpsilon;
+                && IsGapInRange(aGap, aSelf.AttackRangeStart, aSelf.AttackRangeEnd);
         }
 
         private static bool IsLivingEnemy(PPFieldUnit aSelf, PPFieldUnit aOther) => aOther.Side != aSelf.Side && aOther.Unit.IsAlive;

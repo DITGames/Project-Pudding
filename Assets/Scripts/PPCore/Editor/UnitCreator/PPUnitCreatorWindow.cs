@@ -101,10 +101,18 @@ namespace PPCore
         private const int SourceDifferenceLines = 20;
         // 攻撃のタイミングの図に出す秒数
         private const float TimelineSeconds = 6f;
-        // 道の図の高さと、距離の目盛りの間隔の目安(ピクセル)
-        private const float LaneHeight = 160;
+        // 道の図の高さ・地面までの高さ・絵に使う高さ・左右の余白と、距離の目盛りの間隔の目安(ピクセル)
+        private const float LaneHeight = 250;
+        private const float LaneGroundY = 136;
+        private const float LaneSpriteHeight = 116;
+        private const float LaneSidePadding = 60;
+        // 道の上の絵の大きさは、バトル画面で使うプレハブの「絵の高さ」に合わせる
+        private const string StageUnitPrefabPath = "Assets/Prefab/Battle/PR_StageUnitView.prefab";
+        // 敵として並べるユニットの選択肢のうち、ユニットの一覧より前に置くもの
+        private static readonly string[] OpponentHeads = { "なし", "自分自身(編集中の値)" };
         private const float LaneTickPixels = 40f;
         private static readonly Color RangeColor = new(0.31f, 0.64f, 0.88f, 0.75f);
+        private static readonly Color OpponentColor = new(0.88f, 0.4f, 0.4f, 0.75f);
         private static readonly Color AreaColor = new(0.88f, 0.7f, 0.31f, 0.6f);
         private static readonly Color HitColor = new(0.88f, 0.7f, 0.31f, 1f);
         // レベル別の表。表示の上限Lv の自動の最低値、1 刻みで並べる行数の上限、刻みを広げるときの目安の行数と候補
@@ -127,6 +135,11 @@ namespace PPCore
         [Label("ランキングの評価レベル")][SerializeField] private int mRankingEvalLevel = int.MaxValue;
         // スライダーとレベル別の表で扱うレベルの上限。0 なら自動(曲線の終点Lv × 2 と 20 の大きい方)。ユニットには保存しない
         [Label("表示の上限レベル")][SerializeField] private int mDisplayLevelMax;
+        // 道の図に敵として並べるユニットと、体の端どうしの距離(負なら自分の攻撃範囲の終わりに合わせる)。ユニットには保存しない
+        [Label("敵として並べるユニット")][SerializeField] private PPUnitDefinition mOpponent;
+        [Label("敵として自分自身を並べる")][SerializeField] private bool mOpponentIsSelf;
+        [Label("敵との距離")][SerializeField] private float mOpponentGap = -1f;
+        [Label("敵との距離を決めた下書き")][SerializeField] private string mOpponentGapDraftId;
 
         /* 状態 */
 
@@ -138,6 +151,9 @@ namespace PPCore
         [Label("保存していない変更")][SerializeField] private bool mHasUnsavedEdits;
         // 一覧に出すアイコン。プロジェクトが変わったら作り直す
         [NonSerialized] private readonly Dictionary<PPUnitDefinition, Sprite> mIconCache = new();
+        // 道の図に出すユニットの見た目の定義と、バトル画面での絵の高さ。プロジェクトが変わったら作り直す
+        [NonSerialized] private readonly Dictionary<PPUnitDefinition, PPUnitVisualDefinition> mVisualCache = new();
+        [NonSerialized] private float mStageSpriteHeight;
         private readonly int[] mTemplates = new int[PPUnitCreationDraft.StatNames.Length];
         private int mBonusTemplate;
         private readonly bool[] mSeries = { true, true, true };
@@ -257,7 +273,7 @@ namespace PPCore
 
         /* 操作 */
 
-        private void Invalidate() { mValidatedRevision = -1; mUnits = null; mFieldLengths = null; mIconCache.Clear(); Repaint(); }
+        private void Invalidate() { mValidatedRevision = -1; mUnits = null; mFieldLengths = null; mIconCache.Clear(); mVisualCache.Clear(); mStageSpriteHeight = 0f; Repaint(); }
 
         // 保存していない変更があれば、捨てて切り替えてよいかを確かめる。切り替えてよければ true
         private bool ConfirmDiscard()
@@ -596,8 +612,9 @@ namespace PPCore
             using (new EditorGUILayout.VerticalScope())
             {
                 GroupLabel("道の上の見え方(実寸。目盛りは体の端からの道の距離)");
+                DrawLaneOpponent();
                 DrawLane(GUILayoutUtility.GetRect(300, LaneHeight, GUILayout.ExpandWidth(true)), mDraft.Unit);
-                Hint("左端が立ち位置、0 が体の端(攻撃範囲の始点)。下の印はほかのユニットの攻撃範囲の終わり(体の端から)");
+                Hint("バトル画面で味方として出したときの向きで描く。0 が自分の体の端(攻撃範囲の始点)。下の印はほかのユニットの攻撃範囲の終わり(体の端から)");
                 EditorGUILayout.Space(6);
                 GroupLabel("攻撃のタイミング(最初の " + TimelineSeconds.ToString("0") + " 秒)");
                 DrawTimeline(GUILayoutUtility.GetRect(300, 52, GUILayout.ExpandWidth(true)), mDraft.Unit.AttackCastTime, mDraft.Unit.AttackCycle,
@@ -713,31 +730,102 @@ namespace PPCore
             }
         }
 
-        // 道を横に引き、体と攻撃範囲を実際の距離の比で描く。目盛りは体の端を 0 とした道の距離。攻撃できない手前は薄く塗る
+        // 敵として並べるユニットと、体の端どうしの距離を選び、その距離でお互いが攻撃できるかを書く
+        // 選んでいないときも欄の数は変えず、触れないようにする
+        private void DrawLaneOpponent()
+        {
+            mUnits ??= PPUnitStatComparer.FindUnits();
+            var units = mUnits.Where(aUnit => aUnit != null).ToList();
+            if (mOpponentGapDraftId != mDraftId) { mOpponentGapDraftId = mDraftId; mOpponentGap = -1f; }
+
+            // 名前に / があると選択肢が階層になるため、似た字に置き換える
+            var names = OpponentHeads.Concat(units.Select(aUnit => aUnit.DisplayName.Replace('/', '／') + (aUnit == mDraft.Source ? "(保存済みの値)" : ""))).Select(aName => new GUIContent(aName)).ToArray();
+            int index = mOpponentIsSelf ? 1 : mOpponent != null ? units.IndexOf(mOpponent) + OpponentHeads.Length : 0;
+            if (!mOpponentIsSelf && index == OpponentHeads.Length - 1) index = 0;
+            int selected = KeepChanged(() => EditorGUILayout.Popup(new GUIContent("敵として並べる", "表示だけに使い、ユニットや下書きには保存しない"), index, names));
+            if (selected != index)
+            {
+                mOpponentIsSelf = selected == 1;
+                mOpponent = selected >= OpponentHeads.Length ? units[selected - OpponentHeads.Length] : null;
+                mOpponentGap = -1f;
+                Repaint();
+            }
+
+            var opponent = Opponent;
+            float gap = OpponentGap;
+            using (new EditorGUI.DisabledScope(opponent == null))
+            using (new EditorGUILayout.HorizontalScope())
+            {
+                float value = KeepChanged(() => EditorGUILayout.Slider(new GUIContent("体の端どうしの距離", "道の距離。0 で体が触れる"), gap, 0f, LaneFarthest(mDraft.Unit)));
+                if (!Mathf.Approximately(value, gap)) { mOpponentGap = value; Repaint(); }
+                bool reset = KeepChanged(() => GUILayout.Button(new GUIContent("範囲の終わり", "自分の攻撃範囲の終わりの距離に合わせる"), EditorStyles.miniButton, GUILayout.Width(84)));
+                if (reset) { mOpponentGap = -1f; GUI.FocusControl(null); Repaint(); }
+            }
+            gap = OpponentGap;
+            EditorGUILayout.LabelField("自分の攻撃", opponent != null ? DescribeReach(mDraft.Unit, gap) : "敵を選ぶと、この距離で攻撃できるかを出す");
+            EditorGUILayout.LabelField("相手の攻撃", opponent != null ? DescribeReach(opponent, gap) : "―");
+        }
+
+        // 敵として並べるユニット。選んでいなければ null
+        private PPUnitDefinition Opponent => mOpponentIsSelf ? mDraft.Unit : mOpponent;
+
+        // 敵との体の端どうしの距離。決めていなければ自分の攻撃範囲の終わり
+        private float OpponentGap => mOpponentGap >= 0f ? Mathf.Min(mOpponentGap, LaneFarthest(mDraft.Unit)) : mDraft.Unit.AttackRangeEnd;
+
+        // その距離で攻撃できるかと、できない理由。判定はバトルの道と同じものを使う
+        private static string DescribeReach(PPUnitDefinition aUnit, float aGap)
+        {
+            string range = "攻撃範囲 " + PPUnitDisplay.RangeText(aUnit);
+            if (PPBattleFieldState.IsGapInRange(aGap, aUnit.AttackRangeStart, aUnit.AttackRangeEnd)) return "攻撃できる(" + range + ")";
+            return aGap < aUnit.AttackRangeStart
+                ? "攻撃できない(" + range + "。近すぎる: あと " + (aUnit.AttackRangeStart - aGap).ToString("0.##") + " 離れると届く)"
+                : "攻撃できない(" + range + "。遠すぎる: あと " + (aGap - aUnit.AttackRangeEnd).ToString("0.##") + " 近づくと届く)";
+        }
+
+        // 図に収める、体の端からの最も遠い距離。敵を動かしても縮尺が変わらないよう、選んだ距離には左右されない
+        private float LaneFarthest(PPUnitDefinition aUnit)
+        {
+            mUnits ??= PPUnitStatComparer.FindUnits();
+            float farthest = mUnits.Where(aOther => aOther != null).Select(aOther => aOther.AttackRangeEnd).DefaultIfEmpty(1f).Max();
+            return Mathf.Max(0.1f, Mathf.Max(aUnit.AttackRangeEnd, farthest) * 1.15f);
+        }
+
+        // 道を横に引き、味方として出した自分と選んだ敵の絵・体・攻撃範囲を、実際の距離の比とバトル画面の向きで描く
+        // 目盛りは自分の体の端を 0 とした道の距離。攻撃できない手前は薄く塗る。敵の攻撃範囲は自分の下の段に、左へ伸びる帯で出す
         private void DrawLane(Rect aRect, PPUnitDefinition aUnit)
         {
             if (Event.current.type != EventType.Repaint) return;
             EditorGUI.DrawRect(aRect, new Color(0, 0, 0, 0.2f));
             mUnits ??= PPUnitStatComparer.FindUnits();
+            var opponent = Opponent;
+            float gap = OpponentGap;
             float body = aUnit.BodyRadius;
-            float farthest = Mathf.Max(aUnit.AttackRangeEnd, mUnits.Where(aOther => aOther != null).Select(aOther => aOther.AttackRangeEnd).DefaultIfEmpty(1f).Max());
-            float maxDistance = body + farthest * 1.15f;
-            var lane = new Rect(aRect.x + 50, aRect.y + 70, aRect.width - 70, 5);
-            float scale = lane.width / Mathf.Max(0.1f, maxDistance);
+            float length = body + LaneFarthest(aUnit) + (opponent != null ? opponent.BodyRadius * 2f : 0f);
+            var lane = new Rect(LaneSidePadding, LaneGroundY, aRect.width - LaneSidePadding * 2f, 5);
+            // 絵も同じ縮尺で描くため、絵の高さにも収まる縮尺にする
+            float scale = Mathf.Min(lane.width / length, LaneSpriteHeight / StageSpriteHeight);
             float front = lane.x + body * scale;
-            EditorGUI.DrawRect(lane, new Color(0.45f, 0.45f, 0.45f));
-            DrawIcon(new Rect(lane.x - 14, lane.y - 62, 28, 28), mDraft.Icon);
-            if (body > 0f)
+
+            // 大きい絵が図の外へはみ出さないように切る
+            GUI.BeginClip(aRect);
+            EditorGUI.DrawRect(new Rect(0, lane.y, aRect.width, lane.height), new Color(0.45f, 0.45f, 0.45f));
+            if (opponent != null)
             {
-                var bodyRect = new Rect(lane.x, lane.y - 28, body * scale, 16);
-                EditorGUI.DrawRect(bodyRect, new Color(0.6f, 0.6f, 0.6f, 0.5f));
-                GUI.Label(new Rect(bodyRect.x, bodyRect.y, Mathf.Max(80f, bodyRect.width), 16), " 体 " + body.ToString("0.##"), EditorStyles.miniLabel);
+                float enemyFront = front + gap * scale;
+                float enemyX = enemyFront + opponent.BodyRadius * scale;
+                var visual = StageVisual(mOpponentIsSelf ? mDraft.Source : opponent);
+                var sprite = mOpponentIsSelf ? DraftStageSprite : StageSprite(visual);
+                DrawStageSprite(enemyX, lane.y, scale, sprite, visual, BattleSide.Enemy);
+                DrawLaneRange(lane.yMax + 39, enemyX, -1f, scale, opponent, "敵 ", OpponentColor, aRect.width);
+                // 体の端どうしの距離
+                EditorGUI.DrawRect(new Rect(front, lane.y - 6, gap * scale, 2), Color.white);
+                EditorGUI.DrawRect(new Rect(front, lane.y - 10, 1, 10), Color.white);
+                EditorGUI.DrawRect(new Rect(enemyFront, lane.y - 10, 1, 10), Color.white);
+                var gapLabel = new GUIStyle(EditorStyles.miniBoldLabel) { alignment = TextAnchor.LowerCenter };
+                GUI.Label(new Rect(front + gap * scale * 0.5f - 40, lane.y - 25, 80, 18), gap.ToString("0.##"), gapLabel);
             }
-            if (aUnit.AttackRangeStart > 0f) EditorGUI.DrawRect(new Rect(front, lane.y - 28, aUnit.AttackRangeStart * scale, 16), new Color(1f, 1f, 1f, 0.08f));
-            var rangeRect = new Rect(front + aUnit.AttackRangeStart * scale, lane.y - 28, aUnit.AttackRangeLength * scale, 16);
-            EditorGUI.DrawRect(rangeRect, aUnit.IsAreaAttack ? AreaColor : RangeColor);
-            // 帯が短いと文字が体や右端に重なるため、帯の上に右端からはみ出さないように出す
-            GUI.Label(new Rect(Mathf.Min(rangeRect.x, lane.xMax - 120f), rangeRect.y - 16, 120f, 16), PPUnitDisplay.RangeTypeText(aUnit) + " " + PPUnitDisplay.RangeText(aUnit), EditorStyles.miniBoldLabel);
+            DrawStageSprite(lane.x, lane.y, scale, DraftStageSprite, StageVisual(mDraft.Source), BattleSide.Ally);
+            DrawLaneRange(lane.yMax + 21, lane.x, 1f, scale, aUnit, "自分 ", aUnit.IsAreaAttack ? AreaColor : RangeColor, aRect.width);
             DrawLaneTicks(lane, front, scale);
             var centered = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperCenter };
             // 近い値の名前が重ならないよう、2 段に分けて書く
@@ -746,12 +834,78 @@ namespace PPCore
             {
                 if (unit == null || unit == mDraft.Source) continue;
                 float x = front + unit.AttackRangeEnd * scale;
-                EditorGUI.DrawRect(new Rect(x, lane.yMax + 24, 1, 8), new Color(0.75f, 0.75f, 0.75f));
-                GUI.Label(new Rect(x - 40, lane.yMax + 32 + row * 13, 80, 14), unit.DisplayName + " " + unit.AttackRangeEnd.ToString("0.##"), centered);
+                EditorGUI.DrawRect(new Rect(x, lane.yMax + 57, 1, 6), new Color(0.75f, 0.75f, 0.75f));
+                GUI.Label(new Rect(x - 40, lane.yMax + 62 + row * 12, 80, 14), unit.DisplayName + " " + unit.AttackRangeEnd.ToString("0.##"), centered);
                 row = 1 - row;
             }
-            GUI.Label(new Rect(aRect.x + 4, aRect.yMax - 16, 120, 14), "← 味方拠点", EditorStyles.miniLabel);
-            GUI.Label(new Rect(aRect.xMax - 90, aRect.yMax - 16, 86, 14), "敵の方向 →", new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperRight });
+            GUI.Label(new Rect(4, aRect.height - 16, 120, 14), "← 味方拠点", EditorStyles.miniLabel);
+            GUI.Label(new Rect(aRect.width - 124, aRect.height - 16, 120, 14), "敵拠点 →", new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperRight });
+            GUI.EndClip();
+        }
+
+        // 立ち位置 aX から、体(灰)・攻撃できない手前(薄い白)・攻撃範囲(aColor)の帯を向いている方へ伸ばす。文字は帯の先に、図からはみ出さないように出す
+        private static void DrawLaneRange(float aY, float aX, float aDirection, float aScale, PPUnitDefinition aUnit, string aLead, Color aColor, float aWidth)
+        {
+            float body = aUnit.BodyRadius * aScale;
+            float front = aX + body * aDirection;
+            float start = front + aUnit.AttackRangeStart * aScale * aDirection;
+            float end = front + aUnit.AttackRangeEnd * aScale * aDirection;
+            EditorGUI.DrawRect(new Rect(aX - body, aY, body * 2f, 14), new Color(0.6f, 0.6f, 0.6f, 0.5f));
+            EditorGUI.DrawRect(new Rect(Mathf.Min(front, start), aY, Mathf.Abs(start - front), 14), new Color(1f, 1f, 1f, 0.08f));
+            EditorGUI.DrawRect(new Rect(Mathf.Min(start, end), aY, Mathf.Abs(end - start), 14), aColor);
+            var content = new GUIContent(aLead + "体 " + aUnit.BodyRadius.ToString("0.##") + "・" + PPUnitDisplay.RangeTypeText(aUnit) + " " + PPUnitDisplay.RangeText(aUnit));
+            float width = EditorStyles.miniLabel.CalcSize(content).x;
+            float x = aDirection > 0f ? end + 4 : end - 4 - width;
+            // 左に置けなければ、帯と重ならないよう体の右へ置く
+            if (x < 2f) x = aX + body + 4;
+            GUI.Label(new Rect(Mathf.Clamp(x, 2f, Mathf.Max(2f, aWidth - width - 2f)), aY - 1, width, 16), content, EditorStyles.miniLabel);
+        }
+
+        // 立ち位置を足元にして、バトル画面の道と同じ大きさ・向き・位置の補正で絵を描く。絵が無ければ灰色の四角
+        private void DrawStageSprite(float aX, float aGroundY, float aScale, Sprite aSprite, PPUnitVisualDefinition aVisual, BattleSide aSide)
+        {
+            if (aSprite == null || aSprite.texture == null)
+            {
+                float size = StageSpriteHeight * aScale;
+                EditorGUI.DrawRect(new Rect(aX - size * 0.25f, aGroundY - size, size * 0.5f, size), new Color(0.6f, 0.6f, 0.6f, 0.3f));
+                return;
+            }
+            float pixel = PPStageUnitView.GetSpriteScale(aSprite, StageSpriteHeight, out float lift) * aScale / aSprite.pixelsPerUnit;
+            var offset = aVisual != null ? aVisual.SpawnOffset : Vector3.zero;
+            bool flipped = PPStageUnitView.IsFlipped(aSide);
+            var source = aSprite.rect;
+            float left = flipped ? source.width - aSprite.pivot.x : aSprite.pivot.x;
+            float footY = aGroundY - (lift + offset.y) * aScale;
+            var rect = new Rect(aX + offset.x * aScale - left * pixel, footY - (source.height - aSprite.pivot.y) * pixel, source.width * pixel, source.height * pixel);
+            var texture = aSprite.texture;
+            var coords = new Rect(source.x / texture.width, source.y / texture.height, source.width / texture.width, source.height / texture.height);
+            if (flipped) { coords.x += coords.width; coords.width = -coords.width; }
+            GUI.DrawTextureWithTexCoords(rect, texture, coords);
+        }
+
+        // バトル画面の道の上の絵の高さ(道の距離)
+        private float StageSpriteHeight
+        {
+            get
+            {
+                if (mStageSpriteHeight > 0f) return mStageSpriteHeight;
+                var view = AssetDatabase.LoadAssetAtPath<PPStageUnitView>(StageUnitPrefabPath);
+                mStageSpriteHeight = view != null ? view.SpriteHeight : 3.2f;
+                return mStageSpriteHeight;
+            }
+        }
+
+        // 編集中のユニットを道に出したときの絵。バトル画面と同じく立ち絵を優先する
+        private Sprite DraftStageSprite => mDraft.Portrait != null ? mDraft.Portrait : mDraft.Icon;
+
+        private static Sprite StageSprite(PPUnitVisualDefinition aVisual)
+            => aVisual == null ? null : aVisual.UnitPortrait != null ? aVisual.UnitPortrait : aVisual.UnitIcon;
+
+        private PPUnitVisualDefinition StageVisual(PPUnitDefinition aUnit)
+        {
+            if (aUnit == null || string.IsNullOrEmpty(aUnit.UnitId)) return null;
+            if (!mVisualCache.TryGetValue(aUnit, out var visual)) mVisualCache[aUnit] = visual = PPUnitCreationDraft.FindVisuals(aUnit.UnitId).FirstOrDefault();
+            return visual;
         }
 
         // 体の端を 0 とした道の距離の目盛りを、重ならない間隔で道の下に付ける
