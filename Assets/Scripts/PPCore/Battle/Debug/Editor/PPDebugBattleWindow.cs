@@ -67,7 +67,7 @@ namespace PPCore
     }
 
     // 味方を並べ(最大 PPPartyFactory.MaxMembers 体)、バトル定義を選んで「バトル開始」でその内容の S_Battle を Play する
-    // バトルの道の目盛りもここで切り替える。設定は ScriptableObject ではなくこの PC だけ(EditorPrefs)に残し、Git の競合を起こさない
+    // バトルの道の目盛りと拠点の判定もここで切り替える。設定は ScriptableObject ではなくこの PC だけ(EditorPrefs)に残し、Git の競合を起こさない
     public class PPDebugBattleWindow : EditorWindow
     {
         /* 定数 */
@@ -164,7 +164,7 @@ namespace PPCore
             EditorGUI.indentLevel--;
         }
 
-        // バトルの道の目盛りの表示と間隔。マップから始めたバトルにも効き、Play 中に変えるとすぐ反映する
+        // バトルの道の目盛りの表示と間隔・拠点の判定の表示。マップから始めたバトルにも効き、Play 中に変えるとすぐ反映する
         private static void DrawRuler()
         {
             EditorGUILayout.LabelField("道の目盛り(Editor だけ)", EditorStyles.boldLabel);
@@ -176,8 +176,10 @@ namespace PPCore
             {
                 interval = EditorGUILayout.DelayedFloatField(new GUIContent("間隔(道の距離)", $"{PPBattleFieldRuler.MinInterval} 以上。それより小さい値は受け付けない"), interval);
             }
+            bool isBaseLineVisible = EditorGUILayout.Toggle(new GUIContent("拠点の判定を出す", "相手がその拠点への距離を測る線を出す。体の端から線までが攻撃範囲の終わり以下なら拠点へ攻撃でき、立ち位置は線を越えない"), PPBattleFieldRuler.IsBaseLineVisible);
             if (EditorGUI.EndChangeCheck())
             {
+                PPBattleFieldRuler.IsBaseLineVisible = isBaseLineVisible;
                 PPBattleFieldRuler.IsVisible = isVisible;
                 PPBattleFieldRuler.Interval = interval;
                 UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
