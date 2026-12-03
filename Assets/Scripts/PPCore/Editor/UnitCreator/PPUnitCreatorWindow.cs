@@ -872,7 +872,7 @@ namespace PPCore
             }
         }
 
-        // 列: 能力 / 初期 / 終点Lvの値 / 指定Lvの値 / テンプレート＋適用 / 成長曲線 / 基準値 / 会心率
+        // 列: 能力 / 初期 / 終点Lvの値 / 指定Lvの値 / テンプレート＋適用 / 成長曲線 / 基準値
         private void DrawStatTable()
         {
             var values = PPUnitStatComparer.Evaluate(mDraft.Unit, mDraft.PreviewLevel);
@@ -884,7 +884,6 @@ namespace PPCore
             GUILayout.Label("テンプレート", EditorStyles.boldLabel, GUILayout.Width(CellWidth + ApplyWidth + 4));
             GUILayout.Label("成長曲線", EditorStyles.boldLabel, GUILayout.MinWidth(80), GUILayout.ExpandWidth(true));
             GUILayout.Label("基準値", EditorStyles.boldLabel, GUILayout.Width(CellWidth));
-            GUILayout.Label("会心率", EditorStyles.boldLabel, GUILayout.Width(CellWidth));
             EditorGUILayout.EndHorizontal();
             for (var i = 0; i < PPUnitCreationDraft.StatNames.Length; i++)
             {
@@ -903,8 +902,6 @@ namespace PPCore
                 var curve = EditorGUILayout.CurveField(mDraft.GetCurve(i), GUILayout.MinWidth(80), GUILayout.ExpandWidth(true));
                 var curveChanged = EditorGUI.EndChangeCheck();
                 mDraft.Scales[i] = EditorGUILayout.FloatField(mDraft.Scales[i], GUILayout.Width(CellWidth));
-                // 会心率（補正なし）はきようさの行だけに出す
-                GUILayout.Label(i == PPUnitCreationDraft.StatNames.Length - 1 ? PPCriticalResolver.ToCriticalPercent(values[i]).ToString("0.##") + "%" : "", GUILayout.Width(CellWidth));
                 EditorGUILayout.EndHorizontal();
                 if (initial != mDraft.GetInitial(i) || final != mDraft.GetFinal(i))
                 {
@@ -1020,7 +1017,7 @@ namespace PPCore
             Hint("Lv1〜Lv" + max + "(" + step + " 刻み。Lv1・終点・プレビューの行は必ず出す)。終点 Lv" + end + " より上(灰色の行)は最後の区間の傾きで延びる。"
                 + "秒間の火力は難易度の内訳と同じく基準の敵のまもりを引いた値(範囲攻撃は倍率込み)");
             DrawLevelTableRow(EditorStyles.boldLabel, Color.clear, "Lv", PPUnitAbilityDefinition.NameHp, PPUnitAbilityDefinition.NameStrength, PPUnitAbilityDefinition.NameGuard,
-                PPUnitAbilityDefinition.NameAgility, PPUnitAbilityDefinition.NameDexterity, "会心率", "難易度", "ボーナスコイン", "秒間の火力");
+                PPUnitAbilityDefinition.NameAgility, PPUnitAbilityDefinition.NameDexterity, "難易度", "ボーナスコイン", "秒間の火力");
             var formula = PPRuntimeSettings.Current.Difficulty;
             foreach (var level in LevelTableLevels(max, step, end, preview))
             {
@@ -1028,7 +1025,7 @@ namespace PPCore
                 var background = level == preview ? SelectedRowColor : level > end ? ExtendedRowColor : Color.clear;
                 DrawLevelTableRow(level == preview ? EditorStyles.boldLabel : EditorStyles.label, background, "Lv" + level,
                     stats[0].ToString("0"), stats[1].ToString("0"), stats[2].ToString("0"), stats[3].ToString("0"), stats[4].ToString("0"),
-                    PPCriticalResolver.ToCriticalPercent(stats[4]).ToString("0.##") + "%", unit.EvaluateDifficultyPoint(level).ToString("0.0"),
+                    unit.EvaluateDifficultyPoint(level).ToString("0.0"),
                     unit.EvaluateBonusCoinCount(level).ToString(), formula.Explain(unit, level).Firepower.ToString("0.0"));
             }
             EditorGUILayout.Space(6);

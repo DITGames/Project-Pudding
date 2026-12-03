@@ -98,7 +98,7 @@ namespace PPCore
         MaxHpBuff = 1 << 22,
         MaxHpDebuff = 1 << 23,
         // bit 24〜27 はアセットに残った値と衝突させないため欠番にしている
-        // きようさ（会心率の元）の増減。会心率アップ・ダウンはこの分類を使う
+        // きようさの増減
         DexterityBuff = 1 << 28,
         DexterityDebuff = 1 << 29,
 

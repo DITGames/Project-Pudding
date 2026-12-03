@@ -140,7 +140,7 @@ namespace PPCore
         // aInfo : 確定したダメージ情報
         private static void HandleDamageResolved(DamageInfo aInfo)
         {
-            if (aInfo.IsMiss || aInfo.IsNullified || aInfo.Amount <= 0f)
+            if (aInfo.IsNullified || aInfo.Amount <= 0f)
                 return;
 
             string reason = ResolveDamageReason(aInfo.Reason);

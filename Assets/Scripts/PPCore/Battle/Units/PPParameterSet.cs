@@ -93,12 +93,12 @@ namespace PPCore
     {
         /* 定数 */
 
-        // きようさのパラメータ ID。会心率の算出に使う
+        // きようさのパラメータ ID
         public static readonly string ParameterIdDexterity = "Dexterity";
 
         /* 状態 */
 
-        // きようさ。会心率(%) = 現在値 × 0.25 で求める（PPCriticalResolver 参照）
+        // きようさ
         // Parameter で持つことで、既存のパラメータ変動エフェクトから ID 指定でバフ・デバフを掛けられる
         public Parameter Dexterity { get; }
         // ID から引くための登録テーブル。値はプロパティ側と同じ実体を指す

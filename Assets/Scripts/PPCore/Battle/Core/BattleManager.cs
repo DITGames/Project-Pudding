@@ -286,7 +286,7 @@ namespace PPCore
         // ノックバック付きの攻撃が当たったら、確率で相手を押し戻す。撃破した相手は撃破時の押し戻しに任せる
         protected virtual void HandleFieldDamageResolved(DamageInfo aInfo)
         {
-            if (Context?.Field == null || aInfo.IsMiss || aInfo.IsNullified || aInfo.Amount <= 0f) return;
+            if (Context?.Field == null || aInfo.IsNullified || aInfo.Amount <= 0f) return;
             if (aInfo.Reason is not AttackDamageReason || aInfo.Target == null || !aInfo.Target.IsAlive) return;
             if (aInfo.Source?.SourceDefinition is not PPUnitDefinition definition || !definition.HasAttackKnockback) return;
 

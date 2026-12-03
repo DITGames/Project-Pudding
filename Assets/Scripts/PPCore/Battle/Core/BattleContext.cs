@@ -30,7 +30,7 @@ namespace PPCore
     }
 
     // 1 バトル分の状態（両パーティ・ルール・時計・報酬・環境）を保持するコンテキスト
-    // ターゲット解決と命中判定の入口も兼ねる
+    // ターゲット解決の入口も兼ねる
     public class BattleContext
     {
         /* 状態 */
@@ -43,7 +43,7 @@ namespace PPCore
         public BattleReward Reward { get; set; } = new();
         // 戦闘環境
         public BattleEnvironment Environment { get; set; } = new();
-        // 命中・クリティカル・乱数・ターゲットフィルタなどの差し替え可能なルール一式
+        // 乱数・ターゲットフィルタなどの差し替え可能なルール一式
         public BattleRules Rules { get; set; } = new BattleRules();
         // 逃走要求フラグ。DefaultBattleResultChecker がこれを見て逃走終了と判定する
         public bool EscapeRequested { get; set; }
@@ -75,18 +75,6 @@ namespace PPCore
             foreach (var filter in Rules.TargetFilters)
                 result = filter.Filter(aSource, result, this);
             return result;
-        }
-
-        // 命中判定を行い、命中した場合のみ続けてクリティカル判定を行う
-        public HitInfo ResolveHit(BattleUnit aSource, BattleUnit aTarget, DamageInfo aDamageInfo)
-        {
-            HitInfo info = new();
-            info.mResult = Rules.HitResolver.Resolve(aSource, aTarget, aDamageInfo, this);
-            if (info.mResult == HitResult.Hit)
-            {
-                info.mCriticalInfo = Rules.CriticalResolver.Resolve(aSource, aTarget, aDamageInfo, this);
-            }
-            return info;
         }
     }
 

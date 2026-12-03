@@ -115,13 +115,12 @@ namespace PPCore
     {
         /* 定数 */
 
-        // 新規作成したユニット定義のきようさ既定値（会心率 5%）
+        // 新規作成したユニット定義のきようさ既定値
         public const float DefaultDexterity = 20f;
 
         /* インスペクタ設定 */
 
-        // 会心率の元になる基礎能力（レベル 1 時点の値）。PPUnitDefinition の成長曲線でレベル成長する
-        // 会心率(%) = 補正後きようさ × 0.25（0～100 に丸める）。既定値 20 で会心率 5%
+        // レベル 1 時点の値。PPUnitDefinition の成長曲線でレベル成長する
         [Label(PPUnitAbilityDefinition.NameDexterity)]
         public float Dexterity;
     }
@@ -138,7 +137,7 @@ namespace PPCore
         public const string NameGuard = "まもり";
         // 素早さの元になる能力
         public const string NameAgility = "はやさ";
-        // 会心率の元になる能力
+        // どの計算にも使わない能力
         public const string NameDexterity = "きようさ";
         // 成長曲線のラベルに付ける接尾辞
         public const string GrowthCurveSuffix = "成長曲線";

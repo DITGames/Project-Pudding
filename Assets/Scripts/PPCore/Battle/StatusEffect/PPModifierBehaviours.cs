@@ -264,7 +264,7 @@ namespace PPCore
         Speed = 2,
         [InspectorName(PPParameterEffectCategoryDefinition.NameHp)]
         Hp = 3,
-        // きようさ（会心率の元）。追加パラメータ側にある。4・5 はアセットに残った値と衝突させないため欠番にしている
+        // きようさ。追加パラメータ側にある。4・5 はアセットに残った値と衝突させないため欠番にしている
         // シリアライズ済みの整数値を保つため、値は変えず、要素の追加は末尾に行う
         [InspectorName(PPParameterEffectCategoryDefinition.NameDexterity)]
         Dexterity = 6,

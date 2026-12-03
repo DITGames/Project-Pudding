@@ -110,7 +110,7 @@ namespace PPCore
             ApplyDamage(new DamageInfo(null, this, aAmount, OtherDamageReason.Default), aContext);
         }
 
-        // ダメージを適用する。ミス判定 → ステータスエフェクトによる軽減 → 実装先の介入 → 無効化判定 →
+        // ダメージを適用する。ステータスエフェクトによる軽減 → 実装先の介入 → 無効化判定 →
         // HP 減算 → 撃破判定、の順に進み、各段階で対応する event を発火する
         public void ApplyDamage(DamageInfo aDamageInfo, BattleContext aContext = null)
         {
@@ -121,13 +121,6 @@ namespace PPCore
             if (aContext?.ExecutingCommand != null)
             {
                 aDamageInfo.Reaction ??= aContext.ExecutingCommand.ReactionInfo;
-            }
-
-            // ミスの場合は結果通知だけ行って終了する
-            if (aDamageInfo.IsMiss)
-            {
-                OnDamageResolved?.Invoke(aDamageInfo);
-                return;
             }
 
             // ステータスエフェクトによるダメージ適用前の耐性や無効などを適用する
