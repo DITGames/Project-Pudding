@@ -21,6 +21,9 @@ namespace PPCore
             PPUnitAbilityDefinition.NameRange, PPUnitAbilityDefinition.NameArea, PPUnitAbilityDefinition.NameMove,
         };
 
+        // 「攻撃距離」に出す文字
+        private const string MeleeText = "近距離型";
+        private const string RangedText = "遠距離型";
         // 「対象」に出す文字
         private const string SingleTargetText = "単体";
         private const string AreaTargetText = "範囲";
@@ -58,7 +61,10 @@ namespace PPCore
         public static Sprite ResolveIcon(PPUnitVisualCatalog aCatalog, PPUnitDefinition aUnit)
             => aCatalog != null && aUnit != null ? aCatalog.Resolve(aUnit.UnitId)?.UnitIcon : null;
 
-        // 攻撃範囲。始まりが 0 なら終わりだけ、0 より大きければ「始まり〜終わり」
+        // 攻撃距離の型。プレイヤーにはこの 2 つだけを見せる
+        public static string RangeTypeText(PPUnitDefinition aUnit) => aUnit.IsRanged ? RangedText : MeleeText;
+
+        // 攻撃範囲の数字。作成ウィンドウで使う。始まりが 0 なら終わりだけ、0 より大きければ「始まり〜終わり」
         public static string RangeText(PPUnitDefinition aUnit)
             => aUnit.AttackRangeStart > 0f ? $"{aUnit.AttackRangeStart:0.##}〜{aUnit.AttackRangeEnd:0.##}" : $"{aUnit.AttackRangeEnd:0.##}";
 
@@ -68,7 +74,7 @@ namespace PPCore
             var stats = aUnit.EvaluateStats(aLevel);
             return new[]
             {
-                $"{stats.MaxHP:0}", $"{stats.Attack:0}", $"{aUnit.AttackCycle:0.##}秒", RangeText(aUnit),
+                $"{stats.MaxHP:0}", $"{stats.Attack:0}", $"{aUnit.AttackCycle:0.##}秒", RangeTypeText(aUnit),
                 aUnit.IsAreaAttack ? AreaTargetText : SingleTargetText, $"{aUnit.MoveSpeed:0.##}",
             };
         }

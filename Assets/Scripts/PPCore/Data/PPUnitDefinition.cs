@@ -95,6 +95,8 @@ namespace PPCore
         public float BodyRadius => Mathf.Max(0f, mBodyRadius);
         public float AttackRangeStart => Mathf.Max(0f, mAttackRangeStart);
         public float AttackRangeEnd => Mathf.Max(AttackRangeStart, mAttackRangeEnd);
+        // 遠距離型か。手前に攻撃できない範囲を持つユニットを遠距離型、持たないユニットを近距離型とする
+        public bool IsRanged => AttackRangeStart > 0f;
         // 攻撃範囲の始まりから終わりまでの長さ
         public float AttackRangeLength => AttackRangeEnd - AttackRangeStart;
         public float AttackCastTime => mAttackCastTime;

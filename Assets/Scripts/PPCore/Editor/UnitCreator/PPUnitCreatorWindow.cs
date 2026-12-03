@@ -422,7 +422,7 @@ namespace PPCore
                 DrawIcon(new Rect(rect.x + 4, rect.y + 4, 28, 28), icon);
                 GUI.Label(new Rect(rect.x + 38, rect.y + 2, rect.width - 40, 16), unit.DisplayName, EditorStyles.boldLabel);
                 GUI.Label(new Rect(rect.x + 38, rect.y + 18, rect.width - 40, 16),
-                    PPUnitDisplay.AttributeName(unit.TypeAttribute) + "  生成 " + unit.SpawnCost + "・攻撃範囲 " + PPUnitDisplay.RangeText(unit), EditorStyles.miniLabel);
+                    PPUnitDisplay.AttributeName(unit.TypeAttribute) + "  生成 " + unit.SpawnCost + "・" + PPUnitDisplay.RangeTypeText(unit) + " " + PPUnitDisplay.RangeText(unit), EditorStyles.miniLabel);
                 if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && rect.Contains(Event.current.mousePosition)) clicked = unit;
             }
             KeepChanged(() => EditorGUILayout.EndScrollView());
@@ -562,7 +562,7 @@ namespace PPCore
                 Hint("立ち位置から体の端までの距離。間合いはお互いの体の端から測る");
                 var rangeStart = Slider(so, "mAttackRangeStart", "攻撃範囲の始まり(距離)", 0f, 30f);
                 var rangeEnd = Slider(so, "mAttackRangeEnd", "攻撃範囲の終わり(距離)", 0.1f, 30f);
-                Hint(rangeStart > 0f ? "体の端から " + rangeStart.ToString("0.##") + " より手前の敵には攻撃できず、止まって待つ(長さ " + Mathf.Max(0f, rangeEnd - rangeStart).ToString("0.##") + ")" : "体の端から終わりまでの敵を攻撃する");
+                Hint(PPUnitDisplay.RangeTypeText(mDraft.Unit) + "。" + (rangeStart > 0f ? "体の端から " + rangeStart.ToString("0.##") + " より手前の敵には攻撃できず、止まって待つ(長さ " + Mathf.Max(0f, rangeEnd - rangeStart).ToString("0.##") + ")" : "体の端から終わりまでの敵を攻撃する"));
                 var cast = Slider(so, "mAttackCastTime", "キャスト時間(秒)", 0f, 5f);
                 var interval = Slider(so, "mAttackInterval", "攻撃間隔(秒)", 0.05f, 10f);
                 Hint("攻撃 1 周 " + (cast + interval).ToString("0.##") + " 秒(キャスト時間 + 攻撃間隔)。攻撃間隔は当ててから次のキャストを始められるまでのクールタイム");
@@ -721,7 +721,7 @@ namespace PPCore
             if (aUnit.AttackRangeStart > 0f) EditorGUI.DrawRect(new Rect(front, lane.y - 28, aUnit.AttackRangeStart * scale, 16), new Color(1f, 1f, 1f, 0.08f));
             var rangeRect = new Rect(front + aUnit.AttackRangeStart * scale, lane.y - 28, aUnit.AttackRangeLength * scale, 16);
             EditorGUI.DrawRect(rangeRect, aUnit.IsAreaAttack ? AreaColor : RangeColor);
-            GUI.Label(new Rect(rangeRect.x, rangeRect.y, Mathf.Max(120f, rangeRect.width), 16), " 攻撃範囲 " + PPUnitDisplay.RangeText(aUnit), EditorStyles.miniBoldLabel);
+            GUI.Label(new Rect(rangeRect.x, rangeRect.y, Mathf.Max(120f, rangeRect.width), 16), " " + PPUnitDisplay.RangeTypeText(aUnit) + " " + PPUnitDisplay.RangeText(aUnit), EditorStyles.miniBoldLabel);
             foreach (var unit in mUnits)
             {
                 if (unit == null || unit == mDraft.Source) continue;
