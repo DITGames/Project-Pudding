@@ -47,7 +47,7 @@ namespace PPCore
         // 範囲攻撃の分は「1 + 攻撃範囲の長さ ÷ この値」。小さいほど長さが効く。単体攻撃は 1
         [Label("範囲の重み(距離)")]
         [Min(0.1f)]
-        [SerializeField] private float mAreaWeight = 1f;
+        [SerializeField] private float mAreaWeight = 1.5f;
         // 広い範囲でも同時に当たる数は限られるため、範囲の分はこの値で止める
         [Label("範囲の分の上限")]
         [Min(1f)]
