@@ -27,6 +27,8 @@ namespace PPCore
         public float MoveSpeed { get; set; }
         // 進む向き。味方は右(+1)、敵は左(-1)
         public float Direction => Side == BattleSide.Ally ? 1f : -1f;
+        // 立ち位置から体の端までの距離
+        public float BodyRadius => Definition != null ? Definition.BodyRadius : 0f;
         // 攻撃のキャスト中か。射程に相手がいなくなるか押し戻されると取り消す
         public bool IsCasting { get; set; }
         // キャストが終わって攻撃するまでの残り秒数。キャスト中だけ意味を持つ
@@ -246,12 +248,19 @@ namespace PPCore
             foreach (var other in mUnits)
             {
                 if (other.Side == aSelf.Side || !other.Unit.IsAlive) continue;
-                float distance = (other.Position - aSelf.Position) * aSelf.Direction;
-                if (distance < 0f || distance > range || distance >= aDistance) continue;
+                if (!TryGetGap(aSelf, other, out float distance) || distance > range || distance >= aDistance) continue;
                 nearest = other;
                 aDistance = distance;
             }
             return nearest;
+        }
+
+        // 進む向きの前方にいる相手との、お互いの体の端のすき間。体が重なっていれば 0。相手が後ろにいれば false
+        private static bool TryGetGap(PPFieldUnit aSelf, PPFieldUnit aOther, out float aGap)
+        {
+            float offset = (aOther.Position - aSelf.Position) * aSelf.Direction;
+            aGap = Mathf.Max(0f, offset - aSelf.BodyRadius - aOther.BodyRadius);
+            return offset >= 0f;
         }
 
         // 相手の拠点の手前の線(自分が止まる線)が射程に入っていれば、その拠点を返す。線を越えた位置にいるときも射程内とみなす
@@ -260,7 +269,7 @@ namespace PPCore
             var opposing = GetBase(aSelf.Side == BattleSide.Ally ? BattleSide.Enemy : BattleSide.Ally);
             if (opposing == null || !opposing.IsAlive) return null;
             float range = aSelf.Definition != null ? aSelf.Definition.AttackRange : 1f;
-            float distance = (GetStopLine(aSelf.Side) - aSelf.Position) * aSelf.Direction;
+            float distance = (GetStopLine(aSelf.Side) - aSelf.Position) * aSelf.Direction - aSelf.BodyRadius;
             return distance <= range ? opposing : null;
         }
 
@@ -278,8 +287,7 @@ namespace PPCore
             foreach (var other in mUnits)
             {
                 if (other.Side == aSelf.Side || !other.Unit.IsAlive) continue;
-                float distance = (other.Position - aSelf.Position) * aSelf.Direction;
-                if (distance >= aNearestDistance && distance <= far) mTargetBuffer.Add(other.Unit);
+                if (TryGetGap(aSelf, other, out float distance) && distance >= aNearestDistance && distance <= far) mTargetBuffer.Add(other.Unit);
             }
         }
 

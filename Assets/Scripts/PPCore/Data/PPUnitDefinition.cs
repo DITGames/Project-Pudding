@@ -42,6 +42,9 @@ namespace PPCore
 
         // 距離はバトル画面の道の単位、時間は秒
         [Header("戦闘")]
+        // 立ち位置から体の端までの距離。間合いはお互いの体の端から測る。見た目の大きさを変えたら合わせる
+        [Label("体の大きさ(半径)")] [Min(0f)]
+        [SerializeField]protected float mBodyRadius;
         [Label("射程")] [Min(0.1f)]
         [SerializeField]protected float mAttackRange = 2f;
         // 攻撃を始めてから当てるまでの時間。毎回の攻撃に掛かる
@@ -87,6 +90,7 @@ namespace PPCore
         public float DifficultyScale => mDifficultyScale;
         public int SpawnCost => mSpawnCost;
         public float MoveSpeed => mMoveSpeed;
+        public float BodyRadius => Mathf.Max(0f, mBodyRadius);
         public float AttackRange => mAttackRange;
         public float AttackCastTime => mAttackCastTime;
         public float AttackInterval => mAttackInterval;

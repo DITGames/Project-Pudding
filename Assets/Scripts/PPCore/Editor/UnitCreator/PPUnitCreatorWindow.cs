@@ -556,6 +556,8 @@ namespace PPCore
 
                 EditorGUILayout.Space(6);
                 GroupLabel("攻撃");
+                Slider(so, "mBodyRadius", "体の大きさ(半径)", 0f, 10f);
+                Hint("立ち位置から体の端までの距離。間合いはお互いの体の端から測る");
                 Slider(so, "mAttackRange", "射程(距離)", 0.1f, 30f);
                 var cast = Slider(so, "mAttackCastTime", "キャスト時間(秒)", 0f, 5f);
                 var interval = Slider(so, "mAttackInterval", "攻撃間隔(秒)", 0.05f, 10f);
