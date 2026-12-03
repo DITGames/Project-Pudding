@@ -12,46 +12,54 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // 難易度ポイントの内訳。耐久は基準の敵の攻撃を何回受けると倒れるか、火力は基準の敵への秒間のダメージ
+    // 難易度ポイントの内訳。耐久は基準の敵の攻撃を何回受けると倒れるか、火力は 1 体への秒間のダメージ
     public readonly struct PPDifficultyBreakdown
     {
         public readonly float Durability;
         public readonly float Firepower;
+        public readonly float AreaFactor;
         public readonly float RangeFactor;
+        public readonly float MoveFactor;
         public readonly float Value;
 
-        public PPDifficultyBreakdown(float aDurability, float aFirepower, float aRangeFactor)
+        public PPDifficultyBreakdown(float aDurability, float aFirepower, float aAreaFactor, float aRangeFactor, float aMoveFactor)
         {
             Durability = aDurability;
             Firepower = aFirepower;
+            AreaFactor = aAreaFactor;
             RangeFactor = aRangeFactor;
-            Value = Mathf.Sqrt(Mathf.Max(0f, aDurability * aFirepower * aRangeFactor));
+            MoveFactor = aMoveFactor;
+            Value = Mathf.Sqrt(Mathf.Max(0f, aDurability * aFirepower * aAreaFactor * aRangeFactor * aMoveFactor));
         }
     }
 
-    // 難易度ポイントの計算。倒されにくさ(基準の敵の攻撃を何回受けると倒れるか)と、倒す力(基準の敵への秒間のダメージ)と、
-    // 射程の分を掛け、平方根をとる。ダメージはゲームと同じく「ちから − まもり × 0.5(最低 1)」で数える
+    // 難易度ポイントの計算。倒されにくさ(基準の敵の攻撃を何回受けると倒れるか)と、倒す力(秒間のダメージ)と、
+    // 範囲・射程・移動の分を掛け、平方根をとる
     [Serializable]
     public class PPDifficultySettings
     {
         /* インスペクタ設定 */
 
-        // 倒されにくさを数えるときの、攻撃してくる敵のちから
-        [Label("基準の敵のちから")]
+        // 倒されにくさを数えるときの、攻撃してくる敵の攻撃力
+        [Label("基準の敵の攻撃力")]
         [Min(1f)]
-        [SerializeField] private float mReferenceAttack = 30f;
-        // 倒す力を数えるときの、攻撃を受ける敵のまもり
-        [Label("基準の敵のまもり")]
-        [Min(0f)]
-        [SerializeField] private float mReferenceDefense = 20f;
-        // 範囲攻撃は複数に当たる分の目安として秒間のダメージにこれを掛ける
-        [Label("範囲攻撃の倍率")]
+        [SerializeField] private float mReferenceAttack = 50f;
+        // 範囲攻撃の分は「1 + 範囲の広さ ÷ この値」。小さいほど広さが効く。単体攻撃は 1
+        [Label("範囲の重み(距離)")]
+        [Min(0.1f)]
+        [SerializeField] private float mAreaWeight = 1f;
+        // 広い範囲でも同時に当たる数は限られるため、範囲の分はこの値で止める
+        [Label("範囲の分の上限")]
         [Min(1f)]
-        [SerializeField] private float mAreaMultiplier = 1.5f;
+        [SerializeField] private float mAreaLimit = 3f;
         // 射程の分は「1 + 射程 ÷ この値」。小さいほど射程が効く
         [Label("射程の重み(距離)")]
         [Min(0.1f)]
         [SerializeField] private float mRangeWeight = 10f;
+        // 移動の分は「1 + 移動速度 ÷ この値」。小さいほど移動速度が効く
+        [Label("移動の重み(距離/秒)")]
+        [Min(0.1f)]
+        [SerializeField] private float mMoveWeight = 20f;
         // 目標の難易度へレベルを割り振るとき、選ばれた種類の次からの当たりやすさに掛ける値(0〜1)。小さいほど種類ごとに散らばる
         [Label("割り振りで選ばれた種類の重みに掛ける値")]
         [Range(0f, 1f)]
@@ -67,31 +75,17 @@ namespace PPCore
         public float Evaluate(PPUnitDefinition aUnit, int aLevel) => Explain(aUnit, aLevel).Value;
 
         // 計算の内訳を返す。表示や調整の確認に使う
-        // 基準の敵と比べるのは Lv1 だけで、それより上は Lv1 の耐久・火力に能力値の伸び(HP × まもり、ちから)を掛ける
-        // 基準の敵は固定のため、上のレベルで直接比べると、まもりが高くなって受けるダメージが最低の 1 になり耐久が跳ね上がる
         public PPDifficultyBreakdown Explain(PPUnitDefinition aUnit, int aLevel)
         {
             if (aUnit == null) return default;
-            var baseStats = aUnit.EvaluateStats(1);
-            float durability = baseStats.MaxHP / Damage(mReferenceAttack, baseStats.Defense);
-            float firepower = Damage(baseStats.Attack, mReferenceDefense) / Mathf.Max(0.05f, aUnit.AttackInterval);
-            if (aUnit.IsAreaAttack) firepower *= mAreaMultiplier;
-            if (aLevel > 1)
-            {
-                var stats = aUnit.EvaluateStats(aLevel);
-                durability *= Growth(stats.MaxHP, baseStats.MaxHP) * Growth(stats.Defense, baseStats.Defense);
-                firepower *= Growth(stats.Attack, baseStats.Attack);
-            }
+            var stats = aUnit.EvaluateStats(aLevel);
+            float durability = stats.MaxHP / mReferenceAttack;
+            // 攻撃力が 0 でもダメージは最低 1 入るため、ゲームのダメージ計算と同じ下限にする
+            float firepower = Mathf.Max(1f, stats.Attack) / aUnit.AttackCycle;
+            float areaFactor = aUnit.IsAreaAttack ? Mathf.Min(mAreaLimit, 1f + aUnit.AreaWidth / mAreaWeight) : 1f;
             float rangeFactor = 1f + aUnit.AttackRange / mRangeWeight;
-            return new PPDifficultyBreakdown(durability, firepower, rangeFactor);
+            float moveFactor = 1f + aUnit.MoveSpeed / mMoveWeight;
+            return new PPDifficultyBreakdown(durability, firepower, areaFactor, rangeFactor, moveFactor);
         }
-
-        /* ヘルパー */
-
-        // 攻撃 1 回のダメージ。ゲームのダメージ計算(PPDamageUtility.ResolveAttackDamage)と同じ式で、丸めはしない
-        private static float Damage(float aAttack, float aDefense) => Mathf.Max(1f, aAttack - aDefense * 0.5f);
-
-        // Lv1 から何倍に伸びたか。Lv1 の値が 0 なら伸びは無いものとする
-        private static float Growth(float aValue, float aBase) => aBase > 0f ? Mathf.Max(0f, aValue / aBase) : 1f;
     }
 }

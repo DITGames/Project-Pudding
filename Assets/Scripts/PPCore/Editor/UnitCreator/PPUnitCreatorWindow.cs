@@ -532,17 +532,21 @@ namespace PPCore
             {
                 var parts = formula.Explain(unit, level);
                 EditorGUILayout.LabelField("Lv" + level,
-                    "耐久 " + parts.Durability.ToString("0.0") + " 回 × 秒間の火力 " + parts.Firepower.ToString("0.0") + " × 射程の分 " + parts.RangeFactor.ToString("0.00")
-                    + " → √ = " + parts.Value.ToString("0.0") + " × 補正 = " + unit.EvaluateDifficultyPoint(level).ToString("0.0"));
+                    DescribeDifficulty(parts) + " → √ = " + parts.Value.ToString("0.0") + " × 補正 = " + unit.EvaluateDifficultyPoint(level).ToString("0.0"));
             }
             var scale = aObject.FindProperty("mDifficultyScale");
             EditorGUI.BeginChangeCheck();
             var value = EditorGUILayout.FloatField("補正(倍率)", scale.floatValue);
             if (EditorGUI.EndChangeCheck()) scale.floatValue = Mathf.Max(0f, value);
             aObject.ApplyModifiedPropertiesWithoutUndo();
-            Hint("耐久 = HP ÷ 基準の敵から受ける 1 回のダメージ、秒間の火力 = 基準の敵へ与える 1 回のダメージ ÷ 攻撃間隔(範囲攻撃は × 倍率)、射程の分 = 1 + 射程 ÷ 重み。"
-                + "Lv2 からは Lv1 の耐久・火力に能力値の伸び(HP × まもり、ちから)を掛ける。基準の値は Resources の PPRuntimeSettings の「難易度ポイントの計算」で変えられる。バトル定義は出てくるユニットの種類ごとに Lv1 の値を合計する");
+            Hint("耐久 = HP ÷ 基準の敵の攻撃力、秒間の火力 = 攻撃力 ÷ 攻撃 1 周の秒数(キャスト時間 + 攻撃間隔)、範囲の分 = 範囲攻撃なら 1 + 広さ ÷ 重み(上限あり)、"
+                + "射程の分 = 1 + 射程 ÷ 重み、移動の分 = 1 + 移動速度 ÷ 重み。基準の値は Resources の PPRuntimeSettings の「難易度ポイントの計算」で変えられる。バトル定義は出てくるユニットの種類ごとに Lv1 の値を合計する");
         }
+
+        // 難易度ポイントの内訳を 1 行の式にする
+        private static string DescribeDifficulty(PPDifficultyBreakdown aParts)
+            => "耐久 " + aParts.Durability.ToString("0.0") + " 回 × 秒間の火力 " + aParts.Firepower.ToString("0.0") + " × 範囲の分 " + aParts.AreaFactor.ToString("0.00")
+                + " × 射程の分 " + aParts.RangeFactor.ToString("0.00") + " × 移動の分 " + aParts.MoveFactor.ToString("0.00");
 
         // 戦闘タブ。左に移動・攻撃・ノックバックの値、右に道の上の射程と範囲の図と、攻撃のタイミングの図
         private void DrawCombat()
@@ -1020,7 +1024,7 @@ namespace PPCore
             var step = LevelTableStep(max);
             using (new EditorGUI.DisabledScope(mDraft.IsCreated)) DrawLevelRow();
             Hint("Lv1〜Lv" + max + "(" + step + " 刻み。Lv1・終点・プレビューの行は必ず出す)。終点 Lv" + end + " より上(灰色の行)は最後の区間の傾きで延びる。"
-                + "秒間の火力は難易度の内訳と同じく基準の敵のまもりを引いた値(範囲攻撃は倍率込み)");
+                + "秒間の火力は攻撃力 ÷ 攻撃 1 周の秒数(1 体に与える値)");
             DrawLevelTableRow(EditorStyles.boldLabel, Color.clear, "Lv", PPUnitAbilityDefinition.NameHp, PPUnitAbilityDefinition.NameStrength, PPUnitAbilityDefinition.NameGuard,
                 PPUnitAbilityDefinition.NameAgility, PPUnitAbilityDefinition.NameDexterity, "難易度", "ボーナスコイン", "秒間の火力");
             var formula = PPRuntimeSettings.Current.Difficulty;
@@ -1046,8 +1050,7 @@ namespace PPCore
                 .Select(aIndex => PPUnitCreationDraft.StatNames[aIndex] + " ×" + PPUnitDefinition.EvaluateGrowthRate(mDraft.GetCurve(aIndex), aLevel).ToString("0.###"));
             EditorGUILayout.LabelField("能力の倍率", string.Join("・", rates));
             var parts = PPRuntimeSettings.Current.Difficulty.Explain(unit, aLevel);
-            EditorGUILayout.LabelField("難易度ポイント", "耐久 " + parts.Durability.ToString("0.0") + " 回 × 秒間の火力 " + parts.Firepower.ToString("0.0") + " × 射程の分 " + parts.RangeFactor.ToString("0.00")
-                + " → √ = " + parts.Value.ToString("0.0") + " × 補正 " + unit.DifficultyScale.ToString("0.##") + " = " + unit.EvaluateDifficultyPoint(aLevel).ToString("0.0"));
+            EditorGUILayout.LabelField("難易度ポイント", DescribeDifficulty(parts) + " → √ = " + parts.Value.ToString("0.0") + " × 補正 " + unit.DifficultyScale.ToString("0.##") + " = " + unit.EvaluateDifficultyPoint(aLevel).ToString("0.0"));
             var bonusRate = PPUnitDefinition.EvaluateGrowthRate(mDraft.GetBonusCurve(), aLevel);
             EditorGUILayout.LabelField("ボーナスコイン", "Lv1 の " + unit.BonusCoinCount + " 枚 × 倍率 " + bonusRate.ToString("0.###") + " = " + (unit.BonusCoinCount * bonusRate).ToString("0.##")
                 + " → " + unit.EvaluateBonusCoinCount(aLevel) + " 枚(四捨五入)");
