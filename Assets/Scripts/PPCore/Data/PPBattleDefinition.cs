@@ -39,7 +39,7 @@ namespace PPCore
 
         [Header("敵拠点")]
         [Label("敵の拠点")]
-        [SerializeField] private PPBaseSettings mEnemyBase = new("敵の拠点", 20000f);
+        [SerializeField] private PPBaseSettings mEnemyBase = new(20000f);
 
         // 味方拠点から敵拠点までの距離。バトルの始まりに道の長さとして使う
         [Header("道")]

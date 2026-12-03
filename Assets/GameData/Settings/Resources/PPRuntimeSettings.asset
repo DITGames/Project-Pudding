@@ -22,7 +22,4 @@ MonoBehaviour:
     mRangeWeight: 10
     mAllocationDecay: 0.7
   mAllyBase:
-    mDisplayName: "\u5473\u65B9\u306E\u62E0\u70B9"
     mMaxHp: 1000
-    mDefense: 0
-    mTypeAttribute: 0

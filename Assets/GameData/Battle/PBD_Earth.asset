@@ -148,8 +148,5 @@ MonoBehaviour:
         mSide: 1
         mPercent: 50
   mEnemyBase:
-    mDisplayName: "\u6575\u306E\u62E0\u70B9"
     mMaxHp: 1000
-    mDefense: 0
-    mTypeAttribute: 0
   mFieldLength: 60

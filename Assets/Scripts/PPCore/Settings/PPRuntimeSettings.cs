@@ -99,7 +99,7 @@ namespace PPCore
 
         /* ヘルパー */
 
-        private static PPBaseSettings CreateDefaultAllyBase() => new("味方の拠点", 20000f);
+        private static PPBaseSettings CreateDefaultAllyBase() => new(20000f);
 
         // static の状態を初期化する（Domain Reload 無効時に前回の Play の値を持ち越さないため）
         // 前回の代替インスタンスは DestroyImmediate で破棄する

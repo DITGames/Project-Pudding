@@ -251,9 +251,9 @@ namespace PPCore
         private void PlaceBases()
         {
             if (mBattleManager.Context?.Field == null) return;
-            var enemySettings = mBattle != null ? mBattle.EnemyBase : new PPBaseSettings("敵の拠点", 20000f);
-            mBattleManager.SetFieldBase(ResolveAllyBase().CreateRuntimeUnit("AllyBase"), BattleSide.Ally);
-            mBattleManager.SetFieldBase(enemySettings.CreateRuntimeUnit("EnemyBase"), BattleSide.Enemy);
+            var enemySettings = mBattle != null ? mBattle.EnemyBase : new PPBaseSettings(20000f);
+            mBattleManager.SetFieldBase(ResolveAllyBase().CreateRuntimeUnit("AllyBase", "味方の拠点"), BattleSide.Ally);
+            mBattleManager.SetFieldBase(enemySettings.CreateRuntimeUnit("EnemyBase", "敵の拠点"), BattleSide.Enemy);
             foreach (var view in mBaseViews)
             {
                 if (view != null) view.Bind(mBattleManager);

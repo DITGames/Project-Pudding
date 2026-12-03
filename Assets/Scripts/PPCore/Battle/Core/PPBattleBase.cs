@@ -18,44 +18,30 @@ namespace PPCore
     {
         /* インスペクタ設定 */
 
-        [Label("表示名")]
-        [SerializeField] private string mDisplayName = "拠点";
         [Label("HP")]
         [Min(1f)]
         [SerializeField] private float mMaxHp = 20000f;
-        // ユニットと同じダメージ計算で、受けるダメージを減らす
-        [Label("まもり")]
-        [Min(0f)]
-        [SerializeField] private float mDefense = 0f;
-        [Label("属性")]
-        [SerializeField] private PPTypeAttribute mTypeAttribute = PPTypeAttribute.Normal;
 
         /* プロパティ */
 
-        public string DisplayName => mDisplayName;
         public float MaxHp => mMaxHp;
-        public float Defense => mDefense;
-        public PPTypeAttribute TypeAttribute => mTypeAttribute;
 
         /* 生成 */
 
         public PPBaseSettings() { }
 
-        public PPBaseSettings(string aDisplayName, float aMaxHp, float aDefense = 0f, PPTypeAttribute aTypeAttribute = PPTypeAttribute.Normal)
+        public PPBaseSettings(float aMaxHp)
         {
-            mDisplayName = aDisplayName;
             mMaxHp = aMaxHp;
-            mDefense = aDefense;
-            mTypeAttribute = aTypeAttribute;
         }
 
         /* 操作 */
 
-        // 拠点をユニットとして作る。ユニットと同じダメージ計算を通すため、攻撃・すばやさ・きようさは 0 にする
-        public BattleUnit CreateRuntimeUnit(string aUnitId)
+        // 拠点をユニットとして作る。ユニットと同じダメージ計算を通すため、HP 以外は 0・無属性にする。表示名はログに使う
+        public BattleUnit CreateRuntimeUnit(string aUnitId, string aDisplayName)
         {
-            var parameters = new ParameterSet(Mathf.Max(1f, mMaxHp), 0f, mDefense, 0f);
-            return new PPBattleUnit(aUnitId, mDisplayName, parameters, new PPParameterSet(0f), mTypeAttribute);
+            var parameters = new ParameterSet(Mathf.Max(1f, mMaxHp), 0f, 0f, 0f);
+            return new PPBattleUnit(aUnitId, aDisplayName, parameters, new PPParameterSet(0f), PPTypeAttribute.Normal);
         }
     }
 

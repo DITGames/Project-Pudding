@@ -537,16 +537,11 @@ namespace PPCore
             }
         }
 
-        // 拠点 1 つ分の HP・まもり・属性の欄。表示名は画面に出ないため、インスペクタだけで直す
+        // 拠点 1 つ分の HP の欄
         private static void DrawBaseFields(SerializedProperty aBase, string aName)
         {
             GUILayout.Label($"{aName} HP", GUILayout.ExpandWidth(false));
             PPWaveStageEditorGUI.DrawFloatField(aBase.FindPropertyRelative("mMaxHp"), 1f, 64f);
-            GUILayout.Label("まもり", GUILayout.ExpandWidth(false));
-            PPWaveStageEditorGUI.DrawFloatField(aBase.FindPropertyRelative("mDefense"), 0f, 44f);
-            GUILayout.Label("属性", GUILayout.ExpandWidth(false));
-            var attribute = aBase.FindPropertyRelative("mTypeAttribute");
-            PPWaveStageEditorGUI.DrawPopup(attribute, attribute.enumDisplayNames, 64f);
         }
 
         // 帯の札を 1 つ描く。押されたら true

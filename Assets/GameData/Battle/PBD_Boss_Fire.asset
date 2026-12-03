@@ -89,8 +89,5 @@ MonoBehaviour:
         mCountOrigin: 0
       mNexts: []
   mEnemyBase:
-    mDisplayName: "\u6575\u306E\u62E0\u70B9"
     mMaxHp: 30000
-    mDefense: 0
-    mTypeAttribute: 0
   mFieldLength: 80
