@@ -27,10 +27,12 @@ namespace PPCore
         public float MoveSpeed { get; set; }
         // 進む向き。味方は右(+1)、敵は左(-1)
         public float Direction => Side == BattleSide.Ally ? 1f : -1f;
-        // 射程内の敵の前で止まっているか
-        public bool IsEngaged { get; set; }
-        // 次の攻撃までの残り秒数
-        public float AttackTimer { get; set; }
+        // 攻撃のキャスト中か。射程に相手がいなくなるか押し戻されると取り消す
+        public bool IsCasting { get; set; }
+        // キャストが終わって攻撃するまでの残り秒数。キャスト中だけ意味を持つ
+        public float CastRemaining { get; set; }
+        // 次のキャストを始められるまでの残り秒数。歩行中・待機中・押し戻され中も減る
+        public float CooldownRemaining { get; set; }
         // これから押し戻される残りの距離。0 より大きい間は動かず攻撃もしない
         public float KnockbackRemaining { get; set; }
         // HP の区切りのうち、すでに切った数。ノックバックの回数から 1 を引いた数まで増える
@@ -71,6 +73,11 @@ namespace PPCore
     // 攻撃そのもの(ダメージ計算)は BattleManager が行う
     public class PPBattleFieldState
     {
+        /* 定数 */
+
+        // 残り秒数が 0 になったかを比べるときの許容誤差
+        private const float CompareEpsilon = 0.0001f;
+
         /* static 変数 */
 
         // 撃破されて押し戻しも終わったユニットを外す条件。毎フレームの割り当てを避けるため使い回す
@@ -125,15 +132,17 @@ namespace PPCore
             return fieldBase;
         }
 
-        // aDeltaTime 秒分進める。押し戻され中のユニットは後ろへ下がり、射程内に敵か相手の拠点の手前の線があれば止まって
-        // 溜め・攻撃間隔を数え、攻撃の時機が来たら aAttack(攻撃するユニット, 当てる相手)を呼ぶ。敵ユニットを拠点より先に狙う
-        // どちらも射程に無ければ相手の拠点へ進み、拠点の手前で止まる
+        // aDeltaTime 秒分進める。射程に敵か相手の拠点(敵ユニットを先に狙う)があれば止まり、クールタイムが明けてからキャストに入り、
+        // キャストが終わると aAttack(攻撃するユニット, 当てる相手)を呼んでクールタイムに入る。射程に無ければ相手の拠点の手前まで進む
         public virtual void Advance(float aDeltaTime, Action<PPFieldUnit, List<BattleUnit>> aAttack)
         {
             // 攻撃で撃破や押し戻しが起きても並びは変わらないため、数え回しで回す
             for (int i = 0; i < mUnits.Count; i++)
             {
                 var fieldUnit = mUnits[i];
+                // クールタイムは何をしていても減る。余った時間はキャストに回す
+                float cooldownStep = Mathf.Min(fieldUnit.CooldownRemaining, aDeltaTime);
+                fieldUnit.CooldownRemaining -= cooldownStep;
                 if (fieldUnit.KnockbackRemaining > 0f)
                 {
                     float step = Mathf.Min(fieldUnit.KnockbackRemaining, KnockbackSpeed * aDeltaTime);
@@ -148,20 +157,21 @@ namespace PPCore
                 var targetBase = nearest == null ? FindOpposingBaseInRange(fieldUnit) : null;
                 if (nearest == null && targetBase == null)
                 {
-                    fieldUnit.IsEngaged = false;
+                    fieldUnit.IsCasting = false;
                     // 止まる線の先(拠点の中)で生まれたユニットは、線まで進んでから止まる
                     float remaining = Mathf.Max(0f, (GetStopLine(fieldUnit.Side) - fieldUnit.Position) * fieldUnit.Direction);
                     fieldUnit.Position += fieldUnit.Direction * Mathf.Min(remaining, fieldUnit.MoveSpeed * aDeltaTime);
                     continue;
                 }
 
-                if (!fieldUnit.IsEngaged)
+                if (fieldUnit.CooldownRemaining > CompareEpsilon) continue;
+                if (!fieldUnit.IsCasting)
                 {
-                    fieldUnit.IsEngaged = true;
-                    fieldUnit.AttackTimer = fieldUnit.Definition != null ? fieldUnit.Definition.AttackWindup : 0f;
+                    fieldUnit.IsCasting = true;
+                    fieldUnit.CastRemaining = fieldUnit.Definition != null ? fieldUnit.Definition.AttackCastTime : 0f;
                 }
-                fieldUnit.AttackTimer -= aDeltaTime;
-                if (fieldUnit.AttackTimer > 0f) continue;
+                fieldUnit.CastRemaining -= aDeltaTime - cooldownStep;
+                if (fieldUnit.CastRemaining > CompareEpsilon) continue;
 
                 if (nearest != null) CollectTargets(fieldUnit, nearest, nearestDistance);
                 else
@@ -170,8 +180,9 @@ namespace PPCore
                     mTargetBuffer.Add(targetBase.Unit);
                 }
                 float interval = fieldUnit.Definition != null ? fieldUnit.Definition.AttackInterval : 1f;
-                // 1 フレームで何回も当てないよう、遅れは次の 1 回分までにする
-                fieldUnit.AttackTimer = Mathf.Max(fieldUnit.AttackTimer + interval, 0f);
+                // キャストの終わりを過ぎた分はクールタイムから引く
+                fieldUnit.IsCasting = false;
+                fieldUnit.CooldownRemaining = Mathf.Max(0f, interval + Mathf.Min(0f, fieldUnit.CastRemaining));
                 aAttack?.Invoke(fieldUnit, mTargetBuffer);
             }
 
@@ -199,12 +210,12 @@ namespace PPCore
         // 撃破されたユニットを押し戻す。押し戻しが終わったら道から外す
         public void NotifyDefeated(BattleUnit aUnit) => Knockback(aUnit);
 
-        // ユニットを後ろへ押し戻す。押し戻されている間は動かず攻撃もしない。押し戻しの後は溜めからやり直す
+        // ユニットを後ろへ押し戻す。押し戻されている間は動かず攻撃もしない。キャストは取り消す
         public void Knockback(BattleUnit aUnit)
         {
             if (!mByUnit.TryGetValue(aUnit, out var fieldUnit)) return;
             fieldUnit.KnockbackRemaining = KnockbackDistance;
-            fieldUnit.IsEngaged = false;
+            fieldUnit.IsCasting = false;
         }
 
         /* 問い合わせ */

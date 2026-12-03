@@ -477,7 +477,7 @@ namespace PPCore
                 "生成コスト <b>" + unit.SpawnCost + "</b>(コイン " + unit.SpawnCost + " 枚で 1 体)",
                 "難易度 Lv1 <b>" + unit.EvaluateDifficultyPoint(1).ToString("0.0") + "</b>・Lv" + mDraft.PreviewLevel + " <b>" + unit.EvaluateDifficultyPoint(mDraft.PreviewLevel).ToString("0.0") + "</b>",
                 "Lv" + mDraft.PreviewLevel + " HP <b>" + stats[0].ToString("0") + "</b>・ちから <b>" + stats[1].ToString("0") + "</b>",
-                "秒間ダメージ目安 <b>" + (stats[1] / Mathf.Max(0.05f, unit.AttackInterval)).ToString("0") + "</b>" + (unit.IsAreaAttack ? " × 範囲" : ""),
+                "秒間ダメージ目安 <b>" + (stats[1] / unit.AttackCycle).ToString("0") + "</b>" + (unit.IsAreaAttack ? " × 範囲" : ""),
                 "撃破ボーナス Lv" + mDraft.PreviewLevel + " コイン <b>" + unit.EvaluateBonusCoinCount(mDraft.PreviewLevel) + "</b>・アイテム <b>" + (itemRate * 100f).ToString("0.#") + "%</b>",
             };
         }
@@ -558,8 +558,9 @@ namespace PPCore
                 EditorGUILayout.Space(6);
                 GroupLabel("攻撃");
                 Slider(so, "mAttackRange", "射程(距離)", 0.1f, 30f);
-                Slider(so, "mAttackWindup", "攻撃の溜め(秒)", 0f, 5f);
-                Slider(so, "mAttackInterval", "攻撃間隔(秒)", 0.05f, 10f);
+                var cast = Slider(so, "mAttackCastTime", "キャスト時間(秒)", 0f, 5f);
+                var interval = Slider(so, "mAttackInterval", "攻撃間隔(秒)", 0.05f, 10f);
+                Hint("攻撃 1 周 " + (cast + interval).ToString("0.##") + " 秒(キャスト時間 + 攻撃間隔)。攻撃間隔は当ててから次のキャストを始められるまでのクールタイム");
                 var area = so.FindProperty("mIsAreaAttack");
                 var isArea = GUILayout.Toolbar(area.boolValue ? 1 : 0, new[] { "単体", "範囲" }) == 1;
                 if (isArea != area.boolValue) area.boolValue = isArea;
@@ -586,7 +587,7 @@ namespace PPCore
                 Hint("下の目盛りはほかのユニットの射程");
                 EditorGUILayout.Space(6);
                 GroupLabel("攻撃のタイミング(最初の " + TimelineSeconds.ToString("0") + " 秒)");
-                DrawTimeline(GUILayoutUtility.GetRect(300, 52, GUILayout.ExpandWidth(true)), mDraft.Unit.AttackWindup, mDraft.Unit.AttackInterval,
+                DrawTimeline(GUILayoutUtility.GetRect(300, 52, GUILayout.ExpandWidth(true)), mDraft.Unit.AttackCastTime, mDraft.Unit.AttackCycle,
                     PPUnitStatComparer.Evaluate(mDraft.Unit, mDraft.PreviewLevel)[1]);
             }
             EditorGUILayout.EndHorizontal();
@@ -731,18 +732,22 @@ namespace PPCore
             GUI.Label(new Rect(aRect.xMax - 90, aRect.yMax - 16, 86, 14), "敵の方向 →", new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperRight });
         }
 
-        // 溜めのあと、攻撃間隔ごとに当たる時刻を印で出し、決まった秒数の中で何回当たるかを書く
-        private static void DrawTimeline(Rect aRect, float aWindup, float aInterval, float aDamage)
+        // キャスト中の区間を塗って当たる時刻を印で出し、決まった秒数の中で何回当たるかを書く。aCycle は攻撃から次の攻撃までの秒数
+        private static void DrawTimeline(Rect aRect, float aCastTime, float aCycle, float aDamage)
         {
             if (Event.current.type != EventType.Repaint) return;
             var bar = new Rect(aRect.x + 4, aRect.y + 16, aRect.width - 8, 10);
             EditorGUI.DrawRect(bar, new Color(0.3f, 0.3f, 0.3f));
             float scale = bar.width / TimelineSeconds;
-            EditorGUI.DrawRect(new Rect(bar.x, bar.y, Mathf.Min(aWindup, TimelineSeconds) * scale, bar.height), new Color(0.5f, 0.5f, 0.5f));
-            GUI.Label(new Rect(bar.x, aRect.y, 120, 14), "溜め " + aWindup.ToString("0.##") + " 秒", EditorStyles.miniLabel);
+            GUI.Label(new Rect(bar.x, aRect.y, 240, 14), "キャスト " + aCastTime.ToString("0.##") + " 秒・1 周 " + aCycle.ToString("0.##") + " 秒", EditorStyles.miniLabel);
             int hits = 0;
-            for (float time = aWindup; time <= TimelineSeconds && hits < 200; time += Mathf.Max(0.05f, aInterval))
+            // 最後に当たらないキャストも塗るため、キャストの始まりで回す
+            for (float start = 0f; start < TimelineSeconds && hits < 200; start += aCycle)
             {
+                float time = start + aCastTime;
+                float castEnd = Mathf.Min(time, TimelineSeconds);
+                EditorGUI.DrawRect(new Rect(bar.x + start * scale, bar.y, (castEnd - start) * scale, bar.height), new Color(0.5f, 0.5f, 0.5f));
+                if (time > TimelineSeconds) break;
                 EditorGUI.DrawRect(new Rect(bar.x + time * scale - 1, bar.y - 4, 3, bar.height + 8), HitColor);
                 hits++;
             }

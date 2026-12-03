@@ -44,7 +44,7 @@ MonoBehaviour:
   mSpawnCost: 5
   mMoveSpeed: 2.5
   mAttackRange: 0.75
-  mAttackWindup: 0.5
+  mAttackCastTime: 0.5
   mAttackInterval: 2
   mIsAreaAttack: 1
   mAreaWidth: 0.5

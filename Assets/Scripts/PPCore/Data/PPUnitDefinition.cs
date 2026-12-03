@@ -52,11 +52,12 @@ namespace PPCore
         [Header("戦闘")]
         [Label("射程")] [Min(0.1f)]
         [SerializeField]protected float mAttackRange = 2f;
-        // 射程に敵が入ってから 1 回目を当てるまでの時間
-        [Label("攻撃の溜め")] [Min(0f)]
-        [SerializeField]protected float mAttackWindup = 0.3f;
-        // 2 回目以降の攻撃の間隔
-        [Label("攻撃間隔")] [Min(0.05f)]
+        // 攻撃を始めてから当てるまでの時間。毎回の攻撃に掛かる
+        [Label("キャスト時間")] [Min(0f)]
+        [FormerlySerializedAs("mAttackWindup")]
+        [SerializeField]protected float mAttackCastTime = 0.3f;
+        // クールタイム。当ててから次のキャストを始められるまでの時間
+        [Label("攻撃間隔(クールタイム)")] [Min(0.05f)]
         [SerializeField]protected float mAttackInterval = 1.5f;
         // 範囲攻撃なら、射程内で最も近い敵から奥へ範囲の広さまでにいる敵すべてに当てる。単体なら最も近い敵だけ
         [Label("範囲攻撃")]
@@ -99,8 +100,10 @@ namespace PPCore
         public int SpawnCost => mSpawnCost;
         public float MoveSpeed => mMoveSpeed;
         public float AttackRange => mAttackRange;
-        public float AttackWindup => mAttackWindup;
+        public float AttackCastTime => mAttackCastTime;
         public float AttackInterval => mAttackInterval;
+        // 攻撃から次の攻撃までの秒数(キャスト時間 + 攻撃間隔)
+        public float AttackCycle => Mathf.Max(0.05f, mAttackCastTime + mAttackInterval);
         public bool IsAreaAttack => mIsAreaAttack;
         public float AreaWidth => mAreaWidth;
         public int KnockbackCount => mKnockbackCount;
