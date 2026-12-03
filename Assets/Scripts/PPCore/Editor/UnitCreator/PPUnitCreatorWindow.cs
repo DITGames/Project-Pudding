@@ -420,7 +420,7 @@ namespace PPCore
                 DrawIcon(new Rect(rect.x + 4, rect.y + 4, 28, 28), icon);
                 GUI.Label(new Rect(rect.x + 38, rect.y + 2, rect.width - 40, 16), unit.DisplayName, EditorStyles.boldLabel);
                 GUI.Label(new Rect(rect.x + 38, rect.y + 18, rect.width - 40, 16),
-                    PPUnitDisplay.AttributeName(unit.TypeAttribute) + "  生成 " + unit.SpawnCost + "・射程 " + unit.AttackRange.ToString("0.##"), EditorStyles.miniLabel);
+                    PPUnitDisplay.AttributeName(unit.TypeAttribute) + "  生成 " + unit.SpawnCost + "・攻撃範囲 " + PPUnitDisplay.RangeText(unit), EditorStyles.miniLabel);
                 if (Event.current.type == EventType.MouseDown && Event.current.button == 0 && rect.Contains(Event.current.mousePosition)) clicked = unit;
             }
             KeepChanged(() => EditorGUILayout.EndScrollView());
@@ -534,16 +534,16 @@ namespace PPCore
             var value = EditorGUILayout.FloatField("補正(倍率)", scale.floatValue);
             if (EditorGUI.EndChangeCheck()) scale.floatValue = Mathf.Max(0f, value);
             aObject.ApplyModifiedPropertiesWithoutUndo();
-            Hint("耐久 = HP ÷ 基準の敵の攻撃力、秒間の火力 = 攻撃力 ÷ 攻撃 1 周の秒数(キャスト時間 + 攻撃間隔)、範囲の分 = 範囲攻撃なら 1 + 広さ ÷ 重み(上限あり)、"
-                + "射程の分 = 1 + 射程 ÷ 重み、移動の分 = 1 + 移動速度 ÷ 重み。基準の値は Resources の PPRuntimeSettings の「難易度ポイントの計算」で変えられる。バトル定義は出てくるユニットの種類ごとに Lv1 の値を合計する");
+            Hint("耐久 = HP ÷ 基準の敵の攻撃力、秒間の火力 = 攻撃力 ÷ 攻撃 1 周の秒数(キャスト時間 + 攻撃間隔)、範囲の分 = 範囲攻撃なら 1 + 攻撃範囲の長さ ÷ 重み(上限あり)、"
+                + "距離の分 = 1 + 攻撃範囲の長さ(終わり − 始まり)÷ 重み、移動の分 = 1 + 移動速度 ÷ 重み。基準の値は Resources の PPRuntimeSettings の「難易度ポイントの計算」で変えられる。バトル定義は出てくるユニットの種類ごとに Lv1 の値を合計する");
         }
 
         // 難易度ポイントの内訳を 1 行の式にする
         private static string DescribeDifficulty(PPDifficultyBreakdown aParts)
             => "耐久 " + aParts.Durability.ToString("0.0") + " 回 × 秒間の火力 " + aParts.Firepower.ToString("0.0") + " × 範囲の分 " + aParts.AreaFactor.ToString("0.00")
-                + " × 射程の分 " + aParts.RangeFactor.ToString("0.00") + " × 移動の分 " + aParts.MoveFactor.ToString("0.00");
+                + " × 距離の分 " + aParts.RangeFactor.ToString("0.00") + " × 移動の分 " + aParts.MoveFactor.ToString("0.00");
 
-        // 戦闘タブ。左に移動・攻撃・ノックバックの値、右に道の上の射程と範囲の図と、攻撃のタイミングの図
+        // 戦闘タブ。左に移動・攻撃・ノックバックの値、右に道の上の攻撃範囲の図と、攻撃のタイミングの図
         private void DrawCombat()
         {
             var so = new SerializedObject(mDraft.Unit);
@@ -558,15 +558,16 @@ namespace PPCore
                 GroupLabel("攻撃");
                 Slider(so, "mBodyRadius", "体の大きさ(半径)", 0f, 10f);
                 Hint("立ち位置から体の端までの距離。間合いはお互いの体の端から測る");
-                Slider(so, "mAttackRange", "射程(距離)", 0.1f, 30f);
+                var rangeStart = Slider(so, "mAttackRangeStart", "攻撃範囲の始まり(距離)", 0f, 30f);
+                var rangeEnd = Slider(so, "mAttackRangeEnd", "攻撃範囲の終わり(距離)", 0.1f, 30f);
+                Hint(rangeStart > 0f ? "体の端から " + rangeStart.ToString("0.##") + " より手前の敵には攻撃できず、止まって待つ(長さ " + Mathf.Max(0f, rangeEnd - rangeStart).ToString("0.##") + ")" : "体の端から終わりまでの敵を攻撃する");
                 var cast = Slider(so, "mAttackCastTime", "キャスト時間(秒)", 0f, 5f);
                 var interval = Slider(so, "mAttackInterval", "攻撃間隔(秒)", 0.05f, 10f);
                 Hint("攻撃 1 周 " + (cast + interval).ToString("0.##") + " 秒(キャスト時間 + 攻撃間隔)。攻撃間隔は当ててから次のキャストを始められるまでのクールタイム");
                 var area = so.FindProperty("mIsAreaAttack");
                 var isArea = GUILayout.Toolbar(area.boolValue ? 1 : 0, new[] { "単体", "範囲" }) == 1;
                 if (isArea != area.boolValue) area.boolValue = isArea;
-                using (new EditorGUI.DisabledScope(!isArea)) Slider(so, "mAreaWidth", "範囲の広さ(距離)", 0f, 30f);
-                Hint(isArea ? "射程内で最も近い敵から、奥へ範囲の広さまでにいる敵すべてに当てる" : "射程内で最も近い敵 1 体に当てる");
+                Hint(isArea ? "攻撃範囲にいる敵すべてと、終わりまでに入った拠点に当てる" : "攻撃範囲で最も近い敵 1 体に当てる(敵がいなければ拠点)");
 
                 EditorGUILayout.Space(6);
                 GroupLabel("ノックバック");
@@ -583,9 +584,9 @@ namespace PPCore
             }
             using (new EditorGUILayout.VerticalScope())
             {
-                GroupLabel("道の上の見え方(射程と範囲)");
-                DrawLane(GUILayoutUtility.GetRect(300, 130, GUILayout.ExpandWidth(true)), mDraft.Unit.AttackRange, mDraft.Unit.IsAreaAttack ? mDraft.Unit.AreaWidth : 0f);
-                Hint("下の目盛りはほかのユニットの射程");
+                GroupLabel("道の上の見え方(体と攻撃範囲)");
+                DrawLane(GUILayoutUtility.GetRect(300, 130, GUILayout.ExpandWidth(true)), mDraft.Unit);
+                Hint("下の目盛りはほかのユニットの攻撃範囲の終わり(体の端から)");
                 EditorGUILayout.Space(6);
                 GroupLabel("攻撃のタイミング(最初の " + TimelineSeconds.ToString("0") + " 秒)");
                 DrawTimeline(GUILayoutUtility.GetRect(300, 52, GUILayout.ExpandWidth(true)), mDraft.Unit.AttackCastTime, mDraft.Unit.AttackCycle,
@@ -701,33 +702,30 @@ namespace PPCore
             }
         }
 
-        // 道を横に引き、ユニットの位置から射程と範囲を色の帯で出す。下の目盛りはほかのユニットの射程
-        private void DrawLane(Rect aRect, float aRange, float aArea)
+        // 道を横に引き、体の帯と、体の端からの攻撃範囲を色の帯で出す。攻撃できない手前は薄く塗る。下の目盛りはほかのユニットの攻撃範囲の終わり
+        private void DrawLane(Rect aRect, PPUnitDefinition aUnit)
         {
             if (Event.current.type != EventType.Repaint) return;
             EditorGUI.DrawRect(aRect, new Color(0, 0, 0, 0.2f));
             mUnits ??= PPUnitStatComparer.FindUnits();
-            float maxDistance = Mathf.Max(aRange + aArea, mUnits.Where(aUnit => aUnit != null).Select(aUnit => aUnit.AttackRange).DefaultIfEmpty(1f).Max()) * 1.15f;
+            float body = aUnit.BodyRadius;
+            float maxDistance = body + Mathf.Max(aUnit.AttackRangeEnd, mUnits.Where(aOther => aOther != null).Select(aOther => aOther.AttackRangeEnd).DefaultIfEmpty(1f).Max()) * 1.15f;
             var lane = new Rect(aRect.x + 50, aRect.y + 70, aRect.width - 70, 5);
             float scale = lane.width / Mathf.Max(0.1f, maxDistance);
+            float front = lane.x + body * scale;
             EditorGUI.DrawRect(lane, new Color(0.45f, 0.45f, 0.45f));
-            var self = new Rect(lane.x - 14, lane.y - 34, 28, 28);
-            DrawIcon(self, mDraft.Icon);
-            var rangeRect = new Rect(lane.x, lane.y - 28, aRange * scale, 16);
-            EditorGUI.DrawRect(rangeRect, RangeColor);
-            GUI.Label(rangeRect, " 射程 " + aRange.ToString("0.##"), EditorStyles.miniBoldLabel);
-            if (aArea > 0f)
-            {
-                var areaRect = new Rect(rangeRect.xMax, rangeRect.y, aArea * scale, 16);
-                EditorGUI.DrawRect(areaRect, AreaColor);
-                GUI.Label(areaRect, " 範囲 " + aArea.ToString("0.##"), EditorStyles.miniBoldLabel);
-            }
+            DrawIcon(new Rect(lane.x - 14, lane.y - 62, 28, 28), mDraft.Icon);
+            if (body > 0f) EditorGUI.DrawRect(new Rect(lane.x, lane.y - 28, body * scale, 16), new Color(0.6f, 0.6f, 0.6f, 0.5f));
+            if (aUnit.AttackRangeStart > 0f) EditorGUI.DrawRect(new Rect(front, lane.y - 28, aUnit.AttackRangeStart * scale, 16), new Color(1f, 1f, 1f, 0.08f));
+            var rangeRect = new Rect(front + aUnit.AttackRangeStart * scale, lane.y - 28, aUnit.AttackRangeLength * scale, 16);
+            EditorGUI.DrawRect(rangeRect, aUnit.IsAreaAttack ? AreaColor : RangeColor);
+            GUI.Label(new Rect(rangeRect.x, rangeRect.y, Mathf.Max(120f, rangeRect.width), 16), " 攻撃範囲 " + PPUnitDisplay.RangeText(aUnit), EditorStyles.miniBoldLabel);
             foreach (var unit in mUnits)
             {
                 if (unit == null || unit == mDraft.Source) continue;
-                float x = lane.x + unit.AttackRange * scale;
+                float x = front + unit.AttackRangeEnd * scale;
                 EditorGUI.DrawRect(new Rect(x, lane.yMax + 2, 1, 8), new Color(0.75f, 0.75f, 0.75f));
-                GUI.Label(new Rect(x - 40, lane.yMax + 10, 80, 14), unit.DisplayName + " " + unit.AttackRange.ToString("0.##"), new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperCenter });
+                GUI.Label(new Rect(x - 40, lane.yMax + 10, 80, 14), unit.DisplayName + " " + unit.AttackRangeEnd.ToString("0.##"), new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperCenter });
             }
             GUI.Label(new Rect(aRect.x + 4, aRect.yMax - 16, 120, 14), "← 味方拠点", EditorStyles.miniLabel);
             GUI.Label(new Rect(aRect.xMax - 90, aRect.yMax - 16, 86, 14), "敵の方向 →", new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperRight });

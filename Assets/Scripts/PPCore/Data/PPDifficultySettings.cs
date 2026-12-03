@@ -34,7 +34,7 @@ namespace PPCore
     }
 
     // 難易度ポイントの計算。倒されにくさ(基準の敵の攻撃を何回受けると倒れるか)と、倒す力(秒間のダメージ)と、
-    // 範囲・射程・移動の分を掛け、平方根をとる
+    // 範囲・距離・移動の分を掛け、平方根をとる
     [Serializable]
     public class PPDifficultySettings
     {
@@ -44,7 +44,7 @@ namespace PPCore
         [Label("基準の敵の攻撃力")]
         [Min(1f)]
         [SerializeField] private float mReferenceAttack = 50f;
-        // 範囲攻撃の分は「1 + 範囲の広さ ÷ この値」。小さいほど広さが効く。単体攻撃は 1
+        // 範囲攻撃の分は「1 + 攻撃範囲の長さ ÷ この値」。小さいほど長さが効く。単体攻撃は 1
         [Label("範囲の重み(距離)")]
         [Min(0.1f)]
         [SerializeField] private float mAreaWeight = 1f;
@@ -52,8 +52,8 @@ namespace PPCore
         [Label("範囲の分の上限")]
         [Min(1f)]
         [SerializeField] private float mAreaLimit = 3f;
-        // 射程の分は「1 + 射程 ÷ この値」。小さいほど射程が効く
-        [Label("射程の重み(距離)")]
+        // 距離の分は「1 + 攻撃範囲の長さ(終わり − 始まり)÷ この値」。小さいほど長さが効く
+        [Label("距離の重み(距離)")]
         [Min(0.1f)]
         [SerializeField] private float mRangeWeight = 10f;
         // 移動の分は「1 + 移動速度 ÷ この値」。小さいほど移動速度が効く
@@ -82,8 +82,8 @@ namespace PPCore
             float durability = stats.MaxHP / mReferenceAttack;
             // 攻撃力が 0 でもダメージは最低 1 入るため、ゲームのダメージ計算と同じ下限にする
             float firepower = Mathf.Max(1f, stats.Attack) / aUnit.AttackCycle;
-            float areaFactor = aUnit.IsAreaAttack ? Mathf.Min(mAreaLimit, 1f + aUnit.AreaWidth / mAreaWeight) : 1f;
-            float rangeFactor = 1f + aUnit.AttackRange / mRangeWeight;
+            float areaFactor = aUnit.IsAreaAttack ? Mathf.Min(mAreaLimit, 1f + aUnit.AttackRangeLength / mAreaWeight) : 1f;
+            float rangeFactor = 1f + aUnit.AttackRangeLength / mRangeWeight;
             float moveFactor = 1f + aUnit.MoveSpeed / mMoveWeight;
             return new PPDifficultyBreakdown(durability, firepower, areaFactor, rangeFactor, moveFactor);
         }

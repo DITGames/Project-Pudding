@@ -103,15 +103,15 @@ namespace PPCore
         public float Attack;
     }
 
-    // ユニットの能力（HP・攻撃力・攻撃間隔・射程・範囲・移動速度）の日本語表示名を集約した定数群
+    // ユニットの能力（HP・攻撃力・攻撃間隔・攻撃範囲・攻撃対象・移動速度）の日本語表示名を集約した定数群
     // バフ・デバフの対象名とは別物として扱う
     public static class PPUnitAbilityDefinition
     {
         public const string NameHp = "HP";
         public const string NameAttack = "攻撃力";
         public const string NameInterval = "攻撃間隔";
-        public const string NameRange = "射程";
-        public const string NameArea = "範囲";
+        public const string NameRange = "攻撃範囲";
+        public const string NameArea = "対象";
         public const string NameMove = "移動速度";
         // 成長曲線のラベルに付ける接尾辞
         public const string GrowthCurveSuffix = "成長曲線";

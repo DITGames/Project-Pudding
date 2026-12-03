@@ -45,8 +45,12 @@ namespace PPCore
         // 立ち位置から体の端までの距離。間合いはお互いの体の端から測る。見た目の大きさを変えたら合わせる
         [Label("体の大きさ(半径)")] [Min(0f)]
         [SerializeField]protected float mBodyRadius;
-        [Label("射程")] [Min(0.1f)]
-        [SerializeField]protected float mAttackRange = 2f;
+        // 攻撃範囲。体の端からの距離で、始まりから終わりまでにいる敵を攻撃する。始まりより手前の敵には攻撃できない
+        [Label("攻撃範囲の始まり")] [Min(0f)]
+        [SerializeField]protected float mAttackRangeStart;
+        [Label("攻撃範囲の終わり")] [Min(0.1f)]
+        [FormerlySerializedAs("mAttackRange")]
+        [SerializeField]protected float mAttackRangeEnd = 2f;
         // 攻撃を始めてから当てるまでの時間。毎回の攻撃に掛かる
         [Label("キャスト時間")] [Min(0f)]
         [FormerlySerializedAs("mAttackWindup")]
@@ -54,12 +58,10 @@ namespace PPCore
         // クールタイム。当ててから次のキャストを始められるまでの時間
         [Label("攻撃間隔(クールタイム)")] [Min(0.05f)]
         [SerializeField]protected float mAttackInterval = 1.5f;
-        // 範囲攻撃なら、射程内で最も近い敵から奥へ範囲の広さまでにいる敵すべてに当てる。単体なら最も近い敵だけ
+        // 範囲攻撃なら、攻撃範囲にいる敵すべてと拠点に当てる。単体なら最も近い敵だけ(敵がいなければ拠点)
         [Label("範囲攻撃")]
         [SerializeField]protected bool mIsAreaAttack;
-        [Label("範囲の広さ")] [Min(0f)]
-        [EditCondition(nameof(mIsAreaAttack), true, false)]
-        [SerializeField]protected float mAreaWidth = 3f;
+
         // HP を回数で等分した区切りを切るたびと、撃破時に押し戻される(3 回なら 2/3・1/3 と撃破時)
         [Label("ノックバックの回数")] [Min(1)]
         [SerializeField]protected int mKnockbackCount = 1;
@@ -91,13 +93,16 @@ namespace PPCore
         public int SpawnCost => mSpawnCost;
         public float MoveSpeed => mMoveSpeed;
         public float BodyRadius => Mathf.Max(0f, mBodyRadius);
-        public float AttackRange => mAttackRange;
+        public float AttackRangeStart => Mathf.Max(0f, mAttackRangeStart);
+        public float AttackRangeEnd => Mathf.Max(AttackRangeStart, mAttackRangeEnd);
+        // 攻撃範囲の始まりから終わりまでの長さ
+        public float AttackRangeLength => AttackRangeEnd - AttackRangeStart;
         public float AttackCastTime => mAttackCastTime;
         public float AttackInterval => mAttackInterval;
         // 攻撃から次の攻撃までの秒数(キャスト時間 + 攻撃間隔)
         public float AttackCycle => Mathf.Max(0.05f, mAttackCastTime + mAttackInterval);
         public bool IsAreaAttack => mIsAreaAttack;
-        public float AreaWidth => mAreaWidth;
+
         public int KnockbackCount => mKnockbackCount;
         public bool HasAttackKnockback => mHasAttackKnockback;
         public float AttackKnockbackChance => Mathf.Clamp01(mAttackKnockbackChance);

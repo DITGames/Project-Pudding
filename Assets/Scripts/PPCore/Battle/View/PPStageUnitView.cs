@@ -130,6 +130,23 @@ namespace PPCore
             mSpriteRenderer.color = color;
         }
 
+#if UNITY_EDITOR
+        // 選んでいる間、体の幅(白)と攻撃範囲(赤)と、攻撃できない手前(灰)を足元に描く
+        private void OnDrawGizmosSelected()
+        {
+            if (mBattleUnit?.SourceDefinition is not PPUnitDefinition definition) return;
+            var origin = transform.position;
+            float front = definition.BodyRadius;
+            Gizmos.color = Color.white;
+            Gizmos.DrawWireCube(origin + Vector3.up * 0.5f, new Vector3(front * 2f, 1f, 0f));
+            Gizmos.color = Color.gray;
+            Gizmos.DrawLine(origin + Vector3.right * (mFacing * front), origin + Vector3.right * (mFacing * (front + definition.AttackRangeStart)));
+            Gizmos.color = Color.red;
+            var center = origin + new Vector3(mFacing * (front + (definition.AttackRangeStart + definition.AttackRangeEnd) * 0.5f), 0.5f, 0f);
+            Gizmos.DrawWireCube(center, new Vector3(definition.AttackRangeLength, 1f, 0f));
+        }
+#endif
+
         /* 初期化・接続 */
 
         // 表示するユニットと絵を設定する。味方は右向き、敵は左向きにし、足元を立ち位置に合わせる

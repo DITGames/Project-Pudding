@@ -106,6 +106,7 @@ namespace PPCore
                 result.Errors.Add("レベルの範囲が不正です（曲線の終点レベル・プレビューレベルは1〜" + PPUnitCreationDraft.LevelLimit + "）。");
             for (var i = 0; i < PPUnitCreationDraft.StatNames.Length; i++) ValidateCurve(aDraft, i, result);
             ValidateBonusCurve(aDraft, result);
+            ValidateAttackRange(new SerializedObject(unit), result);
             ValidateReference(aDraft.Icon, "アイコン", result);
             if (aDraft.Icon == null) result.Warnings.Add("アイコンが未設定です。");
             ValidateReference(aDraft.Portrait, "立ち絵", result);
@@ -151,6 +152,17 @@ namespace PPCore
             if (aIndex == 0 && initial == 0) aResult.Warnings.Add("HPが0のユニットは戦闘開始時点で戦闘不能になります。");
             if (!IsFinite(aDraft.Scales[aIndex]) || aDraft.Scales[aIndex] <= 0) aResult.Errors.Add(label + ": チャート基準値は正の有限値が必要です。");
             ValidateCurveShape(aDraft, label, initial, aDraft.GetCurve(aIndex), aResult);
+        }
+
+        // 体の大きさと攻撃範囲の値を確かめる。手前に攻撃できない範囲があり長さが短いと、1 フレームで手前に入り込むことがある
+        private static void ValidateAttackRange(SerializedObject aUnit, PPUnitCreationValidation aResult)
+        {
+            var body = aUnit.FindProperty("mBodyRadius").floatValue;
+            var start = aUnit.FindProperty("mAttackRangeStart").floatValue;
+            var end = aUnit.FindProperty("mAttackRangeEnd").floatValue;
+            if (!IsFinite(body) || body < 0f) aResult.Errors.Add("体の大きさは有限の0以上の値が必要です。");
+            if (!IsFinite(start) || !IsFinite(end) || start < 0f || end <= start) aResult.Errors.Add("攻撃範囲は、始まりが0以上、終わりが始まりより大きい値が必要です。");
+            else if (start > 0f && end - start < 1f) aResult.Warnings.Add("攻撃範囲の長さが1未満です。手前の敵に攻撃できないユニットは、間合いに入る前に近づきすぎることがあります。");
         }
 
         private static void ValidateBonusCurve(PPUnitCreationDraft aDraft, PPUnitCreationValidation aResult)

@@ -36,11 +36,12 @@ MonoBehaviour:
   mDifficultyScale: 1
   mSpawnCost: 5
   mMoveSpeed: 2.5
-  mAttackRange: 0.75
+  mBodyRadius: 0
+  mAttackRangeStart: 0
+  mAttackRangeEnd: 0.75
   mAttackCastTime: 0.5
   mAttackInterval: 2
   mIsAreaAttack: 1
-  mAreaWidth: 0.5
   mKnockbackCount: 3
   mHasAttackKnockback: 0
   mAttackKnockbackChance: 0
