@@ -37,18 +37,18 @@ namespace PPCore
         [FormerlySerializedAs("mUnitCost")]
         [SerializeField]protected int mSpawnCost = 10;
         // バトル画面の道を 1 秒に進む距離
-        [Label("移動速度")] [Min(0f)]
+        [Label("移動速度(道の距離/秒)")] [Min(0f)]
         [SerializeField]protected float mMoveSpeed = 3f;
 
         // 距離はバトル画面の道の単位、時間は秒
         [Header("戦闘")]
         // 立ち位置から体の端までの距離。間合いはお互いの体の端から測る。見た目の大きさを変えたら合わせる
-        [Label("体の大きさ(半径)")] [Min(0f)]
+        [Label("体の半径(道の距離)")] [Min(0f)]
         [SerializeField]protected float mBodyRadius;
         // 攻撃範囲。体の端からの距離で、始まりから終わりまでにいる敵を攻撃する。始まりより手前の敵には攻撃できない
-        [Label("攻撃範囲の始まり")] [Min(0f)]
+        [Label("攻撃範囲の始まり(道の距離)")] [Min(0f)]
         [SerializeField]protected float mAttackRangeStart;
-        [Label("攻撃範囲の終わり")] [Min(0.1f)]
+        [Label("攻撃範囲の終わり(道の距離)")] [Min(0.1f)]
         [FormerlySerializedAs("mAttackRange")]
         [SerializeField]protected float mAttackRangeEnd = 2f;
         // 攻撃を始めてから当てるまでの時間。毎回の攻撃に掛かる

@@ -101,6 +101,9 @@ namespace PPCore
         private const int SourceDifferenceLines = 20;
         // 攻撃のタイミングの図に出す秒数
         private const float TimelineSeconds = 6f;
+        // 道の図の高さと、距離の目盛りの間隔の目安(ピクセル)
+        private const float LaneHeight = 160;
+        private const float LaneTickPixels = 40f;
         private static readonly Color RangeColor = new(0.31f, 0.64f, 0.88f, 0.75f);
         private static readonly Color AreaColor = new(0.88f, 0.7f, 0.31f, 0.6f);
         private static readonly Color HitColor = new(0.88f, 0.7f, 0.31f, 1f);
@@ -140,6 +143,8 @@ namespace PPCore
         private readonly bool[] mSeries = { true, true, true };
         [NonSerialized] private PPUnitCreationValidation mValidation;
         [NonSerialized] private int mValidatedRevision = -1;
+        // バトル定義に使われている道の長さ(重複なし、短い順)。プロジェクトが変わったら読み直す
+        [NonSerialized] private List<float> mFieldLengths;
         // ランキングの母集団。再コンパイルやプロジェクト変更で破棄し、次の描画で読み直す
         [NonSerialized] private List<PPUnitDefinition> mUnits;
         // ドラッグ中のプレビューレベル変更。ドラッグを離した時点で確定（Commit）する
@@ -252,7 +257,7 @@ namespace PPCore
 
         /* 操作 */
 
-        private void Invalidate() { mValidatedRevision = -1; mUnits = null; mIconCache.Clear(); Repaint(); }
+        private void Invalidate() { mValidatedRevision = -1; mUnits = null; mFieldLengths = null; mIconCache.Clear(); Repaint(); }
 
         // 保存していない変更があれば、捨てて切り替えてよいかを確かめる。切り替えてよければ true
         private bool ConfirmDiscard()
@@ -553,16 +558,20 @@ namespace PPCore
             using (new EditorGUILayout.VerticalScope(GUILayout.Width(Mathf.Max(360, (position.width - SideWidth) * 0.48f))))
             {
                 GroupLabel("移動");
-                var move = Slider(so, "mMoveSpeed", "移動速度(/秒)", 0f, 20f);
-                Hint(move > 0f ? "道の長さ 40 を " + (40f / move).ToString("0.0") + " 秒で進む" : "進まない");
+                // 距離はどれもバトルの道と同じ単位(道の距離)で、道の長さに対してどのくらいかを下に添える
+                var move = Slider(so, "mMoveSpeed", "移動速度(道の距離/秒)", 0f, 20f);
+                Hint(move > 0f
+                    ? "1 秒に道の距離 " + move.ToString("0.##") + " を進む。" + FieldLengthText("端から端まで ", aLength => (aLength / move).ToString("0.0") + " 秒")
+                    : "進まない");
 
                 EditorGUILayout.Space(6);
                 GroupLabel("攻撃");
-                Slider(so, "mBodyRadius", "体の大きさ(半径)", 0f, 10f);
-                Hint("立ち位置から体の端までの距離。間合いはお互いの体の端から測る");
-                var rangeStart = Slider(so, "mAttackRangeStart", "攻撃範囲の始まり(距離)", 0f, 30f);
-                var rangeEnd = Slider(so, "mAttackRangeEnd", "攻撃範囲の終わり(距離)", 0.1f, 30f);
-                Hint(PPUnitDisplay.RangeTypeText(mDraft.Unit) + "。" + (rangeStart > 0f ? "体の端から " + rangeStart.ToString("0.##") + " より手前の敵には攻撃できず、止まって待つ(長さ " + Mathf.Max(0f, rangeEnd - rangeStart).ToString("0.##") + ")" : "体の端から終わりまでの敵を攻撃する"));
+                Slider(so, "mBodyRadius", "体の半径(道の距離)", 0f, 10f);
+                Hint("立ち位置から体の端までの距離。間合いはお互いの体の端から測る。体の幅 " + (mDraft.Unit.BodyRadius * 2f).ToString("0.##") + " は" + FieldRatioText(mDraft.Unit.BodyRadius * 2f));
+                var rangeStart = Slider(so, "mAttackRangeStart", "攻撃範囲の始まり(道の距離)", 0f, 30f);
+                var rangeEnd = Slider(so, "mAttackRangeEnd", "攻撃範囲の終わり(道の距離)", 0.1f, 30f);
+                Hint(PPUnitDisplay.RangeTypeText(mDraft.Unit) + "。" + (rangeStart > 0f ? "体の端から " + rangeStart.ToString("0.##") + "〜" + rangeEnd.ToString("0.##") + " に、敵の手前の端が入ると攻撃する。それより手前の敵には攻撃できず、止まって待つ。" : "体の端から " + rangeEnd.ToString("0.##") + " までに、敵の手前の端が入ると攻撃する。")
+                    + "終わりまでの距離は" + FieldRatioText(rangeEnd));
                 var cast = Slider(so, "mAttackCastTime", "キャスト時間(秒)", 0f, 5f);
                 var interval = Slider(so, "mAttackInterval", "攻撃間隔(秒)", 0.05f, 10f);
                 Hint("攻撃 1 周 " + (cast + interval).ToString("0.##") + " 秒(キャスト時間 + 攻撃間隔)。攻撃間隔は当ててから次のキャストを始められるまでのクールタイム");
@@ -586,9 +595,9 @@ namespace PPCore
             }
             using (new EditorGUILayout.VerticalScope())
             {
-                GroupLabel("道の上の見え方(体と攻撃範囲)");
-                DrawLane(GUILayoutUtility.GetRect(300, 130, GUILayout.ExpandWidth(true)), mDraft.Unit);
-                Hint("下の目盛りはほかのユニットの攻撃範囲の終わり(体の端から)");
+                GroupLabel("道の上の見え方(実寸。目盛りは体の端からの道の距離)");
+                DrawLane(GUILayoutUtility.GetRect(300, LaneHeight, GUILayout.ExpandWidth(true)), mDraft.Unit);
+                Hint("左端が立ち位置、0 が体の端(攻撃範囲の始点)。下の印はほかのユニットの攻撃範囲の終わり(体の端から)");
                 EditorGUILayout.Space(6);
                 GroupLabel("攻撃のタイミング(最初の " + TimelineSeconds.ToString("0") + " 秒)");
                 DrawTimeline(GUILayoutUtility.GetRect(300, 52, GUILayout.ExpandWidth(true)), mDraft.Unit.AttackCastTime, mDraft.Unit.AttackCycle,
@@ -704,34 +713,83 @@ namespace PPCore
             }
         }
 
-        // 道を横に引き、体の帯と、体の端からの攻撃範囲を色の帯で出す。攻撃できない手前は薄く塗る。下の目盛りはほかのユニットの攻撃範囲の終わり
+        // 道を横に引き、体と攻撃範囲を実際の距離の比で描く。目盛りは体の端を 0 とした道の距離。攻撃できない手前は薄く塗る
         private void DrawLane(Rect aRect, PPUnitDefinition aUnit)
         {
             if (Event.current.type != EventType.Repaint) return;
             EditorGUI.DrawRect(aRect, new Color(0, 0, 0, 0.2f));
             mUnits ??= PPUnitStatComparer.FindUnits();
             float body = aUnit.BodyRadius;
-            float maxDistance = body + Mathf.Max(aUnit.AttackRangeEnd, mUnits.Where(aOther => aOther != null).Select(aOther => aOther.AttackRangeEnd).DefaultIfEmpty(1f).Max()) * 1.15f;
+            float farthest = Mathf.Max(aUnit.AttackRangeEnd, mUnits.Where(aOther => aOther != null).Select(aOther => aOther.AttackRangeEnd).DefaultIfEmpty(1f).Max());
+            float maxDistance = body + farthest * 1.15f;
             var lane = new Rect(aRect.x + 50, aRect.y + 70, aRect.width - 70, 5);
             float scale = lane.width / Mathf.Max(0.1f, maxDistance);
             float front = lane.x + body * scale;
             EditorGUI.DrawRect(lane, new Color(0.45f, 0.45f, 0.45f));
             DrawIcon(new Rect(lane.x - 14, lane.y - 62, 28, 28), mDraft.Icon);
-            if (body > 0f) EditorGUI.DrawRect(new Rect(lane.x, lane.y - 28, body * scale, 16), new Color(0.6f, 0.6f, 0.6f, 0.5f));
+            if (body > 0f)
+            {
+                var bodyRect = new Rect(lane.x, lane.y - 28, body * scale, 16);
+                EditorGUI.DrawRect(bodyRect, new Color(0.6f, 0.6f, 0.6f, 0.5f));
+                GUI.Label(new Rect(bodyRect.x, bodyRect.y, Mathf.Max(80f, bodyRect.width), 16), " 体 " + body.ToString("0.##"), EditorStyles.miniLabel);
+            }
             if (aUnit.AttackRangeStart > 0f) EditorGUI.DrawRect(new Rect(front, lane.y - 28, aUnit.AttackRangeStart * scale, 16), new Color(1f, 1f, 1f, 0.08f));
             var rangeRect = new Rect(front + aUnit.AttackRangeStart * scale, lane.y - 28, aUnit.AttackRangeLength * scale, 16);
             EditorGUI.DrawRect(rangeRect, aUnit.IsAreaAttack ? AreaColor : RangeColor);
-            GUI.Label(new Rect(rangeRect.x, rangeRect.y, Mathf.Max(120f, rangeRect.width), 16), " " + PPUnitDisplay.RangeTypeText(aUnit) + " " + PPUnitDisplay.RangeText(aUnit), EditorStyles.miniBoldLabel);
+            // 帯が短いと文字が体や右端に重なるため、帯の上に右端からはみ出さないように出す
+            GUI.Label(new Rect(Mathf.Min(rangeRect.x, lane.xMax - 120f), rangeRect.y - 16, 120f, 16), PPUnitDisplay.RangeTypeText(aUnit) + " " + PPUnitDisplay.RangeText(aUnit), EditorStyles.miniBoldLabel);
+            DrawLaneTicks(lane, front, scale);
+            var centered = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperCenter };
+            // 近い値の名前が重ならないよう、2 段に分けて書く
+            int row = 0;
             foreach (var unit in mUnits)
             {
                 if (unit == null || unit == mDraft.Source) continue;
                 float x = front + unit.AttackRangeEnd * scale;
-                EditorGUI.DrawRect(new Rect(x, lane.yMax + 2, 1, 8), new Color(0.75f, 0.75f, 0.75f));
-                GUI.Label(new Rect(x - 40, lane.yMax + 10, 80, 14), unit.DisplayName + " " + unit.AttackRangeEnd.ToString("0.##"), new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperCenter });
+                EditorGUI.DrawRect(new Rect(x, lane.yMax + 24, 1, 8), new Color(0.75f, 0.75f, 0.75f));
+                GUI.Label(new Rect(x - 40, lane.yMax + 32 + row * 13, 80, 14), unit.DisplayName + " " + unit.AttackRangeEnd.ToString("0.##"), centered);
+                row = 1 - row;
             }
             GUI.Label(new Rect(aRect.x + 4, aRect.yMax - 16, 120, 14), "← 味方拠点", EditorStyles.miniLabel);
             GUI.Label(new Rect(aRect.xMax - 90, aRect.yMax - 16, 86, 14), "敵の方向 →", new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperRight });
         }
+
+        // 体の端を 0 とした道の距離の目盛りを、重ならない間隔で道の下に付ける
+        private static void DrawLaneTicks(Rect aLane, float aFront, float aScale)
+        {
+            float step = TickStep(LaneTickPixels / aScale);
+            var style = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperCenter };
+            int count = Mathf.FloorToInt((aLane.xMax - aFront) / aScale / step);
+            for (int i = 0; i <= count; i++)
+            {
+                float x = aFront + i * step * aScale;
+                EditorGUI.DrawRect(new Rect(x, aLane.yMax, 1, 6), Color.white);
+                GUI.Label(new Rect(x - 20, aLane.yMax + 5, 40, 14), (i * step).ToString("0.##"), style);
+            }
+        }
+
+        // 1・2・5 と 10 の累乗の組のうち、aMinimum 以上で最も小さい間隔
+        private static float TickStep(float aMinimum)
+        {
+            float power = Mathf.Pow(10f, Mathf.Floor(Mathf.Log10(aMinimum)));
+            foreach (var factor in new[] { 1f, 2f, 5f })
+            {
+                if (power * factor >= aMinimum) return power * factor;
+            }
+            return power * 10f;
+        }
+
+        // 道の長さごとの値を「道の長さ 30 で 10 秒」の形で並べる。実際の道の長さはバトル定義が決めるので、使われている長さすべてを出す
+        private string FieldLengthText(string aLead, Func<float, string> aValue)
+        {
+            mFieldLengths ??= AssetDatabase.FindAssets("t:" + nameof(PPBattleDefinition)).Select(AssetDatabase.GUIDToAssetPath)
+                .Select(AssetDatabase.LoadAssetAtPath<PPBattleDefinition>).Where(aBattle => aBattle != null).Select(aBattle => aBattle.FieldLength).Distinct().OrderBy(aLength => aLength).ToList();
+            if (mFieldLengths.Count == 0) return "(バトル定義が無いため、道の長さは分からない)";
+            return aLead + string.Join("、", mFieldLengths.Select(aLength => aValue(aLength) + "(道の長さ " + aLength.ToString("0.##") + ")"));
+        }
+
+        private string FieldRatioText(float aDistance)
+            => FieldLengthText("道全体の ", aLength => (aDistance / aLength * 100f).ToString("0.#") + "%");
 
         // キャスト中の区間を塗って当たる時刻を印で出し、決まった秒数の中で何回当たるかを書く。aCycle は攻撃から次の攻撃までの秒数
         private static void DrawTimeline(Rect aRect, float aCastTime, float aCycle, float aDamage)
