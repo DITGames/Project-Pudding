@@ -10,6 +10,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Security.Cryptography;
 using AttributeUtility;
 using UnityEditor;
@@ -212,6 +213,14 @@ namespace PPCore
             Commit();
         }
 
+        // 読み込み後に編集元のファイルが変わったとき、下書きの値を残したまま編集元を今の内容とみなし、保存できるようにする
+        public void AcceptSourceChange()
+        {
+            mSourceHash = HashOf(mSource);
+            mSourceVisualHash = HashOf(mSourceVisual);
+            Commit();
+        }
+
         // UIとMCPの両方で古い更新を拒否する
         public void RequireRevision(int aRevision)
         {
@@ -322,6 +331,24 @@ namespace PPCore
 
         /* 問い合わせ */
 
+        // 保存すると編集元から変わる項目を「項目名: 編集元の値 → 下書きの値」で並べる
+        public List<string> DescribeSourceDifferences()
+        {
+            var lines = new List<string>();
+            var source = new SerializedObject(mSource);
+            var property = new SerializedObject(mUnit).GetIterator();
+            for (var enter = true; property.NextVisible(enter); enter = false)
+            {
+                if (property.name == "m_Script") continue;
+                var before = source.FindProperty(property.propertyPath);
+                if (before == null || SerializedProperty.DataEquals(property, before)) continue;
+                lines.Add(LabelOf(property) + ": " + ValueText(before) + " → " + ValueText(property));
+            }
+            if (mSourceVisual != null && mSourceVisual.UnitIcon != mIcon) lines.Add("アイコン: " + NameOf(mSourceVisual.UnitIcon) + " → " + NameOf(mIcon));
+            if (mSourceVisual != null && mSourceVisual.UnitPortrait != mPortrait) lines.Add("立ち絵: " + NameOf(mSourceVisual.UnitPortrait) + " → " + NameOf(mPortrait));
+            return lines;
+        }
+
         public AnimationCurve GetCurve(int aIndex) => new SerializedObject(Unit).FindProperty(CurveFields[aIndex]).animationCurveValue;
 
         public float GetInitial(int aIndex) => new SerializedObject(Unit).FindProperty(BaseFields[aIndex]).floatValue;
@@ -334,6 +361,31 @@ namespace PPCore
 
         // 終点レベルでのボーナスコインの枚数(丸める前)
         public float GetBonusFinal() => GetBonusInitial() * Mathf.Max(1, GetBonusCurve().Evaluate(CurveEndLevel));
+
+        /* ヘルパー */
+
+        // インスペクタに出す日本語の項目名。無ければ Unity の表示名
+        private static string LabelOf(SerializedProperty aProperty)
+        {
+            for (var type = typeof(PPUnitDefinition); type != null; type = type.BaseType)
+            {
+                var label = type.GetField(aProperty.name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)?.GetCustomAttribute<LabelAttribute>();
+                if (label != null) return label.Text;
+            }
+            return aProperty.displayName;
+        }
+
+        private static string ValueText(SerializedProperty aProperty) => aProperty.propertyType switch
+        {
+            SerializedPropertyType.Float => aProperty.floatValue.ToString("0.####"),
+            SerializedPropertyType.Integer => aProperty.intValue.ToString(),
+            SerializedPropertyType.Boolean => aProperty.boolValue ? "オン" : "オフ",
+            SerializedPropertyType.String => aProperty.stringValue,
+            SerializedPropertyType.Enum => aProperty.enumDisplayNames.ElementAtOrDefault(aProperty.enumValueIndex) ?? aProperty.intValue.ToString(),
+            _ => "(内容が違う)",
+        };
+
+        private static string NameOf(UnityEngine.Object aObject) => aObject != null ? aObject.name : "なし";
     }
 
     public static class PPUnitDraftStore

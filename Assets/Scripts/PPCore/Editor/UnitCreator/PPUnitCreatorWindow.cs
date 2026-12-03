@@ -97,6 +97,8 @@ namespace PPCore
         private const float HeaderHeight = 84;
         private const float FooterHeight = 150;
         private const float ToolbarHeight = 21;
+        // 編集元との違いを確かめる画面に並べる行数の上限
+        private const int SourceDifferenceLines = 20;
         // 攻撃のタイミングの図に出す秒数
         private const float TimelineSeconds = 6f;
         private static readonly Color RangeColor = new(0.31f, 0.64f, 0.88f, 0.75f);
@@ -1128,6 +1130,7 @@ namespace PPCore
                     EditorGUILayout.HelpBox(mError, MessageType.Error);
                     if (GUILayout.Button("入力エラーを閉じる（現在の下書きの値を使用）")) mError = null;
                 }
+                if (mValidation.IsSourceChanged) DrawSourceChanged();
                 foreach (var message in mValidation.Errors) EditorGUILayout.HelpBox(message, MessageType.Error);
                 foreach (var message in mValidation.Warnings) EditorGUILayout.HelpBox(message, MessageType.Warning);
                 if (mDraft.IsEditing)
@@ -1152,6 +1155,30 @@ namespace PPCore
                 }
             }
             GUILayout.EndArea();
+        }
+
+        // 編集元が読み込み後に変わったときの選択肢。今の編集元を読み直すか、入力を残して保存できるようにする
+        private void DrawSourceChanged()
+        {
+            EditorGUILayout.BeginHorizontal();
+            var reopen = GUILayout.Button("今の編集元を開き直す");
+            var keep = GUILayout.Button("入力を残して続ける(違いを確かめる)");
+            EditorGUILayout.EndHorizontal();
+            if (!reopen && !keep) return;
+            var lines = mDraft.DescribeSourceDifferences();
+            var text = lines.Count == 0 ? "編集元と下書きの値に違いはありません。"
+                : string.Join("\n", lines.Take(SourceDifferenceLines)) + (lines.Count > SourceDifferenceLines ? "\nほか " + (lines.Count - SourceDifferenceLines) + " 件" : "");
+            if (reopen)
+            {
+                if (lines.Count == 0 || EditorUtility.DisplayDialog("ユニット作成", "下書きの次の入力を捨てて、今の編集元を読み直します(編集元 → 下書き)。\n\n" + text, "開き直す", "やめる"))
+                    OpenExisting(mDraft.Source);
+            }
+            else if (EditorUtility.DisplayDialog("ユニット作成", "下書きの値を残します。保存すると、編集元は次のように変わります(編集元 → 下書き)。\n\n" + text, "入力を残す", "やめる"))
+            {
+                mDraft.AcceptSourceChange();
+                mError = null;
+            }
+            GUIUtility.ExitGUI();
         }
 
         /* イベントハンドラ */

@@ -24,6 +24,8 @@ namespace PPCore
         public List<string> Paths { get; } = new();
         // 編集モードで未登録のため登録するカタログのパス
         public List<string> CatalogPaths { get; } = new();
+        // 編集元が読み込み後に変わっているか。ウィンドウで開き直す手段を出すのに使う
+        public bool IsSourceChanged { get; set; }
 
         /* プロパティ */
 
@@ -132,7 +134,8 @@ namespace PPCore
             var plan = EditPlan(aDraft);
             if (aDraft.Unit.UnitId != source.UnitId) aResult.Errors.Add("編集モードではユニットIDを変更できません。");
             if (aDraft.Folder != plan.Folder) aResult.Errors.Add("編集モードでは保存先を変更できません。");
-            if (aDraft.IsSourceChanged) aResult.Errors.Add("編集元のユニットまたはビジュアル定義が読み込み後に変更されています。開き直してください。");
+            aResult.IsSourceChanged = aDraft.IsSourceChanged;
+            if (aResult.IsSourceChanged) aResult.Errors.Add("編集元のユニットまたはビジュアル定義が読み込み後に変更されています。開き直すか、入力を残して続けてください。");
             if (EditorUtility.IsDirty(source) || (aDraft.SourceVisual != null && EditorUtility.IsDirty(aDraft.SourceVisual)))
                 aResult.Errors.Add("編集元に未保存の変更があります。File > Save Project で保存してから開き直してください。");
             foreach (var path in plan.NewPaths)
