@@ -23,7 +23,7 @@ namespace MCPBridgeBindings.Editor
         public string Name => "pp_unit_creator_draft";
         public string Description => "ユニット下書きのcreate/get/update/evaluate/validate/open/compare/ranking。createにsource（既存PPUnitDefinitionの{guid,localFileId}）を渡すと、既存ユニットを編集する下書き（mode=edit）を作る。"
             + "編集モードではunitId・folderは変更不可で、pp_unit_creator_generateが元アセットへの保存（書き戻し）になる。updateはexpectedRevision必須。patchで共通入力、stats、skills、compareTarget、portraitを編集。"
-            + "compareはtarget（省略時は下書きの比較対象）と下書きをlevels（省略時は1/プレビューLv/曲線の終点Lv。1〜999）で評価し、下書き・比較対象・差分（下書き−比較対象）の5能力を返す。"
+            + "compareはtarget（省略時は下書きの比較対象）と下書きをlevels（省略時は1/プレビューLv/曲線の終点Lv。1〜999）で評価し、下書き・比較対象・差分（下書き−比較対象）の能力（HP・攻撃力）を返す。"
             + "rankingはstatとlevel（省略時は曲線の終点Lv。1〜999）でAssets配下の全PPUnitDefinitionと下書きを降順に並べる（同値は同順位）。生成はpp_unit_creator_generateを使用。";
         public JObject InputSchema => new()
         {
@@ -199,8 +199,7 @@ namespace MCPBridgeBindings.Editor
                 ["parameterView"] = new JObject { ["type"] = "integer", ["description"] = "set用。0=編集,1=比較,2=ランキング,3=レベル別" },
                 ["compareLevel"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "set用。描画時に1〜表示の上限Lvへ丸める" },
                 ["rankingLevel"] = new JObject { ["type"] = "integer", ["minimum"] = 1, ["description"] = "set用。描画時に1〜表示の上限Lvへ丸める" },
-                ["rankingStat"] = new JObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = 4, ["description"] = "set用。" + PPUnitCreatorAdapter.StatLegend },
-                ["extraCollapsed"] = new JObject { ["type"] = "boolean", ["description"] = "set用。追加パラメータを閉じるか" },
+                ["rankingStat"] = new JObject { ["type"] = "integer", ["minimum"] = 0, ["maximum"] = PPUnitStatComparer.StatCount - 1, ["description"] = "set用。" + PPUnitCreatorAdapter.StatLegend },
                 ["series"] = new JObject { ["type"] = "array", ["maxItems"] = 3, ["items"] = new JObject { ["type"] = "boolean" }, ["description"] = "set用。編集ビューの系列（初期・指定・終点）の表示" },
                 ["size"] = new JObject
                 {
@@ -253,7 +252,7 @@ namespace MCPBridgeBindings.Editor
                     }
                     PPUnitCreatorWindow.PPWindowAccess.Set(window, Optional<int>(aArguments, "tab"), Optional<int>(aArguments, "parameterView"),
                         Optional<int>(aArguments, "compareLevel"), Optional<int>(aArguments, "rankingLevel"), Optional<int>(aArguments, "rankingStat"),
-                        Optional<bool>(aArguments, "extraCollapsed"), aArguments["series"]?.ToObject<bool[]>());
+                        aArguments["series"]?.ToObject<bool[]>());
                     if (aArguments["size"] is JObject size)
                         window.position = new Rect(window.position.x, window.position.y, size.Value<float>("width"), size.Value<float>("height"));
                     if (aArguments.Value<bool?>("focus") == true) window.Focus();
@@ -381,7 +380,6 @@ namespace MCPBridgeBindings.Editor
                 ["compareLevel"] = Mathf.Clamp(PPUnitCreatorWindow.PPWindowAccess.CompareLevel(aWindow), 1, displayMax),
                 ["rankingLevel"] = Mathf.Clamp(PPUnitCreatorWindow.PPWindowAccess.RankingLevel(aWindow), 1, displayMax),
                 ["rankingStat"] = new JObject { ["index"] = stat, ["key"] = PPUnitStatComparer.StatKeys[stat], ["name"] = PPUnitCreationDraft.StatNames[stat] },
-                ["extraCollapsed"] = PPUnitCreatorWindow.PPWindowAccess.ExtraCollapsed(aWindow),
                 ["series"] = new JArray(PPUnitCreatorWindow.PPWindowAccess.Series(aWindow)),
                 ["previewPending"] = PPUnitCreatorWindow.PPWindowAccess.PreviewPending(aWindow),
                 ["position"] = RectData(aWindow.position), ["viewOffset"] = OffsetData(ViewOffset(aWindow)), ["bodyScroll"] = new JObject { ["x"] = scroll.x, ["y"] = scroll.y },
@@ -407,8 +405,8 @@ namespace MCPBridgeBindings.Editor
                 ["icon"] = ReferenceSchema(), ["portrait"] = ReferenceSchema("立ち絵のSprite"),
                 ["unitCatalog"] = ReferenceSchema(), ["visualCatalog"] = ReferenceSchema(),
                 ["compareTarget"] = ReferenceSchema("比較ビューとcompareの既定の比較対象PPUnitDefinition"),
-                ["scales"] = new JObject { ["type"] = "array", ["minItems"] = 4, ["maxItems"] = 5, ["description"] = "棒グラフの基準値。" + StatLegend + "の順。4要素ならきようさは変更しない", ["items"] = new JObject { ["type"] = "number", ["exclusiveMinimum"] = 0 } },
-                ["stats"] = new JObject { ["type"] = "array", ["description"] = "各要素: index(0=HP,1=攻撃,2=防御,3=速度), initial, final, template(線形/早熟/晩成/S字), curve({keys:[{time,value,inTangent,outTangent,inWeight,outWeight,weightedMode}],preWrapMode,postWrapMode})。templateとcurveは同時指定不可。" },
+                ["scales"] = new JObject { ["type"] = "array", ["minItems"] = PPUnitCreationDraft.ChartAxisCount, ["maxItems"] = PPUnitCreationDraft.ChartAxisCount, ["description"] = "棒グラフの基準値。" + StatLegend + "の順", ["items"] = new JObject { ["type"] = "number", ["exclusiveMinimum"] = 0 } },
+                ["stats"] = new JObject { ["type"] = "array", ["description"] = "各要素: index(0=HP,1=攻撃力), initial, final, template(線形/早熟/晩成/S字), curve({keys:[{time,value,inTangent,outTangent,inWeight,outWeight,weightedMode}],preWrapMode,postWrapMode})。templateとcurveは同時指定不可。" },
             },
         };
 
@@ -427,7 +425,7 @@ namespace MCPBridgeBindings.Editor
         // 能力のindexとキー名の対応（0=hp(HP) …）
         public static string StatLegend => string.Join(", ", PPUnitStatComparer.StatKeys.Select((aKey, aIndex) => aIndex + "=" + aKey + "(" + PPUnitCreationDraft.StatNames[aIndex] + ")"));
 
-        // 能力はindex（0〜4）またはキー名で受け付ける
+        // 能力はindex（0〜1）またはキー名で受け付ける
         public static int StatIndex(JToken aToken)
         {
             if (aToken == null || aToken.Type == JTokenType.Null) throw new ArgumentException("statが必要です: " + StatLegend);
@@ -483,7 +481,7 @@ namespace MCPBridgeBindings.Editor
             ["unitCatalog"] = Reference(aDraft.UnitCatalog), ["visualCatalog"] = Reference(aDraft.VisualCatalog),
             ["compareTarget"] = Reference(aDraft.CompareTarget),
             ["scales"] = new JArray(aDraft.Scales),
-            ["stats"] = new JArray(Enumerable.Range(0, 4).Select(aIndex => new JObject
+            ["stats"] = new JArray(Enumerable.Range(0, PPUnitStatComparer.StatCount).Select(aIndex => new JObject
             {
                 ["index"] = aIndex, ["initial"] = aDraft.GetInitial(aIndex), ["final"] = aDraft.GetFinal(aIndex), ["curve"] = CurveData(aDraft.GetCurve(aIndex)),
             })),
@@ -527,7 +525,7 @@ namespace MCPBridgeBindings.Editor
             so.ApplyModifiedPropertiesWithoutUndo();
             if (aPatch["scales"] is JArray scales)
             {
-                if (scales.Count < 4 || scales.Count > PPUnitCreationDraft.ChartAxisCount) throw new ArgumentException("scalesは4〜5要素です。");
+                if (scales.Count != PPUnitCreationDraft.ChartAxisCount) throw new ArgumentException("scalesは" + PPUnitCreationDraft.ChartAxisCount + "要素です。");
                 for (var i = 0; i < scales.Count; i++) aDraft.Scales[i] = scales[i].Value<float>();
             }
             if (aPatch["stats"] is JArray stats)
@@ -536,7 +534,7 @@ namespace MCPBridgeBindings.Editor
                 {
                     if (entry["index"] == null) throw new ArgumentException("statsにはindexが必要です。");
                     var index = entry.Value<int>("index");
-                    if (index < 0 || index > 3) throw new ArgumentException("stats.indexは0〜3です。");
+                    if (index < 0 || index >= PPUnitStatComparer.StatCount) throw new ArgumentException("stats.indexは0〜" + (PPUnitStatComparer.StatCount - 1) + "です。");
                     var initial = entry["initial"]?.Value<float>() ?? aDraft.GetInitial(index);
                     var final = entry["final"]?.Value<float>() ?? (aDraft.CurveEndLevel == 1 ? initial : aDraft.GetFinal(index));
                     if (!PPUnitCreationValidator.IsFinite(initial) || !PPUnitCreationValidator.IsFinite(final) || initial < 0 || final < initial || (initial == 0 && final != 0) || (aDraft.CurveEndLevel == 1 && initial != final)) throw new ArgumentException("初期値と終端値の組が不正です。");

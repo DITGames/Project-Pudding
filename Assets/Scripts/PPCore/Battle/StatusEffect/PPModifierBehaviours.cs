@@ -258,16 +258,10 @@ namespace PPCore
     {
         [InspectorName(PPParameterEffectCategoryDefinition.NameAttack)]
         Attack = 0,
-        [InspectorName(PPParameterEffectCategoryDefinition.NameDefense)]
-        Defense = 1,
-        [InspectorName(PPParameterEffectCategoryDefinition.NameSpeed)]
-        Speed = 2,
         [InspectorName(PPParameterEffectCategoryDefinition.NameHp)]
         Hp = 3,
-        // きようさ。追加パラメータ側にある。4・5 はアセットに残った値と衝突させないため欠番にしている
-        // シリアライズ済みの整数値を保つため、値は変えず、要素の追加は末尾に行う
-        [InspectorName(PPParameterEffectCategoryDefinition.NameDexterity)]
-        Dexterity = 6,
+        // 1・2・4〜6 はアセットに残った値と衝突させないため欠番にしている
+        // シリアライズ済みの整数値を保つため、値は変えず、要素の追加は 7 以降で末尾に行う
     }
 
     // パラメータを増減させるバフ・デバフの振る舞い定義。対象パラメータ・方式・変動量を組み合わせる
@@ -296,15 +290,11 @@ namespace PPCore
         public float Amount => mAmount;
 
         // 対象パラメータに対応するパラメータ ID
-        // きようさは追加パラメータ側の ID を返す点に注意
         protected string ParamId
             => mTargetParam switch
             {
                 PPModifierTargetParam.Attack => ParameterSet.ParamIdAttack,
-                PPModifierTargetParam.Defense => ParameterSet.ParamIdDefense,
-                PPModifierTargetParam.Speed => ParameterSet.ParamIdSpeed,
                 PPModifierTargetParam.Hp => ParameterSet.ParamIdMaxHp,
-                PPModifierTargetParam.Dexterity => PPParameterSet.ParameterIdDexterity,
                 _ => string.Empty,
             };
 

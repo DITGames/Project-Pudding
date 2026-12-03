@@ -59,10 +59,10 @@ namespace PPCore
 
         /* 問い合わせ */
 
-        // 通常攻撃の基礎ダメージ量を求める。「攻撃力 - 防御力 × 0.5」で最低 1 を保証し、整数へ丸める
-        public static float ResolveAttackDamage(BattleUnit aSource, BattleUnit aTarget)
+        // 通常攻撃の基礎ダメージ量を求める。攻撃力そのままで最低 1 を保証し、整数へ丸める
+        public static float ResolveAttackDamage(BattleUnit aSource)
         {
-            var amount = Mathf.Max(1f, aSource.Parameters.Attack.CurrentValue - aTarget.Parameters.Defense.CurrentValue * 0.5f);
+            var amount = Mathf.Max(1f, aSource.Parameters.Attack.CurrentValue);
             return Mathf.RoundToInt(amount);
         }
 

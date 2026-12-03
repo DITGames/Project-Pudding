@@ -358,13 +358,11 @@ namespace PPCore
         public virtual Parameter ResolveParameter(string aParamId) => Parameters.Get(aParamId);
     }
 
-    // 属性・拡張パラメータ・配置を持つバトルユニット
+    // 属性・育成値・配置を持つバトルユニット
     public class PPBattleUnit : BattleUnit
     {
         /* 状態 */
 
-        // BattleUnit.Parameters に含まれない追加パラメータ
-        public PPParameterSet ExtraParameters { get; }
         // ユニットの属性。弱点・耐性倍率の判定に使う
         public PPTypeAttribute TypeAttribute { get; }
         // 育成値から BaseValue を組み立てるテーブル
@@ -374,10 +372,9 @@ namespace PPCore
 
         /* 生成 */
 
-        public PPBattleUnit(string aUnitId, string aDisplayName, ParameterSet aParameterSet,
-            PPParameterSet aExtraParameterSet, PPTypeAttribute aTypeAttribute)  : base(aUnitId, aDisplayName, aParameterSet)
+        public PPBattleUnit(string aUnitId, string aDisplayName, ParameterSet aParameterSet, PPTypeAttribute aTypeAttribute)
+            : base(aUnitId, aDisplayName, aParameterSet)
         {
-            ExtraParameters = aExtraParameterSet;
             TypeAttribute = aTypeAttribute;
             // 生成時点の BaseValue は定義側で評価した育成値そのものなので、それを育成値として登録する
             BaseParameters = CreateBaseParameterTable();
@@ -389,28 +386,8 @@ namespace PPCore
             var table = new PPBaseParameterTable();
             table.Register(ParameterSet.ParamIdMaxHp, Parameters.Hp.Max);
             table.Register(ParameterSet.ParamIdAttack, Parameters.Attack);
-            table.Register(ParameterSet.ParamIdDefense, Parameters.Defense);
-            table.Register(ParameterSet.ParamIdSpeed, Parameters.Speed);
-            table.Register(PPParameterSet.ParameterIdDexterity, ExtraParameters.Dexterity);
             return table;
         }
 
-        /* 問い合わせ */
-
-        // ID からパラメータを解決する。基本パラメータを先に探し、無ければ拡張パラメータを探す
-        public override Parameter ResolveParameter(string aId)
-        {
-            if(Parameters.Parameters.TryGetValue(aId, out var paramDef))
-            {
-                return paramDef;
-            }
-
-            if (ExtraParameters.Parameters.TryGetValue(aId, out var paramEx))
-            {
-                return paramEx;
-            }
-
-            return null;
-        }
     }
 }

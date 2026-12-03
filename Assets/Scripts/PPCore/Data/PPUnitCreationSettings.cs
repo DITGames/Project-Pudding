@@ -16,8 +16,8 @@ namespace PPCore
     {
         /* 定数 */
 
-        // 棒グラフの基準値の既定（HP・ちから・まもり・はやさ・きようさ）。表示専用で、超えても計算には影響しない
-        public static readonly float[] DefaultScales = { 9999, 999, 999, 999, 999 };
+        // 棒グラフの基準値の既定（HP・攻撃力）。表示専用で、超えても計算には影響しない
+        public static readonly float[] DefaultScales = { 9999, 999 };
 
         /* インスペクタ設定 */
 
@@ -29,12 +29,11 @@ namespace PPCore
 
         /* static 関数 */
 
-        // きようさの基準値を持たない旧データ（4要素）は、不足分を既定値で補ったコピーを返す
+        // 能力の数にそろえたコピーを返す。足りない分は既定値で補い、余った分（旧データの 4・5 要素）は捨てる
         public static float[] Complete(float[] aScales)
         {
-            var scales = new float[Mathf.Max(aScales.Length, DefaultScales.Length)];
-            Array.Copy(DefaultScales, scales, DefaultScales.Length);
-            Array.Copy(aScales, scales, aScales.Length);
+            var scales = (float[])DefaultScales.Clone();
+            Array.Copy(aScales, scales, Mathf.Min(aScales.Length, scales.Length));
             return scales;
         }
 

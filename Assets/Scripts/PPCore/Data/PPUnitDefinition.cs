@@ -14,7 +14,7 @@ using AttributeUtility;
 
 namespace PPCore
 {
-    // ユニット定義。属性・追加ステータス・レベル成長曲線・難易度の補正・生成コストとバトル画面での性質・撃破ボーナスを持つ
+    // ユニット定義。属性・レベル成長曲線・難易度の補正・生成コストとバトル画面での性質・撃破ボーナスを持つ
     // 成長は AnimationCurve の倍率で表し(最後のキーより上は延長)、成長後の値は四捨五入で整数に丸める
     [CreateAssetMenu(fileName = "PPBattleUnitDefinition", menuName = "Project-Pudding/Definition/PPUnitDefinition")]
     public class PPUnitDefinition : UnitDefinition
@@ -22,14 +22,6 @@ namespace PPCore
         /* インスペクタ設定 */
 
         [Header("ユニット拡張")]
-        // 構造体はフィールド初期化子を持てないため、新規アセット用の既定値（きようさ）はここで与える
-        // 既存アセットはシリアライズ済みの値が優先される
-        [Label("ステータス")]
-        [SerializeField]protected PPStatBlock mExpandStatBlock = new()
-        {
-            Dexterity = PPStatBlock.DefaultDexterity,
-        };
-
         // ユニットの属性。弱点・耐性の判定に使う
         [Label("属性")]
         [SerializeField]protected PPTypeAttribute mTypeAttribute = PPTypeAttribute.Normal;
@@ -87,14 +79,10 @@ namespace PPCore
 
         [Header("成長曲線 (X = レベル, Y = 倍率)")]
         [Label(PPUnitAbilityDefinition.NameHp + PPUnitAbilityDefinition.GrowthCurveSuffix)][SerializeField]protected AnimationCurve mHpGrowth = AnimationCurve.Linear(1, 1, 50, 3);
-        [Label(PPUnitAbilityDefinition.NameStrength + PPUnitAbilityDefinition.GrowthCurveSuffix)][SerializeField]protected AnimationCurve mAttackGrowth = AnimationCurve.Linear(1, 1, 50, 3);
-        [Label(PPUnitAbilityDefinition.NameGuard + PPUnitAbilityDefinition.GrowthCurveSuffix)][SerializeField]protected AnimationCurve mDefenseGrowth = AnimationCurve.Linear(1, 1, 50, 3);
-        [Label(PPUnitAbilityDefinition.NameAgility + PPUnitAbilityDefinition.GrowthCurveSuffix)][SerializeField]protected AnimationCurve mSpeedGrowth = AnimationCurve.Linear(1, 1, 50, 3);
-        [Label(PPUnitAbilityDefinition.NameDexterity + PPUnitAbilityDefinition.GrowthCurveSuffix)][SerializeField]protected AnimationCurve mDexterityGrowth = AnimationCurve.Linear(1, 1, 50, 3);
+        [Label(PPUnitAbilityDefinition.NameAttack + PPUnitAbilityDefinition.GrowthCurveSuffix)][SerializeField]protected AnimationCurve mAttackGrowth = AnimationCurve.Linear(1, 1, 50, 3);
 
         /* プロパティ */
 
-        public PPStatBlock ExpandStatBlock => mExpandStatBlock;
         public PPTypeAttribute TypeAttribute => mTypeAttribute;
         public float DifficultyScale => mDifficultyScale;
         public int SpawnCost => mSpawnCost;
@@ -147,10 +135,10 @@ namespace PPCore
         public override BattleUnit CreateRuntimeUnit()
             => CreateRuntimeUnit(1);
 
-        // レベルを指定してランタイムユニットを生成する。成長後のパラメータと追加パラメータを組み立てる
+        // レベルを指定してランタイムユニットを生成する。成長後のパラメータを組み立てる
         public virtual BattleUnit CreateRuntimeUnit(int aLevel)
         {
-            return new PPBattleUnit(mUnitId, DisplayName, CreateParameterSet(aLevel), CreatePPParameterSet(aLevel), mTypeAttribute)
+            return new PPBattleUnit(mUnitId, DisplayName, CreateParameterSet(aLevel), mTypeAttribute)
             {
                 SourceDefinition = this,
                 Level = aLevel,
@@ -162,30 +150,17 @@ namespace PPCore
         protected virtual ParameterSet CreateParameterSet(int aLevel)
         {
             var b = EvaluateStats(aLevel);
-            return new ParameterSet(
-                b.MaxHP, b.Attack, b.Defense, b.Speed
-                );
+            return new ParameterSet(b.MaxHP, b.Attack);
         }
-
-        // 追加パラメータ一式を組み立てる
-        protected virtual PPParameterSet CreatePPParameterSet(int aLevel)
-            => new(EvaluateDexterity(aLevel));
 
         /* 評価・判定 */
 
         // ランタイムユニットを生成せず、表示と生成で同じ成長値（育成値）を評価する
-        // きようさは基底の StatBlock に含まれないため EvaluateDexterity で別に評価する
         public virtual StatBlock EvaluateStats(int aLevel) => new()
         {
             MaxHP = EvaluateGrowthValue(mBaseStatBlock.MaxHP, mHpGrowth, aLevel),
             Attack = EvaluateGrowthValue(mBaseStatBlock.Attack, mAttackGrowth, aLevel),
-            Defense = EvaluateGrowthValue(mBaseStatBlock.Defense, mDefenseGrowth, aLevel),
-            Speed = EvaluateGrowthValue(mBaseStatBlock.Speed, mSpeedGrowth, aLevel),
         };
-
-        // きようさの育成値を評価する。他の 4 能力と同じ丸め規則を使う
-        public virtual float EvaluateDexterity(int aLevel)
-            => EvaluateGrowthValue(mExpandStatBlock.Dexterity, mDexterityGrowth, aLevel);
 
         // 指定したレベルで倒されたときに落ちるボーナスコインの枚数。Lv1 の枚数に成長倍率を掛けて四捨五入する
         public virtual int EvaluateBonusCoinCount(int aLevel)

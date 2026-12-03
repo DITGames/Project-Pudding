@@ -62,11 +62,10 @@ namespace PPCore
     {
         /* static 変数 */
 
-        // 通常攻撃のダメージ計算式（攻撃側, 防御側）。既定は「攻撃力 - 防御力 × 0.5」で最低 1 ダメージ
+        // 通常攻撃のダメージ計算式（攻撃側, 防御側）。既定は攻撃力そのままで最低 1 ダメージ
         // static なので差し替えるとゲーム全体に効く
         public static Func<BattleUnit, BattleUnit, float> DamageFormula { get; set; } =
-            (src, tgt) =>
-                Mathf.Max(1f, src.Parameters.Attack.CurrentValue - tgt.Parameters.Defense.CurrentValue * 0.5f);
+            (src, _) => Mathf.Max(1f, src.Parameters.Attack.CurrentValue);
 
         /* プロパティ */
 
@@ -187,7 +186,7 @@ namespace PPCore
 
             foreach (var target in aContext.ResolveTargets(Source, TargetResolver))
             {
-                float raw = PPDamageUtility.ResolveAttackDamage(Source, target);
+                float raw = PPDamageUtility.ResolveAttackDamage(Source);
                 var damageInfo = PPDamageUtility.CreateDamageInfo(Source, target, raw, sourceAttribute,
                     new AttackDamageReason(this), aContext);
                 damages.Add(damageInfo);

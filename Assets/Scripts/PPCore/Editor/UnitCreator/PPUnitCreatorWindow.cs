@@ -41,8 +41,6 @@ namespace PPCore
 
             internal static int RankingStat(PPUnitCreatorWindow aWindow) => aWindow.mRankingStat;
 
-            internal static bool ExtraCollapsed(PPUnitCreatorWindow aWindow) => aWindow.mExtraCollapsed;
-
             internal static bool PreviewPending(PPUnitCreatorWindow aWindow) => aWindow.mPreviewPending;
 
             internal static bool[] Series(PPUnitCreatorWindow aWindow) => aWindow.mSeries;
@@ -58,14 +56,13 @@ namespace PPCore
             internal static void ClearLastMousePosition(PPUnitCreatorWindow aWindow) => aWindow.mLastMousePosition = null;
 
             // 指定された項目だけを変える。値の範囲は描画時と同じく丸める
-            internal static void Set(PPUnitCreatorWindow aWindow, int? aTab, int? aParameterView, int? aCompareLevel, int? aRankingLevel, int? aRankingStat, bool? aExtraCollapsed, bool[] aSeries)
+            internal static void Set(PPUnitCreatorWindow aWindow, int? aTab, int? aParameterView, int? aCompareLevel, int? aRankingLevel, int? aRankingStat, bool[] aSeries)
             {
                 if (aTab.HasValue) aWindow.mTab = Mathf.Clamp(aTab.Value, 0, PPUnitCreatorWindow.TabNames.Length - 1);
                 if (aParameterView.HasValue) aWindow.mParameterView = Mathf.Clamp(aParameterView.Value, 0, PPUnitCreatorWindow.ParameterViews.Length - 1);
                 if (aCompareLevel.HasValue) aWindow.mCompareEvalLevel = Mathf.Max(1, aCompareLevel.Value);
                 if (aRankingLevel.HasValue) aWindow.mRankingEvalLevel = Mathf.Max(1, aRankingLevel.Value);
                 if (aRankingStat.HasValue) aWindow.mRankingStat = Mathf.Clamp(aRankingStat.Value, 0, PPUnitStatComparer.StatCount - 1);
-                if (aExtraCollapsed.HasValue) aWindow.mExtraCollapsed = aExtraCollapsed.Value;
                 if (aSeries != null) for (var i = 0; i < Mathf.Min(aSeries.Length, aWindow.mSeries.Length); i++) aWindow.mSeries[i] = aSeries[i];
             }
 
@@ -123,8 +120,6 @@ namespace PPCore
         [Label("比較の評価レベル")][SerializeField] private int mCompareEvalLevel = int.MaxValue;
         [Label("ランキング能力")][SerializeField] private int mRankingStat;
         [Label("ランキングの評価レベル")][SerializeField] private int mRankingEvalLevel = int.MaxValue;
-        // 既定は展開。旧フィールド（mExtraExpanded=false）の保存値を引き継がないよう名前を変えている
-        [Label("追加パラメータを閉じる")][SerializeField] private bool mExtraCollapsed;
         // スライダーとレベル別の表で扱うレベルの上限。0 なら自動(曲線の終点Lv × 2 と 20 の大きい方)。ユニットには保存しない
         [Label("表示の上限レベル")][SerializeField] private int mDisplayLevelMax;
 
@@ -476,7 +471,7 @@ namespace PPCore
             {
                 "生成コスト <b>" + unit.SpawnCost + "</b>(コイン " + unit.SpawnCost + " 枚で 1 体)",
                 "難易度 Lv1 <b>" + unit.EvaluateDifficultyPoint(1).ToString("0.0") + "</b>・Lv" + mDraft.PreviewLevel + " <b>" + unit.EvaluateDifficultyPoint(mDraft.PreviewLevel).ToString("0.0") + "</b>",
-                "Lv" + mDraft.PreviewLevel + " HP <b>" + stats[0].ToString("0") + "</b>・ちから <b>" + stats[1].ToString("0") + "</b>",
+                "Lv" + mDraft.PreviewLevel + " HP <b>" + stats[0].ToString("0") + "</b>・" + PPUnitAbilityDefinition.NameAttack + " <b>" + stats[1].ToString("0") + "</b>",
                 "秒間ダメージ目安 <b>" + (stats[1] / unit.AttackCycle).ToString("0") + "</b>" + (unit.IsAreaAttack ? " × 範囲" : ""),
                 "撃破ボーナス Lv" + mDraft.PreviewLevel + " コイン <b>" + unit.EvaluateBonusCoinCount(mDraft.PreviewLevel) + "</b>・アイテム <b>" + (itemRate * 100f).ToString("0.#") + "%</b>",
             };
@@ -842,14 +837,13 @@ namespace PPCore
             if (view != mParameterView) { mParameterView = view; Repaint(); }
         }
 
-        // 編集ビューは既定サイズ付近で1画面に収まるよう、レベル1行・棒グラフ・能力ごと1行の表・折りたたみの順に詰める
+        // 編集ビューは既定サイズ付近で1画面に収まるよう、レベル1行・棒グラフ・能力ごと1行の表の順に詰める
         private void DrawParameters()
         {
             using (new EditorGUI.DisabledScope(mDraft.IsCreated)) DrawLevelRow();
             var labels = PPUnitStatComparer.LevelLabels(mDraft);
             DrawBarChart(labels, SeriesColors, PPUnitStatComparer.SeriesLevels(mDraft).Select(aLevel => PPUnitStatComparer.Evaluate(mDraft.Unit, aLevel)).ToArray(), mSeries);
             using (new EditorGUI.DisabledScope(mDraft.IsCreated)) DrawStatTable();
-            DrawExtraParameters();
         }
 
         // 曲線の終点Lv・プレビューレベル・表示の上限Lv の 1 行。編集ビューとレベル別ビューで共有する
@@ -931,29 +925,6 @@ namespace PPCore
             }
         }
 
-        // きようさは上の表で成長曲線と一緒に編集するため、成長しない追加パラメータだけを折りたたみに並べる
-        private void DrawExtraParameters()
-        {
-            var expanded = !mExtraCollapsed;
-            var next = KeepChanged(() => EditorGUILayout.Foldout(expanded, "追加パラメータ（成長なし）", true));
-            if (expanded)
-            {
-                using (new EditorGUI.DisabledScope(mDraft.IsCreated))
-                {
-                    var so = new SerializedObject(mDraft.Unit);
-                    var expand = so.FindProperty("mExpandStatBlock");
-                    var end = expand.GetEndProperty();
-                    var child = expand.Copy();
-                    EditorGUI.indentLevel++;
-                    for (var enter = true; child.NextVisible(enter) && !SerializedProperty.EqualContents(child, end); enter = false)
-                        if (child.name != nameof(PPStatBlock.Dexterity)) EditorGUILayout.PropertyField(child, true);
-                    EditorGUI.indentLevel--;
-                    so.ApplyModifiedPropertiesWithoutUndo();
-                }
-            }
-            if (next != expanded) { mExtraCollapsed = !next; Repaint(); }
-        }
-
         private void DrawCompare()
         {
             // 選び直した比較対象は次のイベントから描画し、同じイベント内でレイアウトの要素数が変わらないようにする
@@ -1025,16 +996,14 @@ namespace PPCore
             using (new EditorGUI.DisabledScope(mDraft.IsCreated)) DrawLevelRow();
             Hint("Lv1〜Lv" + max + "(" + step + " 刻み。Lv1・終点・プレビューの行は必ず出す)。終点 Lv" + end + " より上(灰色の行)は最後の区間の傾きで延びる。"
                 + "秒間の火力は攻撃力 ÷ 攻撃 1 周の秒数(1 体に与える値)");
-            DrawLevelTableRow(EditorStyles.boldLabel, Color.clear, "Lv", PPUnitAbilityDefinition.NameHp, PPUnitAbilityDefinition.NameStrength, PPUnitAbilityDefinition.NameGuard,
-                PPUnitAbilityDefinition.NameAgility, PPUnitAbilityDefinition.NameDexterity, "難易度", "ボーナスコイン", "秒間の火力");
+            DrawLevelTableRow(EditorStyles.boldLabel, Color.clear, "Lv", PPUnitAbilityDefinition.NameHp, PPUnitAbilityDefinition.NameAttack, "難易度", "ボーナスコイン", "秒間の火力");
             var formula = PPRuntimeSettings.Current.Difficulty;
             foreach (var level in LevelTableLevels(max, step, end, preview))
             {
                 var stats = PPUnitStatComparer.Evaluate(unit, level);
                 var background = level == preview ? SelectedRowColor : level > end ? ExtendedRowColor : Color.clear;
                 DrawLevelTableRow(level == preview ? EditorStyles.boldLabel : EditorStyles.label, background, "Lv" + level,
-                    stats[0].ToString("0"), stats[1].ToString("0"), stats[2].ToString("0"), stats[3].ToString("0"), stats[4].ToString("0"),
-                    unit.EvaluateDifficultyPoint(level).ToString("0.0"),
+                    stats[0].ToString("0"), stats[1].ToString("0"), unit.EvaluateDifficultyPoint(level).ToString("0.0"),
                     unit.EvaluateBonusCoinCount(level).ToString(), formula.Explain(unit, level).Firepower.ToString("0.0"));
             }
             EditorGUILayout.Space(6);

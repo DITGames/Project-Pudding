@@ -37,11 +37,11 @@ namespace PPCore
 
         /* 操作 */
 
-        // 拠点をユニットとして作る。ユニットと同じダメージ計算を通すため、HP 以外は 0・無属性にする。表示名はログに使う
+        // 拠点をユニットとして作る。ユニットと同じダメージ計算を通すため、攻撃力は 0・無属性にする。表示名はログに使う
         public BattleUnit CreateRuntimeUnit(string aUnitId, string aDisplayName)
         {
-            var parameters = new ParameterSet(Mathf.Max(1f, mMaxHp), 0f, 0f, 0f);
-            return new PPBattleUnit(aUnitId, aDisplayName, parameters, new PPParameterSet(0f), PPTypeAttribute.Normal);
+            var parameters = new ParameterSet(Mathf.Max(1f, mMaxHp), 0f);
+            return new PPBattleUnit(aUnitId, aDisplayName, parameters, PPTypeAttribute.Normal);
         }
     }
 

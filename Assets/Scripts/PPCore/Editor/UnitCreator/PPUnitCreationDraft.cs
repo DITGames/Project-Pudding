@@ -23,22 +23,18 @@ namespace PPCore
     {
         /* 定数 */
 
-        // 成長する能力値の一覧。きようさだけは基礎値が追加ステータス側（mExpandStatBlock）にある
-        public static readonly string[] StatNames =
-        {
-            PPUnitAbilityDefinition.NameHp, PPUnitAbilityDefinition.NameStrength, PPUnitAbilityDefinition.NameGuard,
-            PPUnitAbilityDefinition.NameAgility, PPUnitAbilityDefinition.NameDexterity,
-        };
+        // 成長する能力値の一覧
+        public static readonly string[] StatNames = { PPUnitAbilityDefinition.NameHp, PPUnitAbilityDefinition.NameAttack };
 
-        public static readonly string[] BaseFields = { "mBaseStatBlock.MaxHP", "mBaseStatBlock.Attack", "mBaseStatBlock.Defense", "mBaseStatBlock.Speed", "mExpandStatBlock.Dexterity" };
-        public static readonly string[] CurveFields = { "mHpGrowth", "mAttackGrowth", "mDefenseGrowth", "mSpeedGrowth", "mDexterityGrowth" };
-        // ボーナスコインの Lv1 の枚数(整数)と成長曲線。曲線は 5 能力と同じ終点レベルにそろえる
+        public static readonly string[] BaseFields = { "mBaseStatBlock.MaxHP", "mBaseStatBlock.Attack" };
+        public static readonly string[] CurveFields = { "mHpGrowth", "mAttackGrowth" };
+        // ボーナスコインの Lv1 の枚数(整数)と成長曲線。曲線は能力と同じ終点レベルにそろえる
         public const string BonusBaseField = "mBonusCoinCount";
         public const string BonusCurveField = "mBonusCoinGrowth";
         // 終点レベル・表示するレベルに入れられる上限。敵のレベル割り振りの上限と同じ
         public const int LevelLimit = PPWaveLevelAllocator.MaxLevel;
-        // 棒グラフに載せる能力の数（HP・ちから・まもり・はやさ・きようさ）。チャート基準値（Scales）もこの数だけ持つ
-        public const int ChartAxisCount = 5;
+        // 棒グラフに載せる能力の数（HP・攻撃力）。チャート基準値（Scales）もこの数だけ持つ
+        public const int ChartAxisCount = 2;
 
         /* インスペクタ設定 */
 
@@ -81,12 +77,12 @@ namespace PPCore
         public int CurveEndLevel => mCurveEndLevel;
         public int PreviewLevel { get => mPreviewLevel; set => mPreviewLevel = value; }
 
-        // きようさの基準値を持たない旧下書き（4要素）は、不足分を既定値で補ってから返す
+        // 能力の数と合わない旧下書き（4・5 要素）は、数をそろえてから返す
         public float[] Scales
         {
             get
             {
-                if (mScales == null || mScales.Length < ChartAxisCount) mScales = PPUnitCreationSettings.Complete(mScales ?? Array.Empty<float>());
+                if (mScales == null || mScales.Length != ChartAxisCount) mScales = PPUnitCreationSettings.Complete(mScales ?? Array.Empty<float>());
                 return mScales;
             }
         }
@@ -123,15 +119,12 @@ namespace PPCore
             so.FindProperty("mDisplayName").stringValue = "新しいユニット";
             so.FindProperty("mBaseStatBlock.MaxHP").floatValue = 100;
             so.FindProperty("mBaseStatBlock.Attack").floatValue = 10;
-            so.FindProperty("mBaseStatBlock.Defense").floatValue = 10;
-            so.FindProperty("mBaseStatBlock.Speed").floatValue = 10;
-            so.FindProperty("mExpandStatBlock.Dexterity").floatValue = PPStatBlock.DefaultDexterity;
             so.ApplyModifiedPropertiesWithoutUndo();
             return draft;
         }
 
         // 既存ユニットを編集用の下書きへ読み込む。元アセットには触れず、保存（PPUnitCreationService）まで変更しない
-        // 終点レベルは 5 能力の成長曲線の最後のキーから決めてボーナスコインの曲線もそろえ、基準値は作成設定サブアセットがあればそれを使う
+        // 終点レベルは能力の成長曲線の最後のキーから決めてボーナスコインの曲線もそろえ、基準値は作成設定サブアセットがあればそれを使う
         public static PPUnitCreationDraft CreateFrom(PPUnitDefinition aSource)
         {
             var path = aSource == null ? "" : AssetDatabase.GetAssetPath(aSource);
@@ -266,7 +259,7 @@ namespace PPCore
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        // 曲線の終点レベルを変える。5 能力とボーナスコインの曲線の時間軸だけを伸縮し、実数値と接線形状を保つ
+        // 曲線の終点レベルを変える。能力とボーナスコインの曲線の時間軸だけを伸縮し、実数値と接線形状を保つ
         public void SetCurveEndLevel(int aLevel)
         {
             if (aLevel < 1 || aLevel > LevelLimit) throw new ArgumentOutOfRangeException(nameof(aLevel), "曲線の終点レベルは1〜" + LevelLimit + "です。");

@@ -91,21 +91,14 @@ namespace PPCore
         /* ---- パラメータ変動系 ---- */
         AttackBuff = 1 << 16,
         AttackDebuff = 1 << 17,
-        DefenseBuff = 1 << 18,
-        DefenseDebuff = 1 << 19,
-        SpeedBuff = 1 << 20,
-        SpeedDebuff = 1 << 21,
         MaxHpBuff = 1 << 22,
         MaxHpDebuff = 1 << 23,
-        // bit 24〜27 はアセットに残った値と衝突させないため欠番にしている
-        // きようさの増減
-        DexterityBuff = 1 << 28,
-        DexterityDebuff = 1 << 29,
+        // bit 18〜21・24〜29 はアセットに残った値と衝突させないため欠番にしている
 
         /* ---- まとめ(解除スキルのマスクとしてそのまま使う) ---- */
         AllAilment = Poison | Burn | Paralyze | Vulnerable | Confused,
-        AllBuff = AttackBuff | DefenseBuff | SpeedBuff | MaxHpBuff | DexterityBuff,
-        AllDebuff = AttackDebuff | DefenseDebuff | SpeedDebuff | MaxHpDebuff | DexterityDebuff,
+        AllBuff = AttackBuff | MaxHpBuff,
+        AllDebuff = AttackDebuff | MaxHpDebuff,
     }
 
     // パラメータ種別の日本語表示名を集約した定数群
@@ -113,9 +106,6 @@ namespace PPCore
     public static class PPParameterEffectCategoryDefinition
     {
         public const string NameAttack = "攻撃";
-        public const string NameDefense = "防御";
-        public const string NameSpeed = "素早さ";
         public const string NameHp = "HP";
-        public const string NameDexterity = "きようさ";
     }
 }

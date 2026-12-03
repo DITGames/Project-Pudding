@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // 1レベル分の比較結果。配列は StatNames と同じ並び（0=HP〜4=きようさ）
+    // 1レベル分の比較結果。配列は StatNames と同じ並び（0=HP・1=攻撃力）
     public sealed class PPUnitStatComparison
     {
         /* 状態 */
@@ -62,7 +62,7 @@ namespace PPCore
         /* 定数 */
 
         // MCPで能力を指定するキー。StatNames と同じ並び
-        public static readonly string[] StatKeys = { "hp", "strength", "guard", "agility", "dexterity" };
+        public static readonly string[] StatKeys = { "hp", "attack" };
 
         /* プロパティ */
 
@@ -96,11 +96,11 @@ namespace PPCore
 
         /* 評価・判定 */
 
-        // 5能力の育成値。計算はランタイムと同じ評価式に任せる
+        // 成長する能力の育成値。計算はランタイムと同じ評価式に任せる
         public static float[] Evaluate(PPUnitDefinition aUnit, int aLevel)
         {
             var stats = aUnit.EvaluateStats(aLevel);
-            return new[] { stats.MaxHP, stats.Attack, stats.Defense, stats.Speed, aUnit.EvaluateDexterity(aLevel) };
+            return new[] { stats.MaxHP, stats.Attack };
         }
 
         // 比較対象も下書きと同じレベルで評価する
