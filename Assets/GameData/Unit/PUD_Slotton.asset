@@ -21,7 +21,7 @@ MonoBehaviour:
   mDifficultyScale: 1
   mSpawnCost: 4
   mMoveSpeed: 2
-  mBodyRadius: 0
+  mBodyRadius: 2
   mAttackRangeStart: 0
   mAttackRangeEnd: 1.5
   mAttackCastTime: 0.3
