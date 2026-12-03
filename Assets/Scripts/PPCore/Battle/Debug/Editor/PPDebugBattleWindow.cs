@@ -67,7 +67,7 @@ namespace PPCore
     }
 
     // 味方を並べ(最大 PPPartyFactory.MaxMembers 体)、バトル定義を選んで「バトル開始」でその内容の S_Battle を Play する
-    // 設定は ScriptableObject ではなくこの PC だけ(EditorPrefs)に残し、Git の競合を起こさない
+    // バトルの道の目盛りもここで切り替える。設定は ScriptableObject ではなくこの PC だけ(EditorPrefs)に残し、Git の競合を起こさない
     public class PPDebugBattleWindow : EditorWindow
     {
         /* 定数 */
@@ -107,6 +107,8 @@ namespace PPCore
             EditorGUILayout.Space();
             DrawStage();
             if (EditorGUI.EndChangeCheck()) SaveSettings();
+            EditorGUILayout.Space();
+            DrawRuler();
             EditorGUILayout.EndScrollView();
 
             EditorGUILayout.Space();
@@ -159,6 +161,27 @@ namespace PPCore
             mSettings.Depth = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("層の深さ", "ウェーブの「層の深さ」の条件が比べる値。マップの開始のマスが 0 で、1 層進むごとに +1(最初のバトルのマスは 1)"), mSettings.Depth));
             mSettings.IsElite = EditorGUILayout.Toggle(new GUIContent("エリート戦として遊ぶ", "ウェーブの「エリート戦のとき」の条件と、出る敵の収集に使う。目標難易度は変えない"), mSettings.IsElite);
             if (stage != null) EditorGUILayout.LabelField(" ", $"この深さ・種類での Lv1 の難易度: {stage.GetDifficultyPoints(new PPWaveBattleTraits(mSettings.Depth, mSettings.IsElite))}", EditorStyles.miniLabel);
+            EditorGUI.indentLevel--;
+        }
+
+        // バトルの道の目盛りの表示と間隔。マップから始めたバトルにも効き、Play 中に変えるとすぐ反映する
+        private static void DrawRuler()
+        {
+            EditorGUILayout.LabelField("道の目盛り(Editor だけ)", EditorStyles.boldLabel);
+            EditorGUI.indentLevel++;
+            EditorGUI.BeginChangeCheck();
+            bool isVisible = EditorGUILayout.Toggle(new GUIContent("目盛りを出す", "Play 中のバトルの道に、自陣から敵陣までの距離を出す。ビルドには含めない"), PPBattleFieldRuler.IsVisible);
+            float interval = PPBattleFieldRuler.Interval;
+            using (new EditorGUI.DisabledScope(!isVisible))
+            {
+                interval = EditorGUILayout.DelayedFloatField(new GUIContent("間隔(道の距離)", $"{PPBattleFieldRuler.MinInterval} 以上。それより小さい値は受け付けない"), interval);
+            }
+            if (EditorGUI.EndChangeCheck())
+            {
+                PPBattleFieldRuler.IsVisible = isVisible;
+                PPBattleFieldRuler.Interval = interval;
+                UnityEditorInternal.InternalEditorUtility.RepaintAllViews();
+            }
             EditorGUI.indentLevel--;
         }
 
