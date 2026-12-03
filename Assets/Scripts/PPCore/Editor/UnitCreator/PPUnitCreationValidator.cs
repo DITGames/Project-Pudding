@@ -157,7 +157,7 @@ namespace PPCore
             ValidateCurveShape(aDraft, label, initial, aDraft.GetCurve(aIndex), aResult);
         }
 
-        // 体の大きさと攻撃範囲の値を確かめる。手前に攻撃できない範囲があり長さが短いと、1 フレームで手前に入り込むことがある
+        // 体の大きさと攻撃範囲の値を確かめる
         private static void ValidateAttackRange(SerializedObject aUnit, PPUnitCreationValidation aResult)
         {
             var body = aUnit.FindProperty("mBodyRadius").floatValue;
@@ -165,7 +165,6 @@ namespace PPCore
             var end = aUnit.FindProperty("mAttackRangeEnd").floatValue;
             if (!IsFinite(body) || body < 0f) aResult.Errors.Add("体の大きさは有限の0以上の値が必要です。");
             if (!IsFinite(start) || !IsFinite(end) || start < 0f || end <= start) aResult.Errors.Add("攻撃範囲は、始まりが0以上、終わりが始まりより大きい値が必要です。");
-            else if (start > 0f && end - start < 1f) aResult.Warnings.Add("攻撃範囲の長さが1未満です。手前の敵に攻撃できないユニットは、間合いに入る前に近づきすぎることがあります。");
         }
 
         private static void ValidateBonusCurve(PPUnitCreationDraft aDraft, PPUnitCreationValidation aResult)
