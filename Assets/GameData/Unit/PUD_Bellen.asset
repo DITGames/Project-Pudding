@@ -31,15 +31,15 @@ MonoBehaviour:
   mDisplayName: "\u30D9\u30EB\u30F3"
   mBaseStatBlock:
     MaxHP: 120
-    Attack: 35
-  mTypeAttribute: 3
+    Attack: 20
+  mTypeAttribute: 0
   mDifficultyScale: 1
   mSpawnCost: 3
-  mMoveSpeed: 3
+  mMoveSpeed: 4
   mBodyRadius: 1.25
   mAttackRangeStart: 0
   mAttackRangeEnd: 0.5
-  mAttackCastTime: 0.3
+  mAttackCastTime: 0.5
   mAttackInterval: 1.5
   mIsAreaAttack: 0
   mKnockbackCount: 2
@@ -104,7 +104,7 @@ MonoBehaviour:
       time: 1
       value: 1
       inSlope: 0
-      outSlope: 0.99999994
+      outSlope: 0.9999999
       tangentMode: 0
       weightedMode: 0
       inWeight: 0
@@ -112,7 +112,7 @@ MonoBehaviour:
     - serializedVersion: 3
       time: 20
       value: 20
-      inSlope: 0.99999994
+      inSlope: 0.9999999
       outSlope: 0
       tangentMode: 0
       weightedMode: 0

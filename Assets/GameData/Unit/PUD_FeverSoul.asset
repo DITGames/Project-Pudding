@@ -31,17 +31,17 @@ MonoBehaviour:
   mDisplayName: "\u30BD\u30A6\u30EB"
   mBaseStatBlock:
     MaxHP: 200
-    Attack: 20
-  mTypeAttribute: 1
+    Attack: 30
+  mTypeAttribute: 0
   mDifficultyScale: 1
   mSpawnCost: 5
-  mMoveSpeed: 2.5
+  mMoveSpeed: 2
   mBodyRadius: 1.4
   mAttackRangeStart: 0
-  mAttackRangeEnd: 0.75
+  mAttackRangeEnd: 0.5
   mAttackCastTime: 0.5
   mAttackInterval: 2
-  mIsAreaAttack: 1
+  mIsAreaAttack: 0
   mKnockbackCount: 3
   mHasAttackKnockback: 0
   mAttackKnockbackChance: 0
