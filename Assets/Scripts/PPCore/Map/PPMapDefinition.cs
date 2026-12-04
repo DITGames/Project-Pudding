@@ -96,7 +96,7 @@ namespace PPCore
         [Label("経路の本数")] [Min(1)]
         [SerializeField] private int mPathCount = 6;
 
-        // 階層とボスは、エンカウント調整のウィンドウで直す。添字 0 が 1 階層目で、並べた数が階層の数になる
+        // 階層とボスは、マップエディタで直す。添字 0 が 1 階層目で、並べた数が階層の数になる
         [Header("階層")]
         [Label("階層", true)]
         [SerializeField] private List<PPMapFloor> mFloors = new();

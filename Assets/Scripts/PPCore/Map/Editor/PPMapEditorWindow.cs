@@ -1,9 +1,9 @@
 /* =====================================
  * Copyright WabisabiAndons. All rights reserved.
- * @file PPEncounterTuningWindow.cs
+ * @file PPMapEditorWindow.cs
  * @author hqrse
  * @date 2026/11/30
- * @brief エンカウント調整のウィンドウ。左にマップ定義の階層の一覧と集計、右に選んだ階層の目標難易度・決め方・イベントを直す欄を出し、マップをプレイできる
+ * @brief マップエディタのウィンドウ。左にマップ定義の階層の一覧と集計、右に選んだ階層の目標難易度・決め方・イベントを直す欄を出し、マップをプレイできる
  * =====================================*/
 
 using System.Collections.Generic;
@@ -13,7 +13,7 @@ using UnityEngine;
 namespace PPCore
 {
     // マップ定義 1 つ分の階層とイベントを一覧で見て、選んだ階層を直し、何度も作ったマップの集計で確かめるウィンドウ
-    public class PPEncounterTuningWindow : EditorWindow
+    public class PPMapEditorWindow : EditorWindow
     {
         /* 定数 */
 
@@ -30,7 +30,10 @@ namespace PPCore
         private const float BottomHeight = 150f;
         private const float PartyListMaxHeight = 160f;
         private const string MapScenePath = "Assets/Scenes/Main/S_Map.unity";
-        private const string PlaySettingsPrefKey = "PPCore.EncounterTuning.PlaySettings";
+        private const string WindowTitle = "マップエディタ";
+        private const string PlaySettingsPrefKey = "PPCore.MapEditor.PlaySettings";
+        // 改名前のキー。新しいキーが空のときだけ読む
+        private const string LegacyPlaySettingsPrefKey = "PPCore.EncounterTuning.PlaySettings";
         private const int MaxMapCount = 100000;
         private const float NewEventWeight = 10f;
         // 正規化したときの重みの合計
@@ -89,10 +92,10 @@ namespace PPCore
 
         /* static 関数 */
 
-        [MenuItem("Window/Project-Pudding/エンカウント調整")]
+        [MenuItem("Window/Project-Pudding/マップエディタ")]
         public static void ShowWindow()
         {
-            var window = GetWindow<PPEncounterTuningWindow>("エンカウント調整");
+            var window = GetWindow<PPMapEditorWindow>(WindowTitle);
             if (Selection.activeObject is PPMapDefinition definition) window.SetDefinition(definition);
             window.Show();
         }
@@ -100,7 +103,7 @@ namespace PPCore
         // マップ定義を対象にしてウィンドウを開く
         public static void Open(PPMapDefinition aDefinition)
         {
-            var window = GetWindow<PPEncounterTuningWindow>("エンカウント調整");
+            var window = GetWindow<PPMapEditorWindow>(WindowTitle);
             window.SetDefinition(aDefinition);
             window.Show();
             window.Focus();
@@ -108,8 +111,10 @@ namespace PPCore
 
         /* Unity イベント */
 
+        // レイアウトに保存された窓は開くときにタイトルを渡さないため、ここでも付け直す
         private void OnEnable()
         {
+            titleContent = new GUIContent(WindowTitle);
             Undo.undoRedoPerformed += HandleUndoRedo;
             mPlaySettings = LoadPlaySettings();
             RefreshProblems();
@@ -970,6 +975,7 @@ namespace PPCore
         private static PPMapPlaySettings LoadPlaySettings()
         {
             string json = EditorPrefs.GetString(GetPrefKey(PlaySettingsPrefKey), string.Empty);
+            if (string.IsNullOrEmpty(json)) json = EditorPrefs.GetString(GetPrefKey(LegacyPlaySettingsPrefKey), string.Empty);
             var settings = string.IsNullOrEmpty(json) ? new PPMapPlaySettings() : JsonUtility.FromJson<PPMapPlaySettings>(json);
             settings.Normalize();
             return settings;
