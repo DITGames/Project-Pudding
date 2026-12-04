@@ -301,12 +301,14 @@ namespace PPCore
                 bool hasAvailable = false;
                 if (floor != null)
                 {
+                    CheckBaseScale(floor, floorNumber, problems);
                     foreach (var floorEvent in floor.Events)
                     {
                         if (floorEvent == null) continue;
                         CheckEvent(floorEvent, floorNumber, problems);
                         if (!floorEvent.IsAvailable) continue;
                         CheckTarget(aDefinition, floorEvent, floorNumber, problems);
+                        CheckBaseHp(floor, floorEvent, floorNumber, problems);
                         hasAvailable = true;
                         if (!floorEvent.IsBattle) continue;
                         if (!appearances.TryGetValue(floorEvent.Battle, out var list)) appearances[floorEvent.Battle] = list = new List<(int, PPMapNodeType)>();
@@ -333,6 +335,35 @@ namespace PPCore
             {
                 aProblems.Add($"{aFloor} 階層の{GetTypeName(aEvent.Type)} {aEvent.Battle.name} は Lv1 で難易度 {baseDifficulty:0.#} あり、目標 {target:0.#} を超えています。敵のレベルは足されません");
             }
+        }
+
+        // 拠点HP倍率の最小が最大を超えている・下限より小さい値を知らせる。どちらもゲームでは直して使う
+        private static void CheckBaseScale(PPMapFloor aFloor, int aFloorNumber, List<string> aProblems)
+        {
+            CheckBaseScalePair(aFloor.NormalBaseScaleMin, aFloor.NormalBaseScaleMax, aFloorNumber, PPMapNodeType.Battle, aProblems);
+            CheckBaseScalePair(aFloor.EliteBaseScaleMin, aFloor.EliteBaseScaleMax, aFloorNumber, PPMapNodeType.Elite, aProblems);
+        }
+
+        private static void CheckBaseScalePair(float aMin, float aMax, int aFloor, PPMapNodeType aType, List<string> aProblems)
+        {
+            string name = $"{aFloor} 階層の拠点HP倍率({GetTypeName(aType)})";
+            if (aMin < PPBaseHpScaleRange.MinScale || aMax < PPBaseHpScaleRange.MinScale)
+            {
+                aProblems.Add($"{name}に {PPBaseHpScaleRange.MinScale} より小さい値があります。{PPBaseHpScaleRange.MinScale} として使います");
+            }
+            if (aMin > aMax) aProblems.Add($"{name}の最小 {aMin:0.###} が最大 {aMax:0.###} を超えています。入れ替えて使います");
+        }
+
+        // 倍率の最小で、敵拠点の HP が丸めの下限に張り付くバトルを知らせる
+        private static void CheckBaseHp(PPMapFloor aFloor, PPMapFloorEvent aEvent, int aFloorNumber, List<string> aProblems)
+        {
+            if (!aEvent.IsBattle) return;
+            var range = aFloor.GetBaseScale(aEvent.Type);
+            if (range.IsOne) return;
+            float baseHp = aEvent.Battle.EnemyBase.MaxHp;
+            double raw = (double)baseHp * range.Min;
+            if (raw >= PPBaseHpScaleRange.RoundUnit * 0.5d) return;
+            aProblems.Add($"{aFloorNumber} 階層の{GetTypeName(aEvent.Type)} {aEvent.Battle.name} の拠点HPは、倍率の最小 {range.Min:0.###} で {PPBaseHpScaleRange.RoundUnit:0} 未満になります。{PPBaseHpScaleRange.RoundUnit:0} にします");
         }
 
         private static void CheckEvent(PPMapFloorEvent aEvent, int aFloor, List<string> aProblems)

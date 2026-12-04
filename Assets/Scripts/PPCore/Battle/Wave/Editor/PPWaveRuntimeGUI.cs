@@ -452,7 +452,10 @@ namespace PPCore
                 sb.Append(")");
             }
             var manager = aBattleRunner.BattleManager;
-            sb.Append($"・敵拠点 HP {DescribeBaseHp(manager, BattleSide.Enemy)}・味方拠点 HP {DescribeBaseHp(manager, BattleSide.Ally)}");
+            sb.Append($"・敵拠点 HP {DescribeBaseHp(manager, BattleSide.Enemy)}");
+            // 階層の拠点HP倍率を掛けたときだけ、掛けた倍率を添える
+            if (!Mathf.Approximately(aBattleRunner.EnemyBaseScale, 1f)) sb.Append($"(×{aBattleRunner.EnemyBaseScale:0.###})");
+            sb.Append($"・味方拠点 HP {DescribeBaseHp(manager, BattleSide.Ally)}");
             return sb.ToString();
         }
 
