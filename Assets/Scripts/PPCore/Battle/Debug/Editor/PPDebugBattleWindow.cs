@@ -149,7 +149,7 @@ namespace PPCore
             }
         }
 
-        // 戦うバトル定義と、マスの階層の代わりに目指す難易度・層の深さ・エリート戦かを選ぶ
+        // 戦うバトル定義と、マスの階層の代わりに目指す難易度・層の深さ・エリート戦か・敵拠点の HP の倍率を選ぶ
         private void DrawStage()
         {
             EditorGUILayout.LabelField("敵", EditorStyles.boldLabel);
@@ -161,6 +161,13 @@ namespace PPCore
             mSettings.Depth = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("層の深さ", "ウェーブの「層の深さ」の条件が比べる値。マップの開始のマスが 0 で、1 層進むごとに +1(最初のバトルのマスは 1)"), mSettings.Depth));
             mSettings.IsElite = EditorGUILayout.Toggle(new GUIContent("エリート戦として遊ぶ", "ウェーブの「エリート戦のとき」の条件と、出る敵の収集に使う。目標難易度は変えない"), mSettings.IsElite);
             if (stage != null) EditorGUILayout.LabelField(" ", $"この深さ・種類での Lv1 の難易度: {stage.GetDifficultyPoints(new PPWaveBattleTraits(mSettings.Depth, mSettings.IsElite))}", EditorStyles.miniLabel);
+            mSettings.EnemyBaseScale = Mathf.Max(PPBaseHpScaleRange.MinScale, EditorGUILayout.FloatField(new GUIContent("敵拠点HPの倍率", $"マップでは階層の「拠点HP倍率」の範囲から引く。ここでは 1 つの値で、バトル定義の拠点 HP に掛けて 100 単位に丸める。1 なら掛けない({PPBaseHpScaleRange.MinScale} 以上)"), mSettings.EnemyBaseScale));
+            if (stage != null)
+            {
+                float baseHp = stage.EnemyBase.MaxHp;
+                float hp = new PPBaseHpScaleRange(mSettings.EnemyBaseScale, mSettings.EnemyBaseScale).Evaluate(baseHp, 0f);
+                EditorGUILayout.LabelField(" ", $"敵拠点 HP: {baseHp:0} → {hp:0}", EditorStyles.miniLabel);
+            }
             EditorGUI.indentLevel--;
         }
 

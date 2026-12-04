@@ -87,6 +87,10 @@ namespace PPCore
         // ウェーブの「エリート戦のとき」の条件と、出る敵の収集に使う。目標難易度は変えない
         [Label("エリート戦として遊ぶ")]
         [SerializeField] private bool mIsElite = false;
+        // マップのマスの階層の「拠点HP倍率」の代わりに、敵拠点の HP(バトル定義の値)に掛ける倍率。1 なら掛けない
+        [Label("敵拠点HPの倍率")]
+        [Min(PPBaseHpScaleRange.MinScale)]
+        [SerializeField] private float mEnemyBaseScale = 1f;
 
         // 決着してから、マップへ戻るか結果画面を出すまでの秒数
         [Header("ステージ")]
@@ -119,7 +123,7 @@ namespace PPCore
         private float mBattleDifficulty;
         private int mBattleDepth;
         private bool mBattleIsElite;
-        // 敵拠点の HP に掛ける倍率の範囲と、その中の位置(0〜1)。マップのマスは階層とマスから決め、ほかは掛けない(1〜1)
+        // 敵拠点の HP に掛ける倍率の範囲と、その中の位置(0〜1)。マップのマスは階層とマスから、デバッグバトル・単体の Play は 1 つの値(最小 = 最大)で決める
         private PPBaseHpScaleRange mEnemyBaseScaleRange = PPBaseHpScaleRange.One;
         private float mEnemyBaseRoll;
         private PPBattleStartSource mStartSource = PPBattleStartSource.Standalone;
@@ -208,6 +212,7 @@ namespace PPCore
                 mBattleTargetDifficulty = debugBattle.TargetDifficulty;
                 mBattleDepth = debugBattle.Depth;
                 mBattleIsElite = debugBattle.IsElite;
+                mEnemyBaseScaleRange = new PPBaseHpScaleRange(debugBattle.EnemyBaseScale, debugBattle.EnemyBaseScale);
             }
             else
             {
@@ -216,6 +221,7 @@ namespace PPCore
                 mBattleTargetDifficulty = mTargetDifficulty;
                 mBattleDepth = mDepth;
                 mBattleIsElite = mIsElite;
+                mEnemyBaseScaleRange = new PPBaseHpScaleRange(mEnemyBaseScale, mEnemyBaseScale);
             }
             // 道の長さはバトル定義のもの。道の状態と表示は、この長さで作る
             if (mField != null)
