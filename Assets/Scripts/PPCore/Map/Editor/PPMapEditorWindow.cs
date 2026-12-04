@@ -43,6 +43,8 @@ namespace PPCore
         private static readonly string[] TypeColumnNames = { "通常戦", "エリート", "強化", "獲得" };
         private static readonly int[] EventTypeValues = { (int)PPMapNodeType.Battle, (int)PPMapNodeType.Elite, (int)PPMapNodeType.Upgrade, (int)PPMapNodeType.Recruit };
         private static readonly string[] EventTypeNames = { "通常戦", "エリート", "強化", "ユニット獲得" };
+        // 階層の拠点HP倍率の欄(通常戦の最小・最大、エリートの最小・最大)
+        private static readonly string[] BaseScaleProperties = { "NormalBaseScaleMin", "NormalBaseScaleMax", "EliteBaseScaleMin", "EliteBaseScaleMax" };
         private static readonly string[] PickModeNames = { "重みで引く(並びの制限あり)", "全マス固定(制限なし)", "全マス固定(1 マスに集める)" };
         private static readonly Color BattleColor = new(0.42f, 0.65f, 0.88f);
         private static readonly Color EliteColor = new(0.88f, 0.48f, 0.42f);
@@ -293,7 +295,10 @@ namespace PPCore
             if (floors.arraySize == 0)
             {
                 floors.arraySize = 1;
-                floors.GetArrayElementAtIndex(0).FindPropertyRelative("Events").arraySize = 0;
+                var first = floors.GetArrayElementAtIndex(0);
+                first.FindPropertyRelative("Events").arraySize = 0;
+                // 配列を伸ばした要素は 0 で入り得るため、倍率の既定 1 を書く
+                foreach (var name in BaseScaleProperties) first.FindPropertyRelative(name).floatValue = 1f;
                 mSelectedFloor = 1;
             }
             else

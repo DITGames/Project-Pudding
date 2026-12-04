@@ -61,12 +61,25 @@ namespace PPCore
         // この階層のバトルで、出てくる敵の種類へレベルを割り振って近づける難易度の目標。通常戦とエリートで別に持つ
         [Label("難易度(通常戦)")] [Min(0f)] public float NormalDifficulty;
         [Label("難易度(エリート)")] [Min(0f)] public float EliteDifficulty;
+        // 敵拠点の HP(バトル定義の値)に掛ける倍率の範囲。通常戦とエリートで別に持つ。1〜1 なら掛けない
+        [Label("拠点HP倍率の最小(通常戦)")] [Min(PPBaseHpScaleRange.MinScale)] public float NormalBaseScaleMin = 1f;
+        [Label("拠点HP倍率の最大(通常戦)")] [Min(PPBaseHpScaleRange.MinScale)] public float NormalBaseScaleMax = 1f;
+        [Label("拠点HP倍率の最小(エリート)")] [Min(PPBaseHpScaleRange.MinScale)] public float EliteBaseScaleMin = 1f;
+        [Label("拠点HP倍率の最大(エリート)")] [Min(PPBaseHpScaleRange.MinScale)] public float EliteBaseScaleMax = 1f;
         [Label("決め方")] public PPMapFloorPickMode PickMode = PPMapFloorPickMode.Weighted;
         [Label("イベント", true)] public List<PPMapFloorEvent> Events = new();
 
         // 並びの制限なしで引く階層か
         public bool IsFixed => PickMode is PPMapFloorPickMode.Fixed or PPMapFloorPickMode.FixedMerged;
         public bool IsMerged => PickMode == PPMapFloorPickMode.FixedMerged;
+
+        // 種類 aType(通常戦・エリート)の敵拠点の HP の倍率の範囲。ほかの種類は 1〜1
+        public PPBaseHpScaleRange GetBaseScale(PPMapNodeType aType) => aType switch
+        {
+            PPMapNodeType.Battle => new PPBaseHpScaleRange(NormalBaseScaleMin, NormalBaseScaleMax),
+            PPMapNodeType.Elite => new PPBaseHpScaleRange(EliteBaseScaleMin, EliteBaseScaleMax),
+            _ => PPBaseHpScaleRange.One,
+        };
     }
 
     // 1 つのマップの形・階層ごとのイベント・ボス・ユニット獲得・開始時のパーティをまとめた定義
@@ -165,6 +178,13 @@ namespace PPCore
             var floor = GetFloor(aDepth);
             if (floor == null) return 0f;
             return Mathf.Max(0f, aType == PPMapNodeType.Elite ? floor.EliteDifficulty : floor.NormalDifficulty);
+        }
+
+        // 深さ aDepth(= 段)のマスのバトルで、敵拠点の HP に掛ける倍率の範囲。ボスと階層の無い段は 1〜1
+        public PPBaseHpScaleRange GetEnemyBaseScale(int aDepth, PPMapNodeType aType)
+        {
+            var floor = GetFloor(aDepth);
+            return floor != null ? floor.GetBaseScale(aType) : PPBaseHpScaleRange.One;
         }
 
         // ボスのバトルの、敵の種類ごとのレベル。載っていない種類は Lv1

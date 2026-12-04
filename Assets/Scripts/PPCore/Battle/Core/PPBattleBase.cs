@@ -3,7 +3,7 @@
  * @file PPBattleBase.cs
  * @author hqrse
  * @date 2026/11/24
- * @brief 拠点の設定・道の上の拠点・拠点の破壊による勝敗判定
+ * @brief 拠点の設定・HP の倍率の範囲・道の上の拠点・拠点の破壊による勝敗判定
  * =====================================*/
 
 using System;
@@ -42,6 +42,51 @@ namespace PPCore
         {
             var parameters = new ParameterSet(Mathf.Max(1f, mMaxHp), 0f);
             return new PPBattleUnit(aUnitId, aDisplayName, parameters, PPTypeAttribute.Normal);
+        }
+    }
+
+    // 拠点の HP に掛ける倍率の範囲(最小〜最大)。掛けた HP は 100 単位に四捨五入し、100 を下限にする
+    public readonly struct PPBaseHpScaleRange
+    {
+        /* 定数 */
+
+        public const float MinScale = 0.01f;
+        public const float RoundUnit = 100f;
+        public static readonly PPBaseHpScaleRange One = new(1f, 1f);
+        // 両端が 1 とみなす差
+        private const float OneTolerance = 1e-4f;
+        // float の倍率を掛けた値が丸めの境目のすぐ下に落ちないよう、わずかに大きくして丸める
+        private const double RoundTolerance = 1e-6;
+
+        /* プロパティ */
+
+        // 最小 > 最大は入れ替え、どちらも MinScale 以上にしてある
+        public float Min { get; }
+        public float Max { get; }
+        // 1〜1 なら倍率を掛けず、丸めもしない
+        public bool IsOne => Mathf.Abs(Min - 1f) <= OneTolerance && Mathf.Abs(Max - 1f) <= OneTolerance;
+
+        /* 生成 */
+
+        public PPBaseHpScaleRange(float aMin, float aMax)
+        {
+            float min = Mathf.Max(MinScale, aMin);
+            float max = Mathf.Max(MinScale, aMax);
+            Min = Mathf.Min(min, max);
+            Max = Mathf.Max(min, max);
+        }
+
+        /* 問い合わせ */
+
+        // aRoll(0〜1)の位置の倍率
+        public float GetScale(float aRoll) => Mathf.Lerp(Min, Max, aRoll);
+
+        // 基準の HP に aRoll の位置の倍率を掛けて丸めた HP。1〜1 なら基準の HP のまま
+        public float Evaluate(float aBaseHp, float aRoll)
+        {
+            if (IsOne) return aBaseHp;
+            double value = (double)aBaseHp * GetScale(aRoll) * (1d + RoundTolerance);
+            return Mathf.Max(RoundUnit, (float)(System.Math.Floor(value / RoundUnit + 0.5d) * RoundUnit));
         }
     }
 

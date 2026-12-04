@@ -119,6 +119,9 @@ namespace PPCore
         private float mBattleDifficulty;
         private int mBattleDepth;
         private bool mBattleIsElite;
+        // 敵拠点の HP に掛ける倍率の範囲と、その中の位置(0〜1)。マップのマスは階層とマスから決め、ほかは掛けない(1〜1)
+        private PPBaseHpScaleRange mEnemyBaseScaleRange = PPBaseHpScaleRange.One;
+        private float mEnemyBaseRoll;
         private PPBattleStartSource mStartSource = PPBattleStartSource.Standalone;
         // 最初の分配先にするパーティの何番目(0 から。空き枠は数えない)。-1 ならバランス
         private int mInitialDistribution = PPCoinDistribution.BalanceIndex;
@@ -142,6 +145,8 @@ namespace PPCore
         public float Difficulty => mBattleDifficulty;
         public int Depth => mBattleDepth;
         public bool IsElite => mBattleIsElite;
+        // 敵拠点の HP に掛けた倍率。掛けていなければ 1
+        public float EnemyBaseScale => mEnemyBaseScaleRange.IsOne ? 1f : mEnemyBaseScaleRange.GetScale(mEnemyBaseRoll);
         // ウェーブの始まる条件が比べる、バトルの間変わらない性質(層の深さ・エリート戦か)
         public PPWaveBattleTraits Traits => new(mBattleDepth, mBattleIsElite);
         // このバトルで出てくる敵の種類(定義の並び順)。レベルは WaveRunner.Levels。ウェーブを始める前と、バトル定義が無いバトルでは空
@@ -192,6 +197,8 @@ namespace PPCore
                 mBattleTargetDifficulty = isBoss ? -1f : stage.Definition.GetTargetDifficulty(stageBattle.Depth, stageBattle.Type);
                 mBattleDepth = stageBattle.Depth;
                 mBattleIsElite = stageBattle.IsElite;
+                mEnemyBaseScaleRange = stage.Definition.GetEnemyBaseScale(stageBattle.Depth, stageBattle.Type);
+                mEnemyBaseRoll = stage.GetNodeRoll(stageBattle.Node);
                 mInitialDistribution = stage.GetStartMemberIndex();
             }
             else if (debugBattle != null)
@@ -218,7 +225,7 @@ namespace PPCore
             }
             mStartSource = stageBattle != null ? PPBattleStartSource.Map : debugBattle != null ? PPBattleStartSource.DebugBattle : PPBattleStartSource.Standalone;
             string source = stageBattle != null ? "マップのマス" : debugBattle != null ? "デバッグバトル" : "単体の Play";
-            CustomConsoleLog.Log("Battle", $"バトル: {source}。バトル定義={(mBattle != null ? mBattle.name : "なし")} 目標難易度={(mBattleFixedLevels != null ? "手で決めたレベル" : mBattleTargetDifficulty.ToString("0.#"))} 層の深さ={mBattleDepth} エリート戦={mBattleIsElite} 道の長さ={(mField != null ? mField.Length : 0f)}");
+            CustomConsoleLog.Log("Battle", $"バトル: {source}。バトル定義={(mBattle != null ? mBattle.name : "なし")} 目標難易度={(mBattleFixedLevels != null ? "手で決めたレベル" : mBattleTargetDifficulty.ToString("0.#"))} 層の深さ={mBattleDepth} エリート戦={mBattleIsElite} 道の長さ={(mField != null ? mField.Length : 0f)} 敵拠点HP={DescribeEnemyBaseHp()}");
             return context;
         }
 
@@ -247,13 +254,12 @@ namespace PPCore
             if (mEnemyRoster != null) mEnemyRoster.Bind(mEnemyUnits, mWaveRunner?.Levels);
         }
 
-        // 道の両端に拠点を置き、HP バーを繋ぐ。味方の拠点は ResolveAllyBase、敵の拠点はバトル定義のもの
+        // 道の両端に拠点を置き、HP バーを繋ぐ。味方の拠点は ResolveAllyBase、敵の拠点は ResolveEnemyBase で決める
         private void PlaceBases()
         {
             if (mBattleManager.Context?.Field == null) return;
-            var enemySettings = mBattle != null ? mBattle.EnemyBase : new PPBaseSettings(20000f);
             mBattleManager.SetFieldBase(ResolveAllyBase().CreateRuntimeUnit("AllyBase", "味方の拠点"), BattleSide.Ally);
-            mBattleManager.SetFieldBase(enemySettings.CreateRuntimeUnit("EnemyBase", "敵の拠点"), BattleSide.Enemy);
+            mBattleManager.SetFieldBase(ResolveEnemyBase().CreateRuntimeUnit("EnemyBase", "敵の拠点"), BattleSide.Enemy);
             foreach (var view in mBaseViews)
             {
                 if (view != null) view.Bind(mBattleManager);
@@ -285,6 +291,14 @@ namespace PPCore
 
         // 味方拠点の設定。全バトル共通の既定(PPRuntimeSettings)を返す。プレイ中の一時強化や報酬の恒久強化は、ここで既定に重ねた新しい設定を返す
         protected virtual PPBaseSettings ResolveAllyBase() => PPRuntimeSettings.Current.AllyBase;
+
+        // 敵拠点の設定。バトル定義の HP に倍率を掛けた新しい設定を返す(定義のアセットは書き換えない)。倍率を掛けないときは定義の設定のまま
+        protected virtual PPBaseSettings ResolveEnemyBase()
+        {
+            var settings = mBattle != null ? mBattle.EnemyBase : new PPBaseSettings(20000f);
+            if (mEnemyBaseScaleRange.IsOne) return settings;
+            return new PPBaseSettings(mEnemyBaseScaleRange.Evaluate(settings.MaxHp, mEnemyBaseRoll));
+        }
 
         // 出てくる敵の種類ごとのレベルを決める。手で決めたレベルがあればそれを、無ければ目標の難易度へ割り振る
         private Dictionary<PPUnitDefinition, int> ResolveEnemyLevels(List<PPUnitDefinition> aUnits)
@@ -364,6 +378,14 @@ namespace PPCore
         }
 
         /* ヘルパー */
+
+        // ログに出す敵拠点の HP。倍率を掛けたときは「結果(基準×倍率)」
+        private string DescribeEnemyBaseHp()
+        {
+            float baseHp = mBattle != null ? mBattle.EnemyBase.MaxHp : 20000f;
+            if (mEnemyBaseScaleRange.IsOne) return $"{baseHp:0}";
+            return $"{mEnemyBaseScaleRange.Evaluate(baseHp, mEnemyBaseRoll):0}({baseHp:0}×{EnemyBaseScale:0.###})";
+        }
 
         // 編成の味方をまとめて閲覧済みにする(保存は増えたときに 1 回)
         private static void MarkAlliesSeen(BattleParty aParty)
