@@ -274,7 +274,7 @@ namespace PPCore
         private PPFieldBase FindOpposingBaseInRange(PPFieldUnit aSelf)
             => GetBaseGap(aSelf) <= aSelf.AttackRangeEnd + CompareEpsilon ? FindOpposingBase(aSelf) : null;
 
-        // 今進んでよい距離。相手の拠点が攻撃範囲に入る位置(拠点が無ければ止まる線)まで進め、前方の生きた敵の体の端は越えない
+        // 今進んでよい距離。相手の拠点か前方の生きた敵が攻撃範囲の終わりに入る位置(拠点が無ければ止まる線)まで進め、1 回で範囲を飛び越えない
         // 攻撃範囲より手前に敵がいる間は 0。止まる線の先(拠点の中)で生まれたユニットは、線まで進んでから止まる
         private float GetAdvanceLimit(PPFieldUnit aSelf)
         {
@@ -284,7 +284,8 @@ namespace PPCore
             {
                 if (!IsLivingEnemy(aSelf, other) || !TryGetGap(aSelf, other, out float gap)) continue;
                 if (gap < aSelf.AttackRangeStart) return 0f;
-                limit = Mathf.Min(limit, gap);
+                // ここに来る敵はすき間が攻撃範囲の終わりより遠いため、負にならず、敵の体の端も越えない
+                limit = Mathf.Min(limit, gap - aSelf.AttackRangeEnd);
             }
             return Mathf.Max(0f, limit);
         }
