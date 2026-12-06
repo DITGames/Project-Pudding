@@ -1605,6 +1605,8 @@ namespace PPCore
             {
                 mDraft.AcceptSourceChange();
                 mError = null;
+                // 残した入力を、別のユニットへ切り替えるときに確かめるようにする
+                if (lines.Count > 0) mHasUnsavedEdits = true;
             }
             GUIUtility.ExitGUI();
         }

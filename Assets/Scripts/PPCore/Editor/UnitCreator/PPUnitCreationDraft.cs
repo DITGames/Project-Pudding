@@ -331,7 +331,7 @@ namespace PPCore
 
         /* 問い合わせ */
 
-        // 保存すると編集元から変わる項目を「項目名: 編集元の値 → 下書きの値」で並べる
+        // 保存すると編集元から変わる項目(見た目の定義と作成設定を含む)を「項目名: 編集元の値 → 下書きの値」で並べる
         public List<string> DescribeSourceDifferences()
         {
             var lines = new List<string>();
@@ -346,6 +346,13 @@ namespace PPCore
             }
             if (mSourceVisual != null && mSourceVisual.UnitIcon != mIcon) lines.Add("アイコン: " + NameOf(mSourceVisual.UnitIcon) + " → " + NameOf(mIcon));
             if (mSourceVisual != null && mSourceVisual.UnitPortrait != mPortrait) lines.Add("立ち絵: " + NameOf(mSourceVisual.UnitPortrait) + " → " + NameOf(mPortrait));
+            // 作成設定は編集元と同じファイルに入り、保存で上書きされる。無ければ既定値と比べる
+            var settings = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(mSource)).OfType<PPUnitCreationSettings>().FirstOrDefault();
+            var sourceScales = PPUnitCreationSettings.Complete(settings != null ? settings.Scales : PPUnitCreationSettings.DefaultScales);
+            for (var i = 0; i < ChartAxisCount; i++)
+            {
+                if (!Mathf.Approximately(sourceScales[i], Scales[i])) lines.Add("基準値(" + StatNames[i] + "): " + sourceScales[i].ToString("0.##") + " → " + Scales[i].ToString("0.##"));
+            }
             return lines;
         }
 
