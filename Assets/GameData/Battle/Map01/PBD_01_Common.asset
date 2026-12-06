@@ -439,7 +439,6 @@ MonoBehaviour:
       - mFromId: ec1faa7754ed4e9bb852038c3f2833d1
         mPort: 4
         mToId: 8a25a18637e3437a97b1ea80797a6cbe
-    mStages: []
   mEnemyBase:
     mMaxHp: 1000
   mFieldLength: 30

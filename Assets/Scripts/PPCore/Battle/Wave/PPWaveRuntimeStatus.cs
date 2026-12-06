@@ -52,12 +52,12 @@ namespace PPCore
         }
     }
 
-    // 待っている段階の条件 1 行の、今の値と成り立ちの読み取り
+    // 待機・分岐ノードの条件 1 行の、今の値と成り立ちの読み取り
     public readonly struct PPWaveConditionProgress
     {
         /* プロパティ */
 
-        // 段階と行が見つかったか。見つからなければ他の値は使わない
+        // ノードと行が見つかったか。見つからなければ他の値は使わない
         public bool IsValid { get; }
         // 否定を含めて、今成り立つか
         public bool IsMet { get; }
@@ -66,7 +66,7 @@ namespace PPCore
         // 種類ごとの今の値。時間は待ち始めからの秒、全滅は対象の最新の回の番号(回が無ければ 0)、被弾は待ち始めからの回数、
         // HP は割合(0〜100)、深さは今の層の深さ、エリートはエリート戦なら 1・そうでなければ 0、出現は数え始めからの数
         public float Value { get; }
-        // 全滅の行で、対象の最新の回の全滅をこの段階がもう使ったか(同じ全滅では 2 度始めない)
+        // 全滅の行で、対象の最新の回の全滅をこの待機がもう使ったか(同じ全滅では 2 度進まない)
         public bool IsSeenWipe { get; }
 
         /* 生成 */
@@ -81,7 +81,7 @@ namespace PPCore
         }
     }
 
-    // 段階の最新の回 1 つの様子
+    // スポーンの最新の回 1 つの様子
     public readonly struct PPWaveRunStatus
     {
         /* プロパティ */
@@ -109,7 +109,7 @@ namespace PPCore
         }
     }
 
-    // 段階の最新の回の、出す敵の表 1 行の進み具合
+    // スポーンの最新の回の、出す敵の表 1 行の進み具合
     public readonly struct PPWaveSpawnRowStatus
     {
         /* プロパティ */
@@ -145,8 +145,6 @@ namespace PPCore
         Started,
         Finished,
         Wiped,
-        // 行き先へ進むときの条件が成り立たず、進まなかった
-        NextSkipped,
         // 待機ノードの条件が成り立って進んだ
         WaitFired,
         // 分岐ノードで「はい」「いいえ」へ進んだ
@@ -164,9 +162,9 @@ namespace PPCore
         // バトルの時刻(秒)
         public float Time { get; }
         public PPWaveHistoryKind Kind { get; }
-        // 出来事のあった段階かノードの識別子
+        // 出来事のあったノードの識別子
         public string NodeId { get; }
-        // 待ち始め・出し始め・一度きりで出さないなら、たどり着かせたノード(バトル開始なら null)。進まなかったなら進まなかった行き先の段階
+        // 待ち始め・分岐・出し始め・一度きりで出さないなら、たどり着かせたノード(バトル開始なら null)
         public string OtherNodeId { get; }
         // 始まり・待機の進み・分岐なら満たした組の番号(0 から。条件なしは -1)。ほかは -1
         public int GroupIndex { get; }

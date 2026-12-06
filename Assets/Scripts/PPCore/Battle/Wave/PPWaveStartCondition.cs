@@ -3,7 +3,7 @@
  * @file PPWaveStartCondition.cs
  * @author hqrse
  * @date 2026/11/29
- * @brief ウェーブの段階の始まる条件(1 行)と、かつ・または でできた組の分け方・性質の判定・文。始まる前に決まるバトルの性質(層の深さ・エリート戦か)
+ * @brief ウェーブの待機・分岐ノードの条件(1 行)と、かつ・または でできた組の分け方・性質の判定・文。始まる前に決まるバトルの性質(層の深さ・エリート戦か)
  * =====================================*/
 
 using System.Collections.Generic;
@@ -12,14 +12,14 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // 段階が始まる条件の種類
+    // 待機・分岐ノードの条件の種類
     public enum PPWaveStartKind
     {
         // 待ち始めてから指定の秒数が経ったら
         [InspectorName("時間が経ったら")]
         Elapsed,
-        // 指定の段階の最新の回が、出し終えたうえで全滅したら
-        [InspectorName("段階の敵が全滅したら")]
+        // 指定のスポーンの最新の回が、出し終えたうえで全滅したら(対象は mStageId)
+        [InspectorName("スポーンの敵が全滅したら")]
         StageWiped,
         // 待ち始めてから、指定の陣営の拠点がダメージを受けたら
         [InspectorName("拠点がダメージを受けたら")]
@@ -99,7 +99,7 @@ namespace PPCore
         Armed,
     }
 
-    // 段階が始まる条件 1 行。種類ごとに使う欄が違う(使わない欄は無視する)。否定すると「その条件が今成り立っていない」になる
+    // 待機・分岐ノードの条件 1 行。種類ごとに使う欄が違う(使わない欄は無視する)。否定すると「その条件が今成り立っていない」になる
     [System.Serializable]
     public class PPWaveStartCondition
     {
@@ -111,8 +111,8 @@ namespace PPCore
         [Label("待ち始めてからの秒数")]
         [Min(0f)]
         [SerializeField] private float mSeconds = 20f;
-        // 全滅: 対象の段階の識別子
-        [Label("対象の段階")]
+        // 全滅: 対象のスポーンノードの識別子
+        [Label("対象のスポーン")]
         [SerializeField] private string mStageId;
         [Label("拠点")]
         [SerializeField] private BattleSide mSide = BattleSide.Enemy;
@@ -242,10 +242,6 @@ namespace PPCore
         };
 
         /* 説明文 */
-
-        // 条件の文(否定を含む)。aIsShort なら段階の一覧に並べる短い形。時間の起点は、段階がいつ待ち始めるかで言い分ける
-        public string Describe(PPWaveDefinition aWave, PPWaveStage aOwner, bool aIsShort)
-            => Describe(aIsShort ? null : aWave.GetWaitOriginText(aOwner), aIsShort ? aWave.GetStageName(mStageId) : aWave.GetStageLabel(mStageId), aIsShort);
 
         // ノードの条件の文(否定を含む)。aIsShort ならノードの上に出す短い形。時間の起点は待ち始め
         public string Describe(PPWaveGraph aGraph, bool aIsShort) => Describe("待ち始め", aGraph.GetNodeName(mStageId), aIsShort);
@@ -481,17 +477,6 @@ namespace PPCore
             return true;
         }
 
-        // aTraits のバトルで、この行の一覧の段階が始まり得るか。条件が無いか、どれかの組で始まる前に決まる行がすべて成り立てば true
-        public static bool CanStart(IReadOnlyList<PPWaveStartCondition> aRows, PPWaveBattleTraits aTraits)
-        {
-            if (aRows.Count == 0) return true;
-            for (int start = 0; start < aRows.Count; start = GetGroupEnd(aRows, start))
-            {
-                if (IsStaticRowsMet(aRows, start, GetGroupEnd(aRows, start), aTraits)) return true;
-            }
-            return false;
-        }
-
         // 行の一覧の深さの条件の値の最大。深さの条件が無ければ -1
         public static int GetMaxDepth(IReadOnlyList<PPWaveStartCondition> aRows)
         {
@@ -549,19 +534,11 @@ namespace PPCore
 
         /* 説明文 */
 
-        // 組の文。行を「かつ」でつなぐ
-        public static string DescribeGroup(PPWaveDefinition aWave, PPWaveStage aOwner, int aStart, int aEnd, bool aIsShort)
-            => DescribeGroup(aOwner.StartConditions, aRow => aRow.Describe(aWave, aOwner, aIsShort), aStart, aEnd);
-
-        // ノードの条件の組の文
+        // ノードの条件の組の文。行を「かつ」でつなぐ
         public static string DescribeGroup(IReadOnlyList<PPWaveStartCondition> aRows, PPWaveGraph aGraph, int aStart, int aEnd, bool aIsShort)
             => DescribeGroup(aRows, aRow => aRow.Describe(aGraph, aIsShort), aStart, aEnd);
 
-        // 始まる条件の全体の文。組を「または」(短い形は「か」)でつなぎ、組が 2 つ以上のときは 2 行以上の組を ( ) で囲む
-        public static string DescribeAll(PPWaveDefinition aWave, PPWaveStage aOwner, bool aIsShort)
-            => DescribeAll(aOwner.StartConditions, aRow => aRow.Describe(aWave, aOwner, aIsShort), aIsShort);
-
-        // ノードの条件の全体の文
+        // ノードの条件の全体の文。組を「または」(短い形は「か」)でつなぎ、組が 2 つ以上のときは 2 行以上の組を ( ) で囲む
         public static string DescribeAll(IReadOnlyList<PPWaveStartCondition> aRows, PPWaveGraph aGraph, bool aIsShort)
             => DescribeAll(aRows, aRow => aRow.Describe(aGraph, aIsShort), aIsShort);
 

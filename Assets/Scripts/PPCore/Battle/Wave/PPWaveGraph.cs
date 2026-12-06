@@ -3,7 +3,7 @@
  * @file PPWaveGraph.cs
  * @author hqrse
  * @date 2026/12/07
- * @brief ウェーブのノード(開始・分岐・待機・スポーン)と線、そのたどり方(出る敵の収集・長さの目安)と点検
+ * @brief ウェーブのノード(開始・分岐・待機・スポーン)と線・出す敵の表の行、そのたどり方(出る敵の収集・長さの目安)と点検
  * =====================================*/
 
 using System;
@@ -37,6 +37,48 @@ namespace PPCore
         Finished,
         [InspectorName("全滅したら")]
         Wiped,
+    }
+
+    // スポーンノードの中で 1 種類の敵を出す設定(表の 1 行)。出し始めてから「最初の待ち」後に 1 体目を出し、以降は間隔ごとに出す
+    [Serializable]
+    public class PPWaveSpawn
+    {
+        /* インスペクタ設定 */
+
+        [Label("ユニット")]
+        [SerializeField] private PPUnitDefinition mUnit;
+        // 0 なら、バトルが終わるまで出し続ける
+        [Label("数(0 で無限)")]
+        [Min(0)]
+        [SerializeField] private int mCount = 5;
+        [Label("間隔(秒)")]
+        [Min(0.1f)]
+        [SerializeField] private float mInterval = 3f;
+        [Label("最初の待ち(秒)")]
+        [Min(0f)]
+        [SerializeField] private float mFirstDelay = 0f;
+
+        /* プロパティ */
+
+        public PPUnitDefinition Unit => mUnit;
+        public int Count => Mathf.Max(0, mCount);
+        public bool IsInfinite => mCount <= 0;
+        public float Interval => Mathf.Max(0.1f, mInterval);
+        public float FirstDelay => Mathf.Max(0f, mFirstDelay);
+        // 最後の 1 体を出すまでの秒数(出し始めてから)。無限なら最初の 1 体まで
+        public float Duration => IsInfinite ? FirstDelay : FirstDelay + Interval * Mathf.Max(0, Count - 1);
+
+        /* 生成 */
+
+        public PPWaveSpawn() { }
+
+        public PPWaveSpawn(PPUnitDefinition aUnit, int aCount, float aInterval, float aFirstDelay = 0f)
+        {
+            mUnit = aUnit;
+            mCount = aCount;
+            mInterval = aInterval;
+            mFirstDelay = aFirstDelay;
+        }
     }
 
     // ノードの共通の欄。定義アセットで共有されるため、実行中の状態は持たない(ランナーが持つ)

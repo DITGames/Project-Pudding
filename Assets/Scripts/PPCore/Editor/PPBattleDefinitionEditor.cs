@@ -76,8 +76,7 @@ namespace PPCore
             var problems = new List<string>();
             wave.Validate(problems);
             string infinite = wave.HasInfinite() ? "・無限あり" : string.Empty;
-            string nodes = wave.UsesGraph ? $"スポーン {wave.Graph.Spawns.Count}" : $"段階 {wave.Stages.Count}";
-            EditorGUILayout.LabelField("ウェーブ", $"{nodes}・敵 {wave.CountFiniteEnemies()} 体{infinite}・誤り {problems.Count}");
+            EditorGUILayout.LabelField("ウェーブ", $"スポーン {wave.Graph.Spawns.Count}・敵 {wave.CountFiniteEnemies()} 体{infinite}・誤り {problems.Count}");
             EditorGUILayout.Space();
 
             serializedObject.Update();

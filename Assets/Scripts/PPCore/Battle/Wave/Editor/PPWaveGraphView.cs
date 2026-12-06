@@ -151,8 +151,8 @@ namespace PPCore
             var messagesByNode = new Dictionary<string, List<string>>();
             foreach (var problem in aProblems)
             {
-                if (string.IsNullOrEmpty(problem.StageId)) continue;
-                if (!messagesByNode.TryGetValue(problem.StageId, out var messages)) messagesByNode[problem.StageId] = messages = new List<string>();
+                if (string.IsNullOrEmpty(problem.NodeId)) continue;
+                if (!messagesByNode.TryGetValue(problem.NodeId, out var messages)) messagesByNode[problem.NodeId] = messages = new List<string>();
                 messages.Add(problem.Message);
             }
             foreach (var pair in mNodeViews) pair.Value.SetProblems(messagesByNode.GetValueOrDefault(pair.Key));

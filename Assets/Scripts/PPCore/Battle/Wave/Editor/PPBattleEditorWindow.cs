@@ -90,8 +90,8 @@ namespace PPCore
         public PPBattleDefinition Target => mTarget;
         // Play 中(と Play に入る途中)は編集できない
         public bool IsEditable => mTarget != null && !EditorApplication.isPlayingOrWillChangePlaymode;
-        // ノードを編集できるか。段階の形のまま(変換前)のウェーブは、ノードを書くと段階が使われなくなるため編集させない
-        public bool IsGraphEditable => IsEditable && mTarget.Wave.UsesGraph;
+        // ノード図と右の欄を編集できるか
+        public bool IsGraphEditable => IsEditable;
         public string SelectedNodeId => mSelectedNodeId;
         public PPWaveGraphView GraphView => mGraphView;
         // Play 中に対象のバトル定義を戦っているときの、ウェーブの進行。それ以外は null
@@ -265,14 +265,14 @@ namespace PPCore
             UpdateDimming(used);
         }
 
-        // 今の深さ・エリート戦で開始からたどり着かないノードと線を薄くする。段階の形のままなら薄くしない
+        // 今の深さ・エリート戦で開始からたどり着かないノードと線を薄くする
         private void UpdateDimming(IEnumerable<string> aUsedNodes = null)
         {
             if (mGraphView == null || mTarget == null) return;
             var traits = CurrentTraits;
             mDimmedDepth = traits.Depth;
             mDimmedIsElite = traits.IsElite;
-            mGraphView.SetReachable(mTarget.Wave.UsesGraph ? mTarget.Wave.Graph.CollectReachable(traits) : null, aUsedNodes);
+            mGraphView.SetReachable(mTarget.Wave.Graph.CollectReachable(traits), aUsedNodes);
         }
 
         // 識別子のノードを選び、右の欄に出す。aIsFramed ならノード図の中央へ寄せる
@@ -461,7 +461,6 @@ namespace PPCore
             PPBattleTestGUI.DrawBar(mTarget, mRightTab == RightTab.Test, () => RunAfterCommit(() => mRightTab = mRightTab == RightTab.Test ? RightTab.Node : RightTab.Test));
             if (EditorApplication.isPlaying) PPWaveRuntimeGUI.DrawBattleBar(this, mRuntime);
             else if (!IsEditable) EditorGUILayout.HelpBox("Play 中は編集できません(表示だけです)。Play を止めると編集できます", MessageType.Info);
-            else if (!mTarget.Wave.UsesGraph) EditorGUILayout.HelpBox("このウェーブは段階の形のままです。メニューの「ウェーブを段階からノード形式へ変換(一時)」で変換すると編集できます", MessageType.Warning);
             ApplyEdits();
         }
 
@@ -493,11 +492,10 @@ namespace PPCore
                 var wave = mTarget.Wave;
                 var graph = wave.Graph;
                 var traits = CurrentTraits;
-                bool usesGraph = wave.UsesGraph;
                 string traitsText = $"層の深さ {traits.Depth}・{(traits.IsElite ? "エリート戦" : "通常戦・ボス")}({(LiveRunner != null ? "戦っているバトル" : "テストの設定")})";
-                int enemies = usesGraph ? graph.CountFiniteEnemies(traits) : wave.CountFiniteEnemies();
-                float length = usesGraph ? graph.EstimateLength(traits) : wave.EstimateLength();
-                bool hasInfinite = usesGraph ? graph.HasInfinite(traits) : wave.HasInfinite();
+                int enemies = graph.CountFiniteEnemies(traits);
+                float length = graph.EstimateLength(traits);
+                bool hasInfinite = graph.HasInfinite(traits);
                 DrawPill($"敵 {enemies} 体", $"{traitsText}で開始からたどれる各スポーンを 1 回ずつ出したときの敵の数(数が無限の行は数えない)", PPWaveEditorStyles.TextColor);
                 DrawPill($"所要 約 {Mathf.RoundToInt(length)} 秒", $"{traitsText}で、時間の条件だけで進んだとして、開始からたどれる各スポーンを最初に 1 度出し終えるまでの秒数(ほかの条件でしか進まない流れは数えない)", PPWaveEditorStyles.TextColor);
                 DrawPill(hasInfinite ? "無限 あり" : "無限 なし", $"{traitsText}で、数が 0(無限)の敵を出すスポーンにたどり着くか", PPWaveEditorStyles.TextColor);
@@ -624,7 +622,7 @@ namespace PPCore
         {
             foreach (var problem in mProblems)
             {
-                string id = problem.StageId;
+                string id = problem.NodeId;
                 if (GUILayout.Button(problem.Message, PPWaveEditorStyles.ProblemRow) && !string.IsNullOrEmpty(id)) RunAfterCommit(() => SelectNode(id, true));
             }
         }
