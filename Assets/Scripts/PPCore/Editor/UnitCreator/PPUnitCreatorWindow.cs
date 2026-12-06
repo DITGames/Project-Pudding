@@ -102,7 +102,7 @@ namespace PPCore
         // 攻撃のタイミングの図に出す秒数
         private const float TimelineSeconds = 6f;
         // 道の図の高さ・地面までの高さ・絵に使う高さ・左右の余白と、距離の目盛りの間隔の目安(ピクセル)
-        private const float LaneHeight = 250;
+        private const float LaneHeight = 200;
         private const float LaneGroundY = 136;
         private const float LaneSpriteHeight = 116;
         private const float LaneSidePadding = 8;
@@ -635,7 +635,7 @@ namespace PPCore
                 GroupLabel("道の上の見え方(実寸。目盛りは体の端からの道の距離)");
                 DrawLaneOpponent();
                 DrawLane(GUILayoutUtility.GetRect(300, LaneHeight, GUILayout.ExpandWidth(true)), mDraft.Unit);
-                Hint("バトル画面で味方として出したときの向きで描く。自分と敵は図の上で左右にドラッグして動かせる。0 が自分の体の端(攻撃範囲の始点)。下の印はほかのユニットの攻撃範囲の終わり(体の端から)");
+                Hint("バトル画面で味方として出したときの向きで描く。自分と敵は図の上で左右にドラッグして動かせる。0 が自分の体の端(攻撃範囲の始点)");
                 EditorGUILayout.Space(6);
                 GroupLabel("攻撃のタイミング(最初の " + TimelineSeconds.ToString("0") + " 秒)");
                 DrawTimeline(GUILayoutUtility.GetRect(300, 52, GUILayout.ExpandWidth(true)), mDraft.Unit.AttackCastTime, mDraft.Unit.AttackCycle,
@@ -880,7 +880,6 @@ namespace PPCore
         {
             // どのイベントでも欄の数が変わらないよう、先に取る
             int control = GUIUtility.GetControlID(LaneDragHint, FocusType.Passive);
-            mUnits ??= PPUnitStatComparer.FindUnits();
             var opponent = Opponent;
             float gap = OpponentGap;
             float body = aUnit.BodyRadius;
@@ -924,19 +923,6 @@ namespace PPCore
             if (opponent != null) DrawLaneGap(front, lane.y, gap, scale);
             DrawLaneRange(lane.yMax + LaneSelfBandY, selfX, 1f, scale, aUnit, "自分 ", aUnit.IsAreaAttack ? AreaColor : RangeColor, aRect.width);
             DrawLaneTicks(lane, front, scale);
-            var centered = new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperCenter };
-            // 近い値の名前が重ならないよう、2 段に分けて書く
-            int row = 0;
-            foreach (var unit in mUnits)
-            {
-                if (unit == null || unit == mDraft.Source) continue;
-                float x = front + unit.AttackRangeEnd * scale;
-                EditorGUI.DrawRect(new Rect(x, lane.yMax + 57, 1, 6), new Color(0.75f, 0.75f, 0.75f));
-                GUI.Label(new Rect(x - 40, lane.yMax + 62 + row * 12, 80, 14), unit.DisplayName + " " + unit.AttackRangeEnd.ToString("0.##"), centered);
-                row = 1 - row;
-            }
-            GUI.Label(new Rect(4, aRect.height - 16, 120, 14), "← 味方拠点", EditorStyles.miniLabel);
-            GUI.Label(new Rect(aRect.width - 124, aRect.height - 16, 120, 14), "敵拠点 →", new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.UpperRight });
             GUI.EndClip();
         }
 
