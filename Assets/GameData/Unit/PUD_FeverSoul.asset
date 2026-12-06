@@ -34,7 +34,7 @@ MonoBehaviour:
     Attack: 30
   mTypeAttribute: 0
   mDifficultyScale: 1
-  mSpawnCost: 5
+  mSpawnCost: 3
   mMoveSpeed: 2
   mBodyRadius: 1.4
   mAttackRangeStart: 0
