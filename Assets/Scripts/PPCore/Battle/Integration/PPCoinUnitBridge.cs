@@ -16,7 +16,7 @@ using UnityEngine.InputSystem;
 namespace PPCore
 {
     // 落ちたコインの分配。パーティの枠ごとにゲージを持ち、選んだ枠か「バランス」(先頭の枠から順番)へ 1 枚ずつ入れる
-    // 選べる枠はバランスから順に左の列を上から埋め、残りを右の列に並べる(左の列の一番下は所持コインの欄。1 列なら右の列は空)
+    // 選べる枠はバランスから順に左の列を上から埋め、残りを右の列に並べる(左の列の一番下は所持コインの欄。編成は最大でも左の列に収まるため、右の列は空)
     public class PPCoinDistribution
     {
         /* 内部型 */
@@ -41,9 +41,7 @@ namespace PPCore
 
         // 選択が「バランス」であることを表す番号
         public const int BalanceIndex = -1;
-        // 2 列で並べるときの 1 列の段数。バランスと最大の編成と所持コインの欄が 2 列に収まる数
-        public const int TwoColumnRows = (PPPartyFactory.MaxMembers + 3) / 2;
-        // 1 列で並べるときの段数。バランスと最大の編成と所持コインの欄がすべて入る数
+        // 1 列に並べる段数。バランスと最大の編成と所持コインの欄がすべて入る数
         public const int SingleColumnRows = PPPartyFactory.MaxMembers + 2;
 
         /* 状態 */
@@ -55,8 +53,6 @@ namespace PPCore
         /* プロパティ */
 
         public IReadOnlyList<Slot> Slots => mSlots;
-        // 1 列に並べる段数(TwoColumnRows か SingleColumnRows)
-        public int ColumnRows { get; }
         // 選んでいる枠の番号。BalanceIndex ならバランス
         public int Selected { get; private set; } = BalanceIndex;
         public bool IsBalance => Selected == BalanceIndex;
@@ -65,7 +61,7 @@ namespace PPCore
         // 選べる枠(バランスとユニット)の数
         public int SelectableCount => mSlots.Count + 1;
         // 左の列に並べる選べる枠の数。左の列の一番下に所持コインの欄を置くため、段数より 1 つ少ない
-        public int LeftColumnCount => Mathf.Min(SelectableCount, ColumnRows - 1);
+        public int LeftColumnCount => Mathf.Min(SelectableCount, SingleColumnRows - 1);
 
         /* イベント */
 
@@ -75,10 +71,8 @@ namespace PPCore
         /* 生成 */
 
         // 定義を持つメンバーをパーティの順に枠にする。aInitialSelected が枠の範囲外ならバランスで始める
-        // aIsSingleColumn なら全部を左の列に並べ、右の列は使わない
-        public PPCoinDistribution(IEnumerable<BattleUnit> aMembers, int aInitialSelected, bool aIsSingleColumn = false)
+        public PPCoinDistribution(IEnumerable<BattleUnit> aMembers, int aInitialSelected)
         {
-            ColumnRows = aIsSingleColumn ? SingleColumnRows : TwoColumnRows;
             foreach (var member in aMembers)
             {
                 if (member?.SourceDefinition is PPUnitDefinition definition) mSlots.Add(new Slot(definition, member.Level));
@@ -199,9 +193,6 @@ namespace PPCore
         // 未設定なら分配の様子を出さない
         [Label("分配の表示")]
         [SerializeField] private PPCoinDistributionView mView;
-        // オンなら分配先を左の列だけに並べる。左右の入力では動かない
-        [Label("1 列で並べる")]
-        [SerializeField] private bool mIsSingleColumn;
 
         // 未設定なら撃破ボーナスを落とさない
         [Header("撃破ボーナス")]
@@ -235,7 +226,7 @@ namespace PPCore
         /* Unity イベント */
 
         // 押した向きへ分配先を 1 つ動かす。上下は押し続けている間、一定の間隔で動かし続ける
-        // 左右は 2 列を行き来するだけになるため、押すたびに 1 回だけ列を移る
+        // 左右は列を行き来するだけになるため、押すたびに 1 回だけ列を移る
         // メニューを開いている間(timeScale が 0)は、メニューの上下左右で分配先が動かないよう受け付けない
         private void Update()
         {
@@ -281,7 +272,7 @@ namespace PPCore
         public void Bind(BattleManager aManager, BattleParty aAllyParty, int aInitialSlot)
         {
             mManager = aManager;
-            mDistribution = new PPCoinDistribution(aAllyParty.ActiveMembers, aInitialSlot, mIsSingleColumn);
+            mDistribution = new PPCoinDistribution(aAllyParty.ActiveMembers, aInitialSlot);
             if (mDistribution.Slots.Count == 0)
             {
                 CustomConsoleLog.Warning("Battle", "味方パーティにユニットがいないため、落ちたコインからユニットが生まれません", this);

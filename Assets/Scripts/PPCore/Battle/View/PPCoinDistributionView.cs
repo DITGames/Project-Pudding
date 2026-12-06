@@ -3,7 +3,7 @@
  * @file PPCoinDistributionView.cs
  * @author hqrse
  * @date 2026/12/01
- * @brief 画面の左の帯に 1 列か 2 列で出す、落ちたコインの分配先とユニットごとのゲージ
+ * @brief 画面の左の帯に 1 列で出す、落ちたコインの分配先とユニットごとのゲージ
  * =====================================*/
 
 using System.Collections.Generic;
