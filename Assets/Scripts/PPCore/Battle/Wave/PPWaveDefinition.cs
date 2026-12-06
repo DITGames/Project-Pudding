@@ -57,16 +57,16 @@ namespace PPCore
         // aTraits のバトルで、開始からたどり着くスポーンに出てくるユニットの種類
         public List<PPUnitDefinition> CollectUnits(PPWaveBattleTraits aTraits) => Graph.CollectUnits(aTraits);
 
-        // 始まる前に決まる条件(層の深さ・エリート戦)だけでできた分岐があるか
+        // 分岐・待機のどこかに、始まる前に決まる条件(層の深さ・エリート戦)の行があるか
         public bool HasStaticConditions() => Graph.HasStaticConditions();
 
         // 層の深さの条件の値の最大。深さの条件が無ければ -1
         public int GetMaxConditionDepth() => Graph.GetMaxConditionDepth();
 
-        // 開始からたどれる各スポーンを 1 回ずつ出したときの敵の数(無限の行は数えない)
+        // すべてのスポーンを 1 回ずつ出したときの敵の数(無限の行は数えない。線でたどれるかは見ない)
         public int CountFiniteEnemies() => Graph.CountFiniteEnemies();
 
-        // 数が 0(無限)の行を持つスポーンにたどり着くか
+        // 数が 0(無限)の行を持つスポーンがあるか(線でたどれるかは見ない)
         public bool HasInfinite() => Graph.HasInfinite();
 
         // 長さの目安(秒)。時間の条件だけで進んだとして、開始からたどれる各スポーンを最初に 1 度出し終えるまで

@@ -40,6 +40,8 @@ namespace PPCore
         private const float SettingsLabelWidth = 76f;
         private static readonly Vector2 MinWindowSize = new(900f, 560f);
         private static readonly string[] RightTabNames = { "ノード", "テストの設定" };
+        // ツールバーから足せるノードの種類(開始は 1 つだけのため足せない)
+        private static readonly PPWaveNodeKind[] AddableKinds = { PPWaveNodeKind.Branch, PPWaveNodeKind.Wait, PPWaveNodeKind.Spawn };
 
         /* static 変数 */
 
@@ -725,8 +727,6 @@ namespace PPCore
         }
 
         /* ヘルパー */
-
-        private static readonly PPWaveNodeKind[] AddableKinds = { PPWaveNodeKind.Branch, PPWaveNodeKind.Wait, PPWaveNodeKind.Spawn };
 
         private static PPBattleEditorWindow GetOrCreate()
         {

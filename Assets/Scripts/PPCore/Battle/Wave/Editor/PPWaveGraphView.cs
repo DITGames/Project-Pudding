@@ -26,6 +26,8 @@ namespace PPCore
         // コピーした内容の頭に付ける印。同じバトル定義の中でだけ貼り付ける
         private const string ClipboardPrefix = "PPWaveNodes:";
         private static readonly Vector2 DuplicateOffset = new(40f, 40f);
+        // ノード図から足せるノードの種類(開始は 1 つだけのため足せない)
+        private static readonly PPWaveNodeKind[] AddableKinds = { PPWaveNodeKind.Branch, PPWaveNodeKind.Wait, PPWaveNodeKind.Spawn };
 
         /* 状態 */
 
@@ -375,8 +377,6 @@ namespace PPCore
             }
             menu.ShowAsContext();
         }
-
-        private static readonly PPWaveNodeKind[] AddableKinds = { PPWaveNodeKind.Branch, PPWaveNodeKind.Wait, PPWaveNodeKind.Spawn };
 
         /* 選択 */
 

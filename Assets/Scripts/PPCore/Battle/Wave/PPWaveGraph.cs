@@ -85,6 +85,13 @@ namespace PPCore
     [Serializable]
     public abstract class PPWaveNode
     {
+        /* 定数 */
+
+        // ノードの種類ごとの出口
+        private static readonly PPWavePort[] OutPorts = { PPWavePort.Out };
+        private static readonly PPWavePort[] BranchPorts = { PPWavePort.Yes, PPWavePort.No };
+        private static readonly PPWavePort[] SpawnPorts = { PPWavePort.Started, PPWavePort.Finished, PPWavePort.Wiped };
+
         /* インスペクタ設定 */
 
         // 線・全滅の条件から指す。画面には出さない
@@ -134,10 +141,6 @@ namespace PPCore
             PPWavePort.Wiped => "全滅",
             _ => "次へ",
         };
-
-        private static readonly PPWavePort[] OutPorts = { PPWavePort.Out };
-        private static readonly PPWavePort[] BranchPorts = { PPWavePort.Yes, PPWavePort.No };
-        private static readonly PPWavePort[] SpawnPorts = { PPWavePort.Started, PPWavePort.Finished, PPWavePort.Wiped };
 
         /* 生成 */
 
