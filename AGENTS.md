@@ -62,7 +62,7 @@ Packages/, ProjectSettings/
 - `AdvanceTime()` がバトル専用の時計を進め、期限の来たタイマーを発火する。状態異常（発生間隔 × 回数）とスキルのクールタイムはこの時計で進む
 - 行動は `PPActionScheduler` が積む。コインが配られたときと行動の演出が終わったときに、コインゲージが行動コスト分溜まったユニットを調べ、「選択中のスキルが発動可能ならそのスキル、そうでなければ通常攻撃」を 1 ユニット 1 行動ずつ実行する
 - **拡張ポイントはすべて差し替え可能なインターフェース**として `BattleRules` / `BattleManager` に生えている：
-  `IHitResolver`, `ICriticalResolver`, `IRandomProvider`, `ICastValidator`, `ITargetFilter`, `IDeadTargetPolicy`, `IPPActionOrderResolver`, `IBattleResultChecker`, `IBattleLogger`
+  `IRandomProvider`, `ICastValidator`, `ITargetFilter`, `IDeadTargetPolicy`, `IPPActionOrderResolver`, `IBattleResultChecker`, `IBattleLogger`
 - リアクション（反撃等）は `IBattleReaction` + `ReactionTrigger` で、`DispatchReactions()` がキュー先頭へ割り込む。`MaxReactionPerEvent` で暴走を抑止
 - 挙動を観測する側は `BattleManager` の C# `event`（`OnDamageTaken`, `OnUnitDefeated`, `OnBattleEnded`, `OnStatsEffectAdded` …）を購読する。View / ブリッジ層はここに繋ぐ
 
