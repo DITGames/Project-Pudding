@@ -42,6 +42,14 @@ namespace PPCore
         private static readonly Color BrokenBaseColor = new(0.5f, 0.5f, 0.5f, 1f);
         private static readonly Color LabelBackColor = new(0f, 0f, 0f, 0.65f);
 
+        /* static 変数 */
+
+        // EditorPrefs の値の控え。毎フレーム読まないよう最初の 1 回だけ読み、プロパティで変えたときは両方へ書く
+        // ほかの手段で EditorPrefs を書き換えたときは、スクリプトを読み込み直すまで反映しない
+        private static float? sInterval;
+        private static bool? sIsVisible;
+        private static bool? sIsBaseLineVisible;
+
         /* 状態 */
 
         private PPBattleField mField;
@@ -57,26 +65,40 @@ namespace PPCore
         {
             get
             {
-                float value = EditorPrefs.GetFloat(GetPrefKey(IntervalPrefKey), DefaultInterval);
-                return IsValidInterval(value) ? value : DefaultInterval;
+                if (sInterval == null)
+                {
+                    float value = EditorPrefs.GetFloat(GetPrefKey(IntervalPrefKey), DefaultInterval);
+                    sInterval = IsValidInterval(value) ? value : DefaultInterval;
+                }
+                return sInterval.Value;
             }
             set
             {
-                if (IsValidInterval(value)) EditorPrefs.SetFloat(GetPrefKey(IntervalPrefKey), value);
+                if (!IsValidInterval(value)) return;
+                sInterval = value;
+                EditorPrefs.SetFloat(GetPrefKey(IntervalPrefKey), value);
             }
         }
 
         public static bool IsVisible
         {
-            get => EditorPrefs.GetBool(GetPrefKey(VisiblePrefKey), true);
-            set => EditorPrefs.SetBool(GetPrefKey(VisiblePrefKey), value);
+            get => sIsVisible ??= EditorPrefs.GetBool(GetPrefKey(VisiblePrefKey), true);
+            set
+            {
+                sIsVisible = value;
+                EditorPrefs.SetBool(GetPrefKey(VisiblePrefKey), value);
+            }
         }
 
         // 拠点の判定の線を出すか。目盛りとは別に切り替える
         public static bool IsBaseLineVisible
         {
-            get => EditorPrefs.GetBool(GetPrefKey(BaseLineVisiblePrefKey), true);
-            set => EditorPrefs.SetBool(GetPrefKey(BaseLineVisiblePrefKey), value);
+            get => sIsBaseLineVisible ??= EditorPrefs.GetBool(GetPrefKey(BaseLineVisiblePrefKey), true);
+            set
+            {
+                sIsBaseLineVisible = value;
+                EditorPrefs.SetBool(GetPrefKey(BaseLineVisiblePrefKey), value);
+            }
         }
 
         // 進行中のバトルの道の状態。バトルを組み立てる前は null
