@@ -154,17 +154,18 @@ namespace PPCore
         {
             EditorGUILayout.LabelField("敵", EditorStyles.boldLabel);
             EditorGUI.indentLevel++;
-            var stage = LoadByGuid<PPBattleDefinition>(mSettings.BattleGuid);
-            stage = (PPBattleDefinition)EditorGUILayout.ObjectField("バトル定義", stage, typeof(PPBattleDefinition), false);
+            // 下の欄は選ぶ前の定義で出す。同じイベントの途中で定義を選んでも、Layout のときと欄の数を変えないため
+            var shown = LoadByGuid<PPBattleDefinition>(mSettings.BattleGuid);
+            var stage = (PPBattleDefinition)EditorGUILayout.ObjectField("バトル定義", shown, typeof(PPBattleDefinition), false);
             mSettings.BattleGuid = GetGuid(stage);
             mSettings.TargetDifficulty = Mathf.Max(0f, EditorGUILayout.FloatField(new GUIContent("目標難易度", "マップでは階層の「難易度(通常戦 / エリート)」。出てくる敵の種類へ、難易度の合計がこの値に近づくまでレベルを割り振る。0 ならレベルを足さない"), mSettings.TargetDifficulty));
             mSettings.Depth = Mathf.Max(0, EditorGUILayout.IntField(new GUIContent("層の深さ", "ウェーブの「層の深さ」の条件が比べる値。マップの開始のマスが 0 で、1 層進むごとに +1(最初のバトルのマスは 1)"), mSettings.Depth));
             mSettings.IsElite = EditorGUILayout.Toggle(new GUIContent("エリート戦として遊ぶ", "ウェーブの「エリート戦のとき」の条件と、出る敵の収集に使う。目標難易度は変えない"), mSettings.IsElite);
-            if (stage != null) EditorGUILayout.LabelField(" ", $"この深さ・種類での Lv1 の難易度: {stage.GetDifficultyPoints(new PPWaveBattleTraits(mSettings.Depth, mSettings.IsElite))}", EditorStyles.miniLabel);
+            if (shown != null) EditorGUILayout.LabelField(" ", $"この深さ・種類での Lv1 の難易度: {shown.GetDifficultyPoints(new PPWaveBattleTraits(mSettings.Depth, mSettings.IsElite))}", EditorStyles.miniLabel);
             mSettings.EnemyBaseScale = Mathf.Max(PPBaseHpScaleRange.MinScale, EditorGUILayout.FloatField(new GUIContent("敵拠点HPの倍率", $"マップでは階層の「拠点HP倍率」の範囲から引く。ここでは 1 つの値で、バトル定義の拠点 HP に掛けて 100 単位に丸める。1 なら掛けない({PPBaseHpScaleRange.MinScale} 以上)"), mSettings.EnemyBaseScale));
-            if (stage != null)
+            if (shown != null)
             {
-                float baseHp = stage.EnemyBase.MaxHp;
+                float baseHp = shown.EnemyBase.MaxHp;
                 float hp = new PPBaseHpScaleRange(mSettings.EnemyBaseScale, mSettings.EnemyBaseScale).Evaluate(baseHp, 0f);
                 EditorGUILayout.LabelField(" ", $"敵拠点 HP: {baseHp:0} → {hp:0}", EditorStyles.miniLabel);
             }
