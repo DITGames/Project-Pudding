@@ -13,482 +13,433 @@ MonoBehaviour:
   m_Name: PBD_01_Common
   m_EditorClassIdentifier: Assembly-CSharp::PPCore.PPBattleDefinition
   mWave:
-    mStages:
-    - mId: e2140df7f0694f2595b4bff018555949
-      mName: "Low \u5148\u767A"
-      mWaitsFromBattleStart: 1
+    mGraph:
+      mStart:
+        mId: start
+        mName: "\u958B\u59CB"
+        mPosition: {x: -240, y: 0}
+      mBranches:
+      - mId: e629fb9357f94520853d0b7856031e12
+        mName: "Low \u5148\u767A\u306E\u6DF1\u3055\u30FB\u7A2E\u985E"
+        mPosition: {x: 240, y: 0}
+        mConditions:
+        - mKind: 4
+          mSeconds: 20
+          mStageId: 
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 1
+          mDepth: 3
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+        - mKind: 6
+          mSeconds: 20
+          mStageId: 
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 1
+          mIsNegated: 1
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+      - mId: cbfbe8d8702c49afab6fd204e65e5297
+        mName: "Middle \u5148\u767A\u306E\u6DF1\u3055\u30FB\u7A2E\u985E"
+        mPosition: {x: 240, y: 340}
+        mConditions:
+        - mKind: 4
+          mSeconds: 20
+          mStageId: 
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 4
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+        - mKind: 4
+          mSeconds: 20
+          mStageId: c50fc86e2ff94c0286837157a6d41e6a
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 1
+          mDepth: 8
+          mIsOnce: 0
+          mJoin: 1
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+        - mKind: 6
+          mSeconds: 20
+          mStageId: c50fc86e2ff94c0286837157a6d41e6a
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 1
+          mIsNegated: 1
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+      - mId: 8135e8752d5040c99595a309f2d17377
+        mName: "High\u5148\u767A\u306E\u6DF1\u3055\u30FB\u7A2E\u985E"
+        mPosition: {x: 240, y: 680}
+        mConditions:
+        - mKind: 4
+          mSeconds: 20
+          mStageId: 98573feb48b14b1cb0ea2e4d9c7c694e
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 9
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+        - mKind: 6
+          mSeconds: 20
+          mStageId: 98573feb48b14b1cb0ea2e4d9c7c694e
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 1
+          mIsNegated: 1
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+      - mId: 0a3d1ae42335465e998707155bf8d489
+        mName: "Elite \u5148\u767A\u306E\u6DF1\u3055\u30FB\u7A2E\u985E"
+        mPosition: {x: 240, y: 1020}
+        mConditions:
+        - mKind: 6
+          mSeconds: 20
+          mStageId: 
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+      mWaits:
+      - mId: 718269a283e143a49c357fb3529325ce
+        mName: "Low \u5148\u767A\u3092\u5F85\u3064"
+        mPosition: {x: 480, y: 0}
+        mConditions:
+        - mKind: 5
+          mSeconds: 20
+          mStageId: 
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 0
+          mUnitCount: 1
+          mCountOrigin: 0
+        - mKind: 0
+          mSeconds: 40
+          mStageId: 
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+      - mId: 5a6c73ad4ea74052a47ea65cb47356a1
+        mName: "Middle \u5148\u767A\u3092\u5F85\u3064"
+        mPosition: {x: 480, y: 340}
+        mConditions:
+        - mKind: 5
+          mSeconds: 20
+          mStageId: c50fc86e2ff94c0286837157a6d41e6a
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 0
+          mUnitCount: 1
+          mCountOrigin: 0
+        - mKind: 0
+          mSeconds: 35
+          mStageId: c50fc86e2ff94c0286837157a6d41e6a
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+      - mId: e58d622d647a4f97b5e91bcf3e94db64
+        mName: "High\u5148\u767A\u3092\u5F85\u3064"
+        mPosition: {x: 480, y: 680}
+        mConditions:
+        - mKind: 5
+          mSeconds: 20
+          mStageId: 98573feb48b14b1cb0ea2e4d9c7c694e
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 0
+          mUnitCount: 1
+          mCountOrigin: 0
+        - mKind: 0
+          mSeconds: 35
+          mStageId: 98573feb48b14b1cb0ea2e4d9c7c694e
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+      - mId: 2dd9650c23194e62bd13bea0772ccbc1
+        mName: "Elite \u5148\u767A\u3092\u5F85\u3064"
+        mPosition: {x: 480, y: 1020}
+        mConditions:
+        - mKind: 2
+          mSeconds: 20
+          mStageId: 405ffaac4c9a43879b2d9ef5b7112d02
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+        - mKind: 5
+          mSeconds: 20
+          mStageId: 405ffaac4c9a43879b2d9ef5b7112d02
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 0
+          mUnitCount: 3
+          mCountOrigin: 0
+        - mKind: 0
+          mSeconds: 30
+          mStageId: 405ffaac4c9a43879b2d9ef5b7112d02
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+      - mId: 8a25a18637e3437a97b1ea80797a6cbe
+        mName: "Elite \u7E70\u308A\u8FD4\u3057\u3092\u5F85\u3064"
+        mPosition: {x: 480, y: 1190}
+        mConditions:
+        - mKind: 0
+          mSeconds: 20
+          mStageId: 
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
       mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 5
-        mInterval: 8
-        mFirstDelay: 0
-      mStartConditions:
-      - mKind: 4
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 1
-        mDepth: 3
+      - mId: e2140df7f0694f2595b4bff018555949
+        mName: "Low \u5148\u767A"
+        mPosition: {x: 720, y: 0}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 5
+          mInterval: 8
+          mFirstDelay: 0
         mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 5
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
+      - mId: c50fc86e2ff94c0286837157a6d41e6a
+        mName: "Low \u7E70\u308A\u8FD4\u3057"
+        mPosition: {x: 720, y: 170}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 0
+          mInterval: 10
+          mFirstDelay: 0
         mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 0
-        mUnitScope: 0
-        mUnitCount: 1
-        mCountOrigin: 0
-      - mKind: 6
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
+      - mId: 6cd22c2366884547a4230aa9fb74bd31
+        mName: "Middle \u5148\u767A"
+        mPosition: {x: 720, y: 340}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 5
+          mInterval: 6
+          mFirstDelay: 0
         mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 1
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 4
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 1
-        mDepth: 3
+      - mId: 98573feb48b14b1cb0ea2e4d9c7c694e
+        mName: "Middle \u7E70\u308A\u8FD4\u3057"
+        mPosition: {x: 720, y: 510}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 0
+          mInterval: 8
+          mFirstDelay: 0
         mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 0
-        mSeconds: 40
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
+      - mId: bd3b0a77663b4114b87b4c196c147bd2
+        mName: "High\u5148\u767A"
+        mPosition: {x: 720, y: 680}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 3
+          mInterval: 6
+          mFirstDelay: 0
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 3
+          mInterval: 6
+          mFirstDelay: 1
         mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 6
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
+      - mId: 405ffaac4c9a43879b2d9ef5b7112d02
+        mName: "High \u7E70\u308A\u8FD4\u3057"
+        mPosition: {x: 720, y: 850}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 0
+          mInterval: 8
+          mFirstDelay: 8
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 0
+          mInterval: 12
+          mFirstDelay: 9
         mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 1
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      mNexts:
-      - mTargetId: c50fc86e2ff94c0286837157a6d41e6a
-        mTiming: 1
-        mCondition: 0
-        mSide: 1
-        mPercent: 50
-    - mId: c50fc86e2ff94c0286837157a6d41e6a
-      mName: "Low \u7E70\u308A\u8FD4\u3057"
-      mWaitsFromBattleStart: 0
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 0
-        mInterval: 10
-        mFirstDelay: 0
-      mStartConditions: []
-      mNexts: []
-    - mId: 6cd22c2366884547a4230aa9fb74bd31
-      mName: "Middle \u5148\u767A"
-      mWaitsFromBattleStart: 1
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 5
-        mInterval: 6
-        mFirstDelay: 0
-      mStartConditions:
-      - mKind: 4
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 4
+      - mId: ec1faa7754ed4e9bb852038c3f2833d1
+        mName: "Elite \u5148\u767A"
+        mPosition: {x: 720, y: 1020}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 3
+          mInterval: 6
+          mFirstDelay: 0
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 3
+          mInterval: 6
+          mFirstDelay: 1
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 3
+          mInterval: 6
+          mFirstDelay: 2
         mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 5
-        mSeconds: 20
-        mStageId: c50fc86e2ff94c0286837157a6d41e6a
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
+      - mId: b9280a8794e24fff8e39160be698ad88
+        mName: "Elite \u7E70\u308A\u8FD4\u3057"
+        mPosition: {x: 720, y: 1190}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 0
+          mInterval: 8
+          mFirstDelay: 5
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 0
+          mInterval: 12
+          mFirstDelay: 6
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 4
+          mInterval: 14
+          mFirstDelay: 7
         mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 0
-        mUnitScope: 0
-        mUnitCount: 1
-        mCountOrigin: 0
-      - mKind: 4
-        mSeconds: 20
-        mStageId: c50fc86e2ff94c0286837157a6d41e6a
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 1
-        mDepth: 8
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 6
-        mSeconds: 20
-        mStageId: c50fc86e2ff94c0286837157a6d41e6a
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 1
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 4
-        mSeconds: 20
-        mStageId: c50fc86e2ff94c0286837157a6d41e6a
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 4
-        mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 0
-        mSeconds: 35
-        mStageId: c50fc86e2ff94c0286837157a6d41e6a
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 4
-        mSeconds: 20
-        mStageId: c50fc86e2ff94c0286837157a6d41e6a
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 1
-        mDepth: 8
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 6
-        mSeconds: 20
-        mStageId: c50fc86e2ff94c0286837157a6d41e6a
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 1
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      mNexts:
-      - mTargetId: 98573feb48b14b1cb0ea2e4d9c7c694e
-        mTiming: 1
-        mCondition: 0
-        mSide: 1
-        mPercent: 50
-    - mId: 98573feb48b14b1cb0ea2e4d9c7c694e
-      mName: "Middle \u7E70\u308A\u8FD4\u3057"
-      mWaitsFromBattleStart: 0
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 0
-        mInterval: 8
-        mFirstDelay: 0
-      mStartConditions: []
-      mNexts: []
-    - mId: bd3b0a77663b4114b87b4c196c147bd2
-      mName: "High\u5148\u767A"
-      mWaitsFromBattleStart: 1
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 3
-        mInterval: 6
-        mFirstDelay: 0
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 3
-        mInterval: 6
-        mFirstDelay: 1
-      mStartConditions:
-      - mKind: 4
-        mSeconds: 20
-        mStageId: 98573feb48b14b1cb0ea2e4d9c7c694e
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 9
-        mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 5
-        mSeconds: 20
-        mStageId: 98573feb48b14b1cb0ea2e4d9c7c694e
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 0
-        mUnitScope: 0
-        mUnitCount: 1
-        mCountOrigin: 0
-      - mKind: 6
-        mSeconds: 20
-        mStageId: 98573feb48b14b1cb0ea2e4d9c7c694e
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 1
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 4
-        mSeconds: 20
-        mStageId: 98573feb48b14b1cb0ea2e4d9c7c694e
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 9
-        mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 0
-        mSeconds: 35
-        mStageId: 98573feb48b14b1cb0ea2e4d9c7c694e
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 6
-        mSeconds: 20
-        mStageId: 98573feb48b14b1cb0ea2e4d9c7c694e
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 1
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      mNexts:
-      - mTargetId: 405ffaac4c9a43879b2d9ef5b7112d02
-        mTiming: 1
-        mCondition: 0
-        mSide: 1
-        mPercent: 50
-    - mId: 405ffaac4c9a43879b2d9ef5b7112d02
-      mName: "High \u7E70\u308A\u8FD4\u3057"
-      mWaitsFromBattleStart: 0
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 0
-        mInterval: 8
-        mFirstDelay: 8
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 0
-        mInterval: 12
-        mFirstDelay: 9
-      mStartConditions: []
-      mNexts: []
-    - mId: ec1faa7754ed4e9bb852038c3f2833d1
-      mName: "Elite \u5148\u767A"
-      mWaitsFromBattleStart: 1
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 3
-        mInterval: 6
-        mFirstDelay: 0
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 3
-        mInterval: 6
-        mFirstDelay: 1
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 3
-        mInterval: 6
-        mFirstDelay: 2
-      mStartConditions:
-      - mKind: 6
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 2
-        mSeconds: 20
-        mStageId: 405ffaac4c9a43879b2d9ef5b7112d02
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 6
-        mSeconds: 20
-        mStageId: 405ffaac4c9a43879b2d9ef5b7112d02
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 5
-        mSeconds: 20
-        mStageId: 405ffaac4c9a43879b2d9ef5b7112d02
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 0
-        mUnitScope: 0
-        mUnitCount: 3
-        mCountOrigin: 0
-      - mKind: 6
-        mSeconds: 20
-        mStageId: 405ffaac4c9a43879b2d9ef5b7112d02
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 0
-        mSeconds: 30
-        mStageId: 405ffaac4c9a43879b2d9ef5b7112d02
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 1
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      mNexts:
-      - mTargetId: b9280a8794e24fff8e39160be698ad88
-        mTiming: 1
-        mCondition: 0
-        mSide: 1
-        mPercent: 50
-    - mId: b9280a8794e24fff8e39160be698ad88
-      mName: "Elite \u7E70\u308A\u8FD4\u3057"
-      mWaitsFromBattleStart: 0
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 0
-        mInterval: 8
-        mFirstDelay: 5
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 0
-        mInterval: 12
-        mFirstDelay: 6
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 4
-        mInterval: 14
-        mFirstDelay: 7
-      mStartConditions:
-      - mKind: 0
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      mNexts: []
+      mLinks:
+      - mFromId: 718269a283e143a49c357fb3529325ce
+        mPort: 0
+        mToId: e2140df7f0694f2595b4bff018555949
+      - mFromId: e629fb9357f94520853d0b7856031e12
+        mPort: 1
+        mToId: 718269a283e143a49c357fb3529325ce
+      - mFromId: start
+        mPort: 0
+        mToId: e629fb9357f94520853d0b7856031e12
+      - mFromId: 5a6c73ad4ea74052a47ea65cb47356a1
+        mPort: 0
+        mToId: 6cd22c2366884547a4230aa9fb74bd31
+      - mFromId: cbfbe8d8702c49afab6fd204e65e5297
+        mPort: 1
+        mToId: 5a6c73ad4ea74052a47ea65cb47356a1
+      - mFromId: start
+        mPort: 0
+        mToId: cbfbe8d8702c49afab6fd204e65e5297
+      - mFromId: e58d622d647a4f97b5e91bcf3e94db64
+        mPort: 0
+        mToId: bd3b0a77663b4114b87b4c196c147bd2
+      - mFromId: 8135e8752d5040c99595a309f2d17377
+        mPort: 1
+        mToId: e58d622d647a4f97b5e91bcf3e94db64
+      - mFromId: start
+        mPort: 0
+        mToId: 8135e8752d5040c99595a309f2d17377
+      - mFromId: 2dd9650c23194e62bd13bea0772ccbc1
+        mPort: 0
+        mToId: ec1faa7754ed4e9bb852038c3f2833d1
+      - mFromId: 0a3d1ae42335465e998707155bf8d489
+        mPort: 1
+        mToId: 2dd9650c23194e62bd13bea0772ccbc1
+      - mFromId: start
+        mPort: 0
+        mToId: 0a3d1ae42335465e998707155bf8d489
+      - mFromId: 8a25a18637e3437a97b1ea80797a6cbe
+        mPort: 0
+        mToId: b9280a8794e24fff8e39160be698ad88
+      - mFromId: e2140df7f0694f2595b4bff018555949
+        mPort: 4
+        mToId: c50fc86e2ff94c0286837157a6d41e6a
+      - mFromId: 6cd22c2366884547a4230aa9fb74bd31
+        mPort: 4
+        mToId: 98573feb48b14b1cb0ea2e4d9c7c694e
+      - mFromId: bd3b0a77663b4114b87b4c196c147bd2
+        mPort: 4
+        mToId: 405ffaac4c9a43879b2d9ef5b7112d02
+      - mFromId: ec1faa7754ed4e9bb852038c3f2833d1
+        mPort: 4
+        mToId: 8a25a18637e3437a97b1ea80797a6cbe
+    mStages: []
   mEnemyBase:
     mMaxHp: 1000
   mFieldLength: 30
