@@ -158,7 +158,7 @@ namespace PPCore
                         settings.Allies[i].UnitGuid = GetGuid(unit);
                         GUILayout.Label("Lv", GUILayout.ExpandWidth(false));
                         settings.Allies[i].Level = Mathf.Max(1, EditorGUILayout.IntField(settings.Allies[i].Level, GUILayout.Width(32f)));
-                        if (GUILayout.Button(new GUIContent("×", "この味方を外す"), EditorStyles.miniButton, GUILayout.Width(PPWaveStageEditorGUI.RemoveWidth))) aRunAfterCommit(() => RemoveAlly(index));
+                        if (GUILayout.Button(new GUIContent("×", "この味方を外す"), EditorStyles.miniButton, GUILayout.Width(PPWaveNodeEditorGUI.RemoveWidth))) aRunAfterCommit(() => RemoveAlly(index));
                     }
                 }
                 if (EditorGUI.EndChangeCheck()) SaveSettings();

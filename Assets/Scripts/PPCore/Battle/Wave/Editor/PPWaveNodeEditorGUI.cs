@@ -1,9 +1,9 @@
 /* =====================================
  * Copyright WabisabiAndons. All rights reserved.
- * @file PPWaveStageEditorGUI.cs
+ * @file PPWaveNodeEditorGUI.cs
  * @author hqrse
  * @date 2026/11/26
- * @brief バトルエディタの中央の欄(段階の名前・目安・Play 中の実行の様子・出す敵の表・この段階のあと。始まる条件は PPWaveConditionEditorGUI)と、画面の色と文字の形
+ * @brief バトルエディタの右の欄(選んだノードの名前・説明・出す敵の表・出口からの線。条件は PPWaveConditionEditorGUI)と、画面の色と文字の形
  * =====================================*/
 
 using System.Collections.Generic;
@@ -38,6 +38,8 @@ namespace PPCore
         private static GUIStyle sRuntimeMark;
         private static GUIStyle sSettingsBar;
         private static GUIStyle sSettingsHead;
+        private static GUIStyle sKindTag;
+        private static GUIStyle sDescription;
 
         /* プロパティ */
 
@@ -92,68 +94,106 @@ namespace PPCore
         public static GUIStyle RuntimeMark => sRuntimeMark ??= new GUIStyle(EditorStyles.miniBoldLabel);
         public static GUIStyle SettingsHead => sSettingsHead ??= new GUIStyle(EditorStyles.boldLabel) { fontSize = 11, alignment = TextAnchor.MiddleLeft };
         public static GUIStyle SettingsBar => sSettingsBar ??= new GUIStyle(EditorStyles.helpBox) { padding = new RectOffset(6, 6, 3, 3), margin = new RectOffset(2, 2, 2, 2) };
+        public static GUIStyle KindTag => sKindTag ??= new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleCenter, normal = { textColor = Color.white } };
+        public static GUIStyle Description => sDescription ??= new GUIStyle(EditorStyles.miniLabel) { wordWrap = true, normal = { textColor = SubTextColor } };
     }
 
-    // バトルエディタの中央の欄を描く。値はすべて SerializedProperty で読み書きし、変更は呼び出し元がまとめて確定させる
+
+    // バトルエディタの右の欄で、選んだノードを描く。値はすべて SerializedProperty で読み書きし、変更は呼び出し元がまとめて確定させる
     // 数値の欄は打つたびに値を書く(確定待ちにしない)。プルダウンやピッカーで別のウィンドウに焦点が移ると、確定待ちの値は捨てられるため
-    public static class PPWaveStageEditorGUI
+    // 線(出口から先)の付け外しはウィンドウ経由でノード図に任せ、ノード図と Undo を揃える
+    public static class PPWaveNodeEditorGUI
     {
         /* 定数 */
 
         internal const float RemoveWidth = 22f;
         private const float RowHeight = 20f;
-        private const float CountWidth = 90f;
-        private const float IntervalWidth = 80f;
-        private const float DelayWidth = 96f;
-        // Play 中だけ出す「今の回」の列
-        private const float RuntimeWidth = 116f;
-        private const float ColumnGap = 6f;
+        private const float CountWidth = 64f;
+        private const float IntervalWidth = 56f;
+        private const float DelayWidth = 64f;
+        private const float ColumnGap = 4f;
+        private const float PortLabelWidth = 64f;
         private static readonly string[] SideNames = { "味方", "敵" };
-        private static readonly string[] TimingNames = { "出し始めたら", "出し終えたら", "全滅したら" };
-        private static readonly string[] NextConditionNames = { "いつでも進む", "HP が x% 以下なら", "HP が x% より上なら" };
 
         /* 描画 */
 
-        // 番号 aIndex の段階 aStage を描く。上から名前・目安・(Play 中は実行の様子)・出す敵の表・始まる条件・この段階のあと(どれも全幅)
-        public static void Draw(PPBattleEditorWindow aWindow, PPWaveDefinition aWave, int aIndex, SerializedProperty aStage)
+        // ノード aNode(aProperty はその SerializedProperty)を描く。上から見出し・中身(種類ごと)・出口からの線
+        public static void Draw(PPBattleEditorWindow aWindow, PPWaveGraph aGraph, PPWaveNode aNode, SerializedProperty aProperty)
         {
-            var stage = aWave.Stages[aIndex];
-            DrawHeader(aWave, aIndex, stage, aStage);
-            var runner = aWindow.LiveRunner;
-            if (runner != null) PPWaveRuntimeGUI.DrawStageStatus(runner, aWave, stage);
+            DrawHeader(aGraph, aNode, aProperty);
             EditorGUILayout.Space(6f);
-            DrawSpawnTable(aWindow, stage, aStage.FindPropertyRelative("mSpawns"));
+            switch (aNode)
+            {
+                case PPWaveSpawnNode spawn:
+                    DrawSpawnSummary(spawn, aProperty);
+                    EditorGUILayout.Space(4f);
+                    DrawSpawnTable(aWindow, aProperty.FindPropertyRelative("mSpawns"));
+                    break;
+                case PPWaveWaitNode wait:
+                    PPWaveConditionEditorGUI.Draw(aWindow, aGraph, aNode, wait.Conditions, aProperty.FindPropertyRelative("mConditions"));
+                    break;
+                case PPWaveBranchNode branch:
+                    PPWaveConditionEditorGUI.Draw(aWindow, aGraph, aNode, branch.Conditions, aProperty.FindPropertyRelative("mConditions"));
+                    break;
+            }
             EditorGUILayout.Space(8f);
-            PPWaveConditionEditorGUI.Draw(aWindow, aWave, stage, aStage);
-            EditorGUILayout.Space(8f);
-            DrawNexts(aWindow, aWave, aStage.FindPropertyRelative("mNexts"));
+            DrawOutputs(aWindow, aGraph, aNode);
         }
 
-        private static void DrawHeader(PPWaveDefinition aWave, int aIndex, PPWaveStage aStage, SerializedProperty aProperty)
+        // 種類の帯・名前・種類の説明。開始の名前は変えられない
+        private static void DrawHeader(PPWaveGraph aGraph, PPWaveNode aNode, SerializedProperty aProperty)
         {
             using (new EditorGUILayout.HorizontalScope())
             {
-                GUILayout.Label($"{aIndex + 1}", PPWaveEditorStyles.Heading, GUILayout.Width(24f));
-                var name = aProperty.FindPropertyRelative("mName");
-                EditorGUI.BeginChangeCheck();
-                string value = EditorGUILayout.TextField(name.stringValue, PPWaveEditorStyles.HeadingField);
-                if (EditorGUI.EndChangeCheck()) name.stringValue = value;
+                var kindContent = new GUIContent(PPWaveNode.GetKindName(aNode.Kind));
+                var kindRect = GUILayoutUtility.GetRect(kindContent, PPWaveEditorStyles.KindTag, GUILayout.Width(64f), GUILayout.Height(22f));
+                if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(kindRect, PPWaveNodeView.GetKindColor(aNode.Kind));
+                GUI.Label(kindRect, kindContent, PPWaveEditorStyles.KindTag);
+                if (aNode.Kind == PPWaveNodeKind.Start)
+                {
+                    GUILayout.Label(aGraph.GetNodeName(aNode.Id), PPWaveEditorStyles.Heading);
+                }
+                else
+                {
+                    var name = aProperty.FindPropertyRelative("mName");
+                    EditorGUI.BeginChangeCheck();
+                    string value = EditorGUILayout.TextField(name.stringValue, PPWaveEditorStyles.HeadingField);
+                    if (EditorGUI.EndChangeCheck()) name.stringValue = value;
+                }
             }
-            string amount = aStage.IsInfinite ? $"敵 {aStage.FiniteEnemyCount} 体 + 無限に出し続ける" : $"敵 {aStage.FiniteEnemyCount} 体・約 {FormatSeconds(aStage.SpawnDuration)} 秒で出し終える";
-            GUILayout.Label(amount, PPWaveEditorStyles.SubLabel);
+            GUILayout.Label(GetKindDescription(aNode.Kind), PPWaveEditorStyles.Description);
         }
 
-        // 出す敵の表。行 = ユニット、列 = 数・間隔・最初の待ち(Play 中は今の回も)。マスを直接編集する
-        private static void DrawSpawnTable(PPBattleEditorWindow aWindow, PPWaveStage aStage, SerializedProperty aSpawns)
+        public static string GetKindDescription(PPWaveNodeKind aKind) => aKind switch
+        {
+            PPWaveNodeKind.Start => "バトル開始で 1 回だけ「次へ」の線の先へ進みます",
+            PPWaveNodeKind.Branch => "たどり着いたその場で条件を調べ、成り立てば「はい」、でなければ「いいえ」の線の先へ進みます。層の深さ・エリート戦で流れを分けるときに使います",
+            PPWaveNodeKind.Wait => "たどり着いたら待ち始め、条件が成り立ったら「次へ」の線の先へ進みます。待っている間にまたたどり着いたら、待ち直します",
+            _ => "たどり着いたら下の敵を出し始めます。出し始め・出し終え・全滅のそれぞれで、その出口の線の先へ進みます。出している間にまたたどり着いたら、もう 1 回分を並べて出します",
+        };
+
+        // 出す敵の量と一度きりの切り替え
+        private static void DrawSpawnSummary(PPWaveSpawnNode aSpawn, SerializedProperty aProperty)
+        {
+            string amount = aSpawn.IsInfinite ? $"敵 {aSpawn.FiniteEnemyCount} 体 + 無限に出し続ける" : $"敵 {aSpawn.FiniteEnemyCount} 体・約 {FormatSeconds(aSpawn.SpawnDuration)} 秒で出し終える";
+            GUILayout.Label(amount, PPWaveEditorStyles.SubLabel);
+            var once = aProperty.FindPropertyRelative("mIsOnce");
+            EditorGUI.BeginChangeCheck();
+            bool onceValue = EditorGUILayout.ToggleLeft(new GUIContent("一度きり", "入れると、2 回目にたどり着いても敵を出さず、出口の線の先へも進みません"), once.boolValue);
+            if (EditorGUI.EndChangeCheck()) once.boolValue = onceValue;
+        }
+
+        // 出す敵の表。行 = ユニット、列 = 数・間隔・最初の待ち。マスを直接編集する
+        private static void DrawSpawnTable(PPBattleEditorWindow aWindow, SerializedProperty aSpawns)
         {
             GUILayout.Label("出す敵", PPWaveEditorStyles.Section);
-            DrawTableRow(GUILayoutUtility.GetRect(0f, RowHeight, GUILayout.ExpandWidth(true)), null, -1, aWindow, aStage);
+            DrawTableRow(GUILayoutUtility.GetRect(0f, RowHeight, GUILayout.ExpandWidth(true)), null, -1, aWindow);
             for (int i = 0; i < aSpawns.arraySize; i++)
             {
                 var rect = GUILayoutUtility.GetRect(0f, RowHeight + 2f, GUILayout.ExpandWidth(true));
-                DrawTableRow(rect, aSpawns.GetArrayElementAtIndex(i), i, aWindow, aStage);
+                DrawTableRow(rect, aSpawns.GetArrayElementAtIndex(i), i, aWindow);
             }
-            if (aSpawns.arraySize == 0) GUILayout.Label("出す敵がありません。この段階は敵を出さずに出し終えます", PPWaveEditorStyles.SubLabel);
+            if (aSpawns.arraySize == 0) GUILayout.Label("出す敵がありません。このスポーンは敵を出さずに出し終えます", PPWaveEditorStyles.SubLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
                 if (GUILayout.Button("+ 敵を足す", GUILayout.Width(90f))) aWindow.RunAfterCommit(() => aWindow.AddSpawnRow());
@@ -161,29 +201,24 @@ namespace PPCore
             }
         }
 
-        // 表の 1 行を描く。aSpawn が null なら見出し。Play 中は × の右に「今の回」の列を足す(文字だけで、欄の数は変えない)
-        private static void DrawTableRow(Rect aRect, SerializedProperty aSpawn, int aRow, PPBattleEditorWindow aWindow, PPWaveStage aStage)
+        // 表の 1 行を描く。aSpawn が null なら見出し
+        private static void DrawTableRow(Rect aRect, SerializedProperty aSpawn, int aRow, PPBattleEditorWindow aWindow)
         {
-            var runner = aWindow.LiveRunner;
-            float runtimeWidth = runner != null ? RuntimeWidth + ColumnGap : 0f;
-            float unitWidth = Mathf.Max(120f, aRect.width - CountWidth - IntervalWidth - DelayWidth - RemoveWidth - ColumnGap * 4f - runtimeWidth);
+            float unitWidth = Mathf.Max(100f, aRect.width - CountWidth - IntervalWidth - DelayWidth - RemoveWidth - ColumnGap * 4f);
             var unitRect = new Rect(aRect.x, aRect.y + 1f, unitWidth, RowHeight - 2f);
             var countRect = new Rect(unitRect.xMax + ColumnGap, unitRect.y, CountWidth, unitRect.height);
             var intervalRect = new Rect(countRect.xMax + ColumnGap, unitRect.y, IntervalWidth, unitRect.height);
             var delayRect = new Rect(intervalRect.xMax + ColumnGap, unitRect.y, DelayWidth, unitRect.height);
             var removeRect = new Rect(delayRect.xMax + ColumnGap, unitRect.y, RemoveWidth, unitRect.height);
-            var runtimeRect = new Rect(removeRect.xMax + ColumnGap, unitRect.y, RuntimeWidth, unitRect.height);
             if (aSpawn == null)
             {
                 if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(aRect, PPWaveEditorStyles.ListRowColor);
                 GUI.Label(unitRect, "ユニット", PPWaveEditorStyles.Section);
-                GUI.Label(countRect, "数(0 で無限)", PPWaveEditorStyles.Section);
-                GUI.Label(intervalRect, "間隔(秒)", PPWaveEditorStyles.Section);
-                GUI.Label(delayRect, "最初の待ち(秒)", PPWaveEditorStyles.Section);
-                if (runner != null) GUI.Label(runtimeRect, "今の回", PPWaveEditorStyles.Section);
+                GUI.Label(countRect, new GUIContent("数", "0 で無限に出し続けます"), PPWaveEditorStyles.Section);
+                GUI.Label(intervalRect, new GUIContent("間隔", "1 体ごとの間の秒数"), PPWaveEditorStyles.Section);
+                GUI.Label(delayRect, new GUIContent("最初の待ち", "出し始めてから 1 体目までの秒数"), PPWaveEditorStyles.Section);
                 return;
             }
-            if (runner != null) PPWaveRuntimeGUI.DrawSpawnRowProgress(runtimeRect, runner, aStage, aRow);
 
             var unit = aSpawn.FindPropertyRelative("mUnit");
             var definition = unit.objectReferenceValue as PPUnitDefinition;
@@ -203,67 +238,105 @@ namespace PPCore
             if (GUI.Button(removeRect, new GUIContent("×", "この行を消す"), EditorStyles.miniButton)) aWindow.RunAfterCommit(() => aWindow.RemoveSpawnRow(aRow));
         }
 
-        // この段階のあと(行き先)。2 つ目からは別の流れとして札を付ける
-        private static void DrawNexts(PPBattleEditorWindow aWindow, PPWaveDefinition aWave, SerializedProperty aNexts)
+        // 出口ごとの線の一覧。行き先の付け替え・外す・足す
+        private static void DrawOutputs(PPBattleEditorWindow aWindow, PPWaveGraph aGraph, PPWaveNode aNode)
         {
-            GUILayout.Label("この段階のあと", PPWaveEditorStyles.Section);
-            if (aNexts.arraySize == 0) GUILayout.Label("行き先なし: この段階のあとは何も待ち始めない", PPWaveEditorStyles.SubLabel);
-            for (int i = 0; i < aNexts.arraySize; i++)
+            GUILayout.Label("このあと(出口からの線)", PPWaveEditorStyles.Section);
+            foreach (var port in PPWaveNode.GetPorts(aNode.Kind))
             {
-                DrawNext(aWindow, aWave, aNexts.GetArrayElementAtIndex(i), i);
-            }
-            using (new EditorGUI.DisabledScope(aWave.Stages.Count == 0))
-            {
-                if (GUILayout.Button("+ 行き先", GUILayout.Width(70f))) aWindow.RunAfterCommit(() => aWindow.AddNext());
+                var targets = new List<string>();
+                foreach (var link in aGraph.GetLinks(aNode.Id, port)) targets.Add(link.ToId);
+                using (new EditorGUILayout.VerticalScope(PPWaveEditorStyles.RowBox))
+                {
+                    using (new EditorGUILayout.HorizontalScope())
+                    {
+                        GUILayout.Label(PPWaveNode.GetPortName(port), EditorStyles.boldLabel, GUILayout.Width(PortLabelWidth));
+                        if (targets.Count == 0) GUILayout.Label("線なし(ここで止まる)", PPWaveEditorStyles.SubLabel);
+                        else if (targets.Count > 1) GUILayout.Label(new GUIContent($"{targets.Count} 本(同時に進む)", "1 つの出口から複数の線があれば、どの線の先へも同時に進みます"), PPWaveEditorStyles.SubLabel);
+                        GUILayout.FlexibleSpace();
+                        if (EditorGUILayout.DropdownButton(new GUIContent("+ つなぐ"), FocusType.Passive, GUILayout.Width(70f))) ShowConnectMenu(aWindow, aGraph, aNode, port, targets);
+                    }
+                    foreach (string target in targets) DrawLinkRow(aWindow, aGraph, aNode.Id, port, target);
+                }
             }
         }
 
-        // 行き先 1 つ。1 行にいつ・行き先・進むときの条件・札・消すボタン
-        private static void DrawNext(PPBattleEditorWindow aWindow, PPWaveDefinition aWave, SerializedProperty aNext, int aIndex)
+        // 線 1 本。行き先のノードを選び直すと付け替える
+        private static void DrawLinkRow(PPBattleEditorWindow aWindow, PPWaveGraph aGraph, string aFromId, PPWavePort aPort, string aToId)
         {
-            using (new EditorGUILayout.HorizontalScope(PPWaveEditorStyles.RowBox))
+            using (new EditorGUILayout.HorizontalScope())
             {
-                DrawPopup(aNext.FindPropertyRelative("mTiming"), TimingNames, 92f);
+                GUILayout.Space(PortLabelWidth);
                 GUILayout.Label("→", GUILayout.ExpandWidth(false));
-                DrawStagePopup(aWave, aNext.FindPropertyRelative("mTargetId"), 130f);
-                GUILayout.Label("へ", GUILayout.ExpandWidth(false));
-                var condition = aNext.FindPropertyRelative("mCondition");
-                DrawPopup(condition, NextConditionNames, 140f);
-                if (condition.enumValueIndex != (int)PPWaveNextCondition.None)
+                var ids = new List<string>();
+                var labels = new List<string>();
+                foreach (var node in aGraph.AllNodes)
                 {
-                    DrawSidePopup(aNext.FindPropertyRelative("mSide"));
-                    GUILayout.Label("拠点", GUILayout.ExpandWidth(false));
-                    DrawFloatField(aNext.FindPropertyRelative("mPercent"), 0f, 40f);
-                    GUILayout.Label("%", GUILayout.ExpandWidth(false));
+                    if (node.Kind == PPWaveNodeKind.Start || ids.Contains(node.Id)) continue;
+                    ids.Add(node.Id);
+                    labels.Add(GetNodeLabel(aGraph, node));
                 }
-                if (aIndex > 0)
+                int current = ids.IndexOf(aToId);
+                if (current < 0)
                 {
-                    var tagRect = GUILayoutUtility.GetRect(new GUIContent("別の流れ"), PPWaveEditorStyles.Tag, GUILayout.Width(56f));
-                    if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(tagRect, PPWaveEditorStyles.SideFlowColor);
-                    GUI.Label(tagRect, new GUIContent("別の流れ", "2 つ目からの行き先は、1 つ目と並んで別に進みます"), PPWaveEditorStyles.Tag);
+                    labels.Add("(見つからないノード)");
+                    current = labels.Count - 1;
                 }
-                GUILayout.FlexibleSpace();
-                if (GUILayout.Button(new GUIContent("×", "この行き先を消す"), EditorStyles.miniButton, GUILayout.Width(RemoveWidth))) aWindow.RunAfterCommit(() => aWindow.RemoveNext(aIndex));
+                EditorGUI.BeginChangeCheck();
+                int picked = EditorGUILayout.Popup(current, labels.ToArray());
+                if (EditorGUI.EndChangeCheck() && picked < ids.Count && ids[picked] != aToId)
+                {
+                    string newId = ids[picked];
+                    aWindow.RunAfterCommit(() => aWindow.Reconnect(aFromId, aPort, aToId, newId));
+                }
+                if (GUILayout.Button(new GUIContent("×", "この線を外す"), EditorStyles.miniButton, GUILayout.Width(RemoveWidth))) aWindow.RunAfterCommit(() => aWindow.Disconnect(aFromId, aPort, aToId));
             }
+        }
+
+        // 線をつなぐ先を選ぶメニュー。開始と、もうつないでいるノードは出さない
+        private static void ShowConnectMenu(PPBattleEditorWindow aWindow, PPWaveGraph aGraph, PPWaveNode aNode, PPWavePort aPort, List<string> aTargets)
+        {
+            // 線が増えると後ろの欄の位置がずれるため、メニューを出す前に入力中の欄を閉じる
+            GUI.FocusControl(null);
+            var menu = new GenericMenu();
+            var seen = new HashSet<string>();
+            foreach (var node in aGraph.AllNodes)
+            {
+                if (node.Kind == PPWaveNodeKind.Start || !seen.Add(node.Id)) continue;
+                string id = node.Id;
+                var content = new GUIContent(GetNodeLabel(aGraph, node));
+                if (aTargets.Contains(id)) menu.AddDisabledItem(content, true);
+                else menu.AddItem(content, false, () => aWindow.Connect(aNode.Id, aPort, id));
+            }
+            if (menu.GetItemCount() == 0) menu.AddDisabledItem(new GUIContent("つなげるノードがありません"));
+            menu.ShowAsContext();
         }
 
         /* ヘルパー */
 
-        // 段階を選ぶ欄。値は段階の識別子。見つからない識別子なら「(見つからない段階)」を出す。以下の欄の描画は始まる条件の欄と共有する
-        internal static void DrawStagePopup(PPWaveDefinition aWave, SerializedProperty aId, float aWidth)
+        // ノードを選ぶ欄に出す名前。"/" はドロップダウンの階層の区切りになるため、見た目の近い文字に置き換える
+        private static string GetNodeLabel(PPWaveGraph aGraph, PPWaveNode aNode) => $"{PPWaveNode.GetKindName(aNode.Kind)}: {aGraph.GetNodeName(aNode.Id)}".Replace('/', '／');
+
+        // スポーンを選ぶ欄。値はスポーンの識別子。見つからない識別子なら「(見つからないスポーン)」を出す。以下の欄の描画は条件の欄と共有する
+        internal static void DrawSpawnPopup(PPWaveGraph aGraph, SerializedProperty aId, float aWidth)
         {
+            var ids = new List<string>();
             var labels = new List<string>();
-            // "/" はドロップダウンの階層の区切りになるため、見た目の近い文字に置き換える
-            for (int i = 0; i < aWave.Stages.Count; i++) labels.Add(aWave.GetStageLabel(aWave.Stages[i].Id).Replace('/', '／'));
-            int current = aWave.IndexOf(aId.stringValue);
+            foreach (var spawn in aGraph.Spawns)
+            {
+                if (spawn == null || ids.Contains(spawn.Id)) continue;
+                ids.Add(spawn.Id);
+                labels.Add(aGraph.GetNodeName(spawn.Id).Replace('/', '／'));
+            }
+            int current = ids.IndexOf(aId.stringValue);
             if (current < 0)
             {
-                labels.Add("(見つからない段階)");
+                labels.Add("(見つからないスポーン)");
                 current = labels.Count - 1;
             }
             EditorGUI.BeginChangeCheck();
             int picked = EditorGUILayout.Popup(current, labels.ToArray(), GUILayout.Width(aWidth));
-            if (EditorGUI.EndChangeCheck() && picked < aWave.Stages.Count) aId.stringValue = aWave.Stages[picked].Id;
+            if (EditorGUI.EndChangeCheck() && picked < ids.Count) aId.stringValue = ids[picked];
         }
 
         internal static void DrawSidePopup(SerializedProperty aSide) => DrawPopup(aSide, SideNames, 48f);
