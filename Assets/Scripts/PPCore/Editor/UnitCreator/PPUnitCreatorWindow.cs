@@ -1545,7 +1545,8 @@ namespace PPCore
             }
             else
             {
-                if (mValidation == null || mValidatedRevision != mDraft.Revision)
+                // 同じイベントの途中で下の欄の数が変わらないよう、やり直すのは Layout のときだけ。最初の 1 回はどのイベントでも作る
+                if (mValidation == null || Event.current.type == EventType.Layout && mValidatedRevision != mDraft.Revision)
                 {
                     mValidation = PPUnitCreationValidator.Validate(mDraft);
                     mValidatedRevision = mDraft.Revision;
