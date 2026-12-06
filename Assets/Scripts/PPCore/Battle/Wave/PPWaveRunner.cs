@@ -158,7 +158,7 @@ namespace PPCore
         {
             public readonly PPWaveSpawnNode Node;
             public int ReachCount;
-            // たどり着いて、次の判定で出し始める予定か。予定の間にまたたどり着いても 1 回にまとめる
+            // たどり着いて、次の判定で出し始める予定か。同じフレームのうちに何度たどり着いても(出し始めた後も)1 回にまとめる
             public bool IsPending;
             // 出し始めの予定を入れたノード(開始・待機・分岐・スポーン)
             public string PendingSourceId;
@@ -400,7 +400,7 @@ namespace PPCore
 
         // 待っている全待機の条件と出す予定のスポーンを先に集めてから、まとめて進め・出し始め、そのあとで線の先へたどり着かせる
         // 判定・進み・たどり着きを分けるため、同じフレームの結果はノードの並び順に左右されない。待ち始めた待機は同じフレームのうちにもう一度判定する
-        // 1 つの待機は 1 フレームに 1 回まで進み、1 つのスポーンは 1 フレームに 1 回まで出し始めるため、待ちのない繰り返しでも止まる
+        // 1 つの待機は 1 フレームに 1 回まで進み、1 つのスポーンは同じフレームのたどり着きを 1 回にまとめて出し始めるため、待ちのない繰り返しでも止まる
         private void Step(float aNow)
         {
             do
@@ -465,7 +465,8 @@ namespace PPCore
                     AddHistory(PPWaveHistoryKind.OnceSkipped, spawn.Node.Id, aSourceId, -1, 0);
                     return;
                 }
-                if (spawn.IsPending) return;
+                // 同じフレームのたどり着きは 1 回にまとめる。出し始めた後に来た分も、次のフレームへは回さない
+                if (spawn.IsPending || spawn.StartedFrame == mFrame) return;
                 spawn.IsPending = true;
                 spawn.PendingSourceId = aSourceId;
             }
