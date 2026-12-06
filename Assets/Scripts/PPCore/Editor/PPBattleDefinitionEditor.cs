@@ -76,7 +76,8 @@ namespace PPCore
             var problems = new List<string>();
             wave.Validate(problems);
             string infinite = wave.HasInfinite() ? "・無限あり" : string.Empty;
-            EditorGUILayout.LabelField("ウェーブ", $"段階 {wave.Stages.Count}・敵 {wave.CountFiniteEnemies()} 体{infinite}・誤り {problems.Count}");
+            string nodes = wave.UsesGraph ? $"スポーン {wave.Graph.Spawns.Count}" : $"段階 {wave.Stages.Count}";
+            EditorGUILayout.LabelField("ウェーブ", $"{nodes}・敵 {wave.CountFiniteEnemies()} 体{infinite}・誤り {problems.Count}");
             EditorGUILayout.Space();
 
             serializedObject.Update();
@@ -91,7 +92,7 @@ namespace PPCore
                 EditorGUI.indentLevel++;
                 if (wave.HasStaticConditions())
                 {
-                    EditorGUILayout.LabelField("層の深さ・エリート戦の条件で出る敵が変わります(上はすべての段階の合計)", EditorStyles.wordWrappedMiniLabel);
+                    EditorGUILayout.LabelField("層の深さ・エリート戦の条件で出る敵が変わります(上はすべてのスポーンの合計)", EditorStyles.wordWrappedMiniLabel);
                     foreach (var (label, normal, elite) in CollectDifficultyRows(definition)) EditorGUILayout.TextField(label, $"通常戦 {normal} / エリート戦 {elite}");
                 }
                 var units = wave.CollectUnits();

@@ -31,14 +31,14 @@ namespace PPCore
         /* 状態 */
 
         private PPBattleRunner mBattleRunner;
-        private PPWaveRunner mRunner;
+        private PPWaveLegacyRunner mRunner;
 
         /* プロパティ */
 
         // つないでいる PPBattleRunner。破棄されていれば null
         public PPBattleRunner BattleRunner => mBattleRunner != null ? mBattleRunner : null;
         // つないでいるウェーブの進行。バトルの準備中・バトル定義が無いバトル・Play していないときは null
-        public PPWaveRunner Runner => EditorApplication.isPlaying && BattleRunner != null ? mRunner : null;
+        public PPWaveLegacyRunner Runner => EditorApplication.isPlaying && BattleRunner != null ? mRunner : null;
 
         /* 操作 */
 
@@ -51,7 +51,7 @@ namespace PPCore
                 return false;
             }
             if (mBattleRunner == null) mBattleRunner = UnityEngine.Object.FindFirstObjectByType<PPBattleRunner>();
-            var runner = mBattleRunner != null ? mBattleRunner.WaveRunner : null;
+            var runner = mBattleRunner != null ? mBattleRunner.LegacyWaveRunner : null;
             if (runner == mRunner) return false;
             mRunner = runner;
             return runner != null;
@@ -114,7 +114,7 @@ namespace PPCore
 
         /* 問い合わせ */
 
-        public static PPWaveStageRunState GetRunState(PPWaveRunner aRunner, string aStageId)
+        public static PPWaveStageRunState GetRunState(PPWaveLegacyRunner aRunner, string aStageId)
         {
             var status = aRunner.GetStatus(aStageId);
             if (status.RunningCount > 0) return PPWaveStageRunState.Running;
@@ -131,7 +131,7 @@ namespace PPCore
         };
 
         // 段階の状態の短い言葉(「待機中 22.2s」「実行中 1/4」「完了済み ×1」)。まだ待機していなければ空
-        public static string GetShortStatus(PPWaveRunner aRunner, PPWaveStage aStage)
+        public static string GetShortStatus(PPWaveLegacyRunner aRunner, PPWaveStage aStage)
         {
             var status = aRunner.GetStatus(aStage.Id);
             bool isRunning = status.RunningCount > 0;
@@ -144,7 +144,7 @@ namespace PPCore
         /* 描画 */
 
         // 段階の一覧の行に、左端の状態の色の帯と、右上の短い言葉を描く
-        public static void DrawStageRowOverlay(Rect aRow, PPWaveRunner aRunner, PPWaveStage aStage)
+        public static void DrawStageRowOverlay(Rect aRow, PPWaveLegacyRunner aRunner, PPWaveStage aStage)
         {
             var state = GetRunState(aRunner, aStage.Id);
             if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(new Rect(aRow.x - 2f, aRow.y, StripeWidth, aRow.height - 1f), GetStateColor(state));
@@ -211,7 +211,7 @@ namespace PPCore
         }
 
         // 中央の欄の「実行の様子」の枠。状態・待機を始めた時刻と行き先にした段階・始まった回数・最新の回の進み具合
-        public static void DrawStageStatus(PPWaveRunner aRunner, PPWaveDefinition aWave, PPWaveStage aStage)
+        public static void DrawStageStatus(PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, PPWaveStage aStage)
         {
             using (new ForceEnabled(true))
             {
@@ -240,7 +240,7 @@ namespace PPCore
         }
 
         // 出す敵の表の「今の回」の欄。出した数 / 予定数と、次に出るまでの秒
-        public static void DrawSpawnRowProgress(Rect aRect, PPWaveRunner aRunner, PPWaveStage aStage, int aRow)
+        public static void DrawSpawnRowProgress(Rect aRect, PPWaveLegacyRunner aRunner, PPWaveStage aStage, int aRow)
         {
             using (new ForceEnabled(true))
             {
@@ -259,7 +259,7 @@ namespace PPCore
         }
 
         // 条件の組の見出しに足す文。待機中なら成り立ちを、最後に始まった組・1 度だけを使った組なら、その印を出す
-        public static void DrawGroupStatus(PPWaveRunner aRunner, PPWaveStage aStage, int aStart, int aEnd, int aGroup)
+        public static void DrawGroupStatus(PPWaveLegacyRunner aRunner, PPWaveStage aStage, int aStart, int aEnd, int aGroup)
         {
             using (new ForceEnabled(true))
             {
@@ -284,7 +284,7 @@ namespace PPCore
         }
 
         // 条件の行の 2 行目。今の値と、成り立っているか
-        public static void DrawConditionProgress(PPWaveRunner aRunner, PPWaveDefinition aWave, PPWaveStage aStage, int aIndex)
+        public static void DrawConditionProgress(PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, PPWaveStage aStage, int aIndex)
         {
             using (new ForceEnabled(true))
             {
@@ -298,7 +298,7 @@ namespace PPCore
         }
 
         // 履歴の欄。新しい順に並べ、押された行の段階の識別子を返す。押されなければ null
-        public static string DrawHistory(Rect aRect, PPWaveRunner aRunner, PPWaveDefinition aWave, ref Vector2 aScroll)
+        public static string DrawHistory(Rect aRect, PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, ref Vector2 aScroll)
         {
             if (Event.current.type == EventType.Repaint)
             {
@@ -320,7 +320,7 @@ namespace PPCore
                 var entry = history[history.Count - 1 - i];
                 var rowRect = new Rect(0f, i * HistoryRowHeight, content.width, HistoryRowHeight);
                 if (i % 2 == 1 && Event.current.type == EventType.Repaint) EditorGUI.DrawRect(rowRect, PPWaveEditorStyles.HistoryStripeColor);
-                if (GUI.Button(rowRect, DescribeHistory(aWave, entry), HistoryRow)) clicked = entry.StageId;
+                if (GUI.Button(rowRect, DescribeHistory(aWave, entry), HistoryRow)) clicked = entry.NodeId;
             }
             GUI.EndScrollView();
             return clicked;
@@ -331,15 +331,15 @@ namespace PPCore
         // 履歴 1 件の文。「63.2  実行開始  4 繰り返し(1 回目) きっかけ …」の形
         public static string DescribeHistory(PPWaveDefinition aWave, PPWaveHistoryEntry aEntry)
         {
-            string stage = aWave.GetStageLabel(aEntry.StageId);
+            string stage = aWave.GetStageLabel(aEntry.NodeId);
             string head = $"<color=#{ColorUtility.ToHtmlStringRGB(PPWaveEditorStyles.SubTextColor)}>{aEntry.Time,6:F1}</color>  ";
             switch (aEntry.Kind)
             {
                 case PPWaveHistoryKind.Armed:
-                    string source = aEntry.OtherStageId == null ? "(バトル開始)" : $"← {aWave.GetStageLabel(aEntry.OtherStageId)}";
+                    string source = aEntry.OtherNodeId == null ? "(バトル開始)" : $"← {aWave.GetStageLabel(aEntry.OtherNodeId)}";
                     return $"{head}{Colored("待機開始", PPWaveEditorStyles.WaitingColor)}  {stage} {source}";
                 case PPWaveHistoryKind.Started:
-                    var owner = aWave.FindStage(aEntry.StageId);
+                    var owner = aWave.FindStage(aEntry.NodeId);
                     string cause = owner != null ? DescribeGroup(aWave, owner, aEntry.GroupIndex) : string.Empty;
                     return $"{head}{Colored("実行開始", PPWaveEditorStyles.RunningColor)}  {stage}({aEntry.RunNumber} 回目) {cause}";
                 case PPWaveHistoryKind.Finished:
@@ -347,14 +347,14 @@ namespace PPCore
                 case PPWaveHistoryKind.Wiped:
                     return $"{head}{Colored("全滅", PPWaveEditorStyles.DoneColor)}  {stage}({aEntry.RunNumber} 回目)";
                 case PPWaveHistoryKind.NextSkipped:
-                    return $"{head}{Colored("進まず", PPWaveEditorStyles.ErrorColor)}  {stage} → {aWave.GetStageLabel(aEntry.OtherStageId)}(進む条件が成り立たない)";
+                    return $"{head}{Colored("進まず", PPWaveEditorStyles.ErrorColor)}  {stage} → {aWave.GetStageLabel(aEntry.OtherNodeId)}(進む条件が成り立たない)";
                 default:
                     return $"{head}{aEntry.Kind} {stage}";
             }
         }
 
         // 条件の行の今の値の文(成り立ちの印は付けない)
-        public static string DescribeProgress(PPWaveRunner aRunner, PPWaveDefinition aWave, PPWaveStage aStage, int aIndex, PPWaveConditionProgress aProgress, bool aIsWaiting)
+        public static string DescribeProgress(PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, PPWaveStage aStage, int aIndex, PPWaveConditionProgress aProgress, bool aIsWaiting)
         {
             if (!aProgress.IsValid) return "今: 読めない(Play 中に条件が変わった)";
             if (aProgress.IsUsed) return "今: 使用済み(1 度だけ)";
@@ -386,7 +386,7 @@ namespace PPCore
         }
 
         // 全滅の条件の対象の段階の様子
-        private static string DescribeWipeTarget(PPWaveRunner aRunner, PPWaveDefinition aWave, string aTargetId, PPWaveConditionProgress aProgress)
+        private static string DescribeWipeTarget(PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, string aTargetId, PPWaveConditionProgress aProgress)
         {
             string name = aWave.GetStageLabel(aTargetId);
             var run = aRunner.GetLatestRun(aTargetId);
@@ -396,14 +396,14 @@ namespace PPCore
         }
 
         // 最後に待機を始めたきっかけ(行き先にした段階か、バトル開始)
-        private static string DescribeArmSource(PPWaveRunner aRunner, PPWaveDefinition aWave, string aStageId)
+        private static string DescribeArmSource(PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, string aStageId)
         {
             var history = aRunner.History;
             for (int i = history.Count - 1; i >= 0; i--)
             {
                 var entry = history[i];
-                if (entry.Kind != PPWaveHistoryKind.Armed || entry.StageId != aStageId) continue;
-                return entry.OtherStageId == null ? "バトル開始から" : $"「{aWave.GetStageLabel(entry.OtherStageId)}」が行き先にした";
+                if (entry.Kind != PPWaveHistoryKind.Armed || entry.NodeId != aStageId) continue;
+                return entry.OtherNodeId == null ? "バトル開始から" : $"「{aWave.GetStageLabel(entry.OtherNodeId)}」が行き先にした";
             }
             return "きっかけは履歴の外";
         }
@@ -419,7 +419,7 @@ namespace PPCore
             return PPWaveConditionGroups.CountGroups(rows) > 1 ? $"組 {aGroupIndex + 1}: {text}" : text;
         }
 
-        private static string BuildBarFirstLine(PPBattleRunner aBattleRunner, PPWaveRunner aRunner)
+        private static string BuildBarFirstLine(PPBattleRunner aBattleRunner, PPWaveLegacyRunner aRunner)
         {
             var manager = aBattleRunner.BattleManager;
             var clock = manager.Context.Clock;
@@ -433,7 +433,7 @@ namespace PPCore
             return $"<b>▶ Play 中(表示だけ)</b>  {aBattleRunner.Battle.name}・{source}・時刻 {time} 秒{(clock.IsPaused ? "(止まっている)" : string.Empty)}・決着: {DescribeResult(manager)}";
         }
 
-        private static string BuildBarSecondLine(PPBattleRunner aBattleRunner, PPWaveRunner aRunner)
+        private static string BuildBarSecondLine(PPBattleRunner aBattleRunner, PPWaveLegacyRunner aRunner)
         {
             var field = aBattleRunner.BattleManager.Context.Field;
             var sb = sBuilder.Clear();

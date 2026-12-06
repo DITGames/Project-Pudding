@@ -129,8 +129,10 @@ namespace PPCore
         private PPBattleStartSource mStartSource = PPBattleStartSource.Standalone;
         // 最初の分配先にするパーティの何番目(0 から。空き枠は数えない)。-1 ならバランス
         private int mInitialDistribution = PPCoinDistribution.BalanceIndex;
-        // ウェーブの進行。バトル定義が無いバトルでは null
+        // ウェーブの進行。バトル定義が無いバトルと、段階の形のウェーブでは null
         private PPWaveRunner mWaveRunner;
+        // 段階の形のウェーブの進行。ノード形式のウェーブとバトル定義が無いバトルでは null
+        private PPWaveLegacyRunner mLegacyWaveRunner;
         // このバトルで出てくる敵の種類(層の深さ・エリート戦の条件で始まり得る段階のもの)。ウェーブを始めたときに決まる
         private readonly List<PPUnitDefinition> mEnemyUnits = new();
 
@@ -138,8 +140,10 @@ namespace PPCore
 
         // プッシャーの読み込み中はまだバトルを組み立てていないため、Context が null
         public BattleManager BattleManager => mBattleManager;
-        // ウェーブの進行。段階の動きを読むのに使う。バトルを組み立てる前と、バトル定義が無いバトルでは null
+        // ウェーブの進行。ノードの動きを読むのに使う。バトルを組み立てる前と、バトル定義が無いバトル・段階の形のウェーブでは null
         public PPWaveRunner WaveRunner => mWaveRunner;
+        // 段階の形のウェーブの進行。ノード形式へ移すまでの間だけ使う
+        public PPWaveLegacyRunner LegacyWaveRunner => mLegacyWaveRunner;
         // 戦っているバトル定義(無ければ null)と、始まり方・深さで割り振るレベル・層の深さ。Start の最初に決まる
         public PPBattleDefinition Battle => mBattle;
         public PPBattleStartSource StartSource => mStartSource;
@@ -175,6 +179,7 @@ namespace PPCore
 
             mBattleManager.AdvanceTime(Time.deltaTime);
             mWaveRunner?.Update();
+            mLegacyWaveRunner?.Update();
             UpdateMenu();
         }
 
@@ -257,7 +262,7 @@ namespace PPCore
             // 閲覧済みの記録は、バトルの組み立てと View・ウェーブの購読を妨げないよう最後に繋ぐ。最初の敵はこの後の Update で出る
             MarkAlliesSeen(aContext.AllyParty);
             mBattleManager.OnFieldUnitSpawned += MarkSpawnedEnemySeen;
-            if (mEnemyRoster != null) mEnemyRoster.Bind(mEnemyUnits, mWaveRunner?.Levels);
+            if (mEnemyRoster != null) mEnemyRoster.Bind(mEnemyUnits, mWaveRunner?.Levels ?? mLegacyWaveRunner?.Levels);
         }
 
         // 道の両端に拠点を置き、HP バーを繋ぐ。味方の拠点は ResolveAllyBase、敵の拠点は ResolveEnemyBase で決める
@@ -287,7 +292,8 @@ namespace PPCore
             mEnemyUnits.Clear();
             mEnemyUnits.AddRange(mBattle.Wave.CollectUnits(Traits));
             var levels = ResolveEnemyLevels(mEnemyUnits);
-            mWaveRunner = new PPWaveRunner(mBattle.Wave, mBattleManager, position, levels, Traits);
+            if (mBattle.Wave.UsesGraph) mWaveRunner = new PPWaveRunner(mBattle.Wave, mBattleManager, position, levels, Traits);
+            else mLegacyWaveRunner = new PPWaveLegacyRunner(mBattle.Wave, mBattleManager, position, levels, Traits);
             var summary = new System.Text.StringBuilder();
             foreach (var pair in levels) summary.Append($" {pair.Key.DisplayName} Lv{pair.Value}");
             int excluded = mBattle.Wave.CollectUnits().Count - mEnemyUnits.Count;

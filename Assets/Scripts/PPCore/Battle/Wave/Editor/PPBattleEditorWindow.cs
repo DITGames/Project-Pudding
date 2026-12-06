@@ -83,7 +83,7 @@ namespace PPCore
         public int SelectedIndex => mTarget != null ? mTarget.Wave.IndexOf(mSelectedStageId) : -1;
         public string SelectedStageId => mSelectedStageId;
         // Play 中に対象のバトル定義を戦っているときの、ウェーブの進行。それ以外は null
-        public PPWaveRunner LiveRunner => mRuntime.IsShowing(mTarget) ? mRuntime.Runner : null;
+        public PPWaveLegacyRunner LiveRunner => mRuntime.IsShowing(mTarget) ? mRuntime.Runner : null;
         // 最後に点検したときの誤り
         public IReadOnlyList<PPWaveProblem> Problems => mProblems;
 
@@ -227,13 +227,13 @@ namespace PPCore
         }
 
         // 履歴の最新の「始まり」の段階と回。無ければ false
-        private static bool FindLatestStarted(PPWaveRunner aRunner, out string aStageId, out int aRun)
+        private static bool FindLatestStarted(PPWaveLegacyRunner aRunner, out string aStageId, out int aRun)
         {
             var history = aRunner.History;
             for (int i = history.Count - 1; i >= 0; i--)
             {
                 if (history[i].Kind != PPWaveHistoryKind.Started) continue;
-                aStageId = history[i].StageId;
+                aStageId = history[i].NodeId;
                 aRun = history[i].RunNumber;
                 return true;
             }

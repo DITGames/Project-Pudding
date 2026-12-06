@@ -3,7 +3,7 @@
  * @file PPWaveDefinition.cs
  * @author hqrse
  * @date 2026/11/24
- * @brief ウェーブの定義(段階の一覧)と、その目安(敵の数・長さ・無限)・始まる前に決まる条件で出る敵の収集・点検と誤り
+ * @brief ウェーブの定義(ノードと線。移す前の段階の一覧)と、その目安(敵の数・長さ・無限)・始まる前に決まる条件で出る敵の収集・点検と誤り
  * =====================================*/
 
 using System.Collections.Generic;
@@ -12,13 +12,13 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // ウェーブの定義の誤り 1 件。画面で印を付けられるよう、どの段階の誤りかを添える
+    // ウェーブの定義の誤り 1 件。画面で印を付けられるよう、どのノード(段階)の誤りかを添える
     public class PPWaveProblem
     {
         /* プロパティ */
 
         public string Message { get; }
-        // 誤りのある段階の識別子。段階に結び付かなければ null
+        // 誤りのあるノード(段階)の識別子。結び付かなければ null
         public string StageId { get; }
 
         /* 生成 */
@@ -30,7 +30,8 @@ namespace PPCore
         }
     }
 
-    // バトル定義が持つウェーブ。段階を並べ、段階ごとに出す敵・始まる条件・行き先を持つ
+    // バトル定義が持つウェーブ。ノード(開始・分岐・待機・スポーン)と線で組む
+    // ノードが無く段階がある定義は、移すまでの間だけ段階の形(段階ごとに出す敵・始まる条件・行き先)で扱う
     [System.Serializable]
     public class PPWaveDefinition
     {
@@ -41,18 +42,25 @@ namespace PPCore
 
         /* インスペクタ設定 */
 
+        [Label("ノード", true)]
+        [SerializeField] private PPWaveGraph mGraph = new();
         [Label("段階", true)]
         [SerializeField] private List<PPWaveStage> mStages = new();
 
         /* プロパティ */
 
+        public PPWaveGraph Graph => mGraph ??= new PPWaveGraph();
         public IReadOnlyList<PPWaveStage> Stages => mStages;
+        // ノード形式で動かすか。ノードか線があればノード形式、無ければ段階の形
+        public bool UsesGraph => Graph.HasContent || mStages.Count == 0;
 
         /* 生成 */
 
         public PPWaveDefinition() { }
 
         public PPWaveDefinition(IEnumerable<PPWaveStage> aStages) => mStages = new List<PPWaveStage>(aStages);
+
+        public PPWaveDefinition(PPWaveGraph aGraph) => mGraph = aGraph ?? new PPWaveGraph();
 
         /* 問い合わせ */
 
@@ -89,10 +97,10 @@ namespace PPCore
         }
 
         // すべての段階に出てくるユニットの種類(条件を見ない)。同じユニットは 1 度だけ並べる
-        public List<PPUnitDefinition> CollectUnits() => CollectUnits(mStages);
+        public List<PPUnitDefinition> CollectUnits() => UsesGraph ? Graph.CollectUnits() : CollectUnits(mStages);
 
         // aTraits のバトルで出てくるユニットの種類。始まり得る段階(CollectStartableStages)の敵を、定義の並び順に重複なく並べる
-        public List<PPUnitDefinition> CollectUnits(PPWaveBattleTraits aTraits) => CollectUnits(CollectStartableStages(aTraits));
+        public List<PPUnitDefinition> CollectUnits(PPWaveBattleTraits aTraits) => UsesGraph ? Graph.CollectUnits(aTraits) : CollectUnits(CollectStartableStages(aTraits));
 
         // aTraits のバトルで始まり得る段階を、定義の並び順で返す。始まる前に決まる条件(層の深さ・エリート戦)だけで判定し、ほかの条件は成り立ち得るものとして見る
         // 「バトル開始から待つ」段階か、始まり得る段階の行き先にされた段階のうち、その条件で始まり得るものだけを集める
@@ -123,6 +131,7 @@ namespace PPCore
         // 始まる前に決まる条件(層の深さ・エリート戦)の行を持つ段階があるか
         public bool HasStaticConditions()
         {
+            if (UsesGraph) return Graph.HasStaticConditions();
             foreach (var stage in mStages)
             {
                 if (stage == null) continue;
@@ -137,6 +146,7 @@ namespace PPCore
         // 全段階の層の深さの条件の値の最大。深さの条件が無ければ -1
         public int GetMaxConditionDepth()
         {
+            if (UsesGraph) return Graph.GetMaxConditionDepth();
             int max = -1;
             foreach (var stage in mStages)
             {
@@ -148,6 +158,7 @@ namespace PPCore
         // 各段階を 1 回ずつ出したときの敵の数(無限の行は数えない)
         public int CountFiniteEnemies()
         {
+            if (UsesGraph) return Graph.CountFiniteEnemies();
             int count = 0;
             foreach (var stage in mStages)
             {
@@ -159,6 +170,7 @@ namespace PPCore
         // 数が 0(無限)の行を持つ段階があるか
         public bool HasInfinite()
         {
+            if (UsesGraph) return Graph.HasInfinite();
             foreach (var stage in mStages)
             {
                 if (stage != null && stage.IsInfinite) return true;
@@ -169,6 +181,7 @@ namespace PPCore
         // 長さの目安(秒)。時間の条件だけでできた組で進んだとして、各段階を最初に 1 度出し終えるまで。ほかの条件の組でしか始まらない段階は数えない
         public float EstimateLength()
         {
+            if (UsesGraph) return Graph.EstimateLength();
             var startTimes = EstimateStartTimes();
             float length = 0f;
             for (int i = 0; i < mStages.Count; i++)
@@ -294,6 +307,11 @@ namespace PPCore
         // 定義の誤りを、どの段階の誤りかを添えて aProblems に足す。値は直さない
         public void Validate(List<PPWaveProblem> aProblems)
         {
+            if (UsesGraph)
+            {
+                Graph.Validate(aProblems);
+                return;
+            }
             var ids = new HashSet<string>();
             bool hasEntry = false;
             for (int i = 0; i < mStages.Count; i++)
