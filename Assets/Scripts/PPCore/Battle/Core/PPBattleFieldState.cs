@@ -109,6 +109,12 @@ namespace PPCore
         public float KnockbackSpeed { get; }
         public IReadOnlyList<PPFieldUnit> Units => mUnits;
 
+        /* static 関数 */
+
+        // お互いの体の端のすき間が攻撃範囲に入っているか。ユニット作成ウィンドウの図も同じ判定を使う
+        public static bool IsGapInRange(float aGap, float aStart, float aEnd)
+            => aGap >= aStart - CompareEpsilon && aGap <= aEnd + CompareEpsilon;
+
         /* 生成 */
 
         public PPBattleFieldState(float aLength, float aBaseFrontDistance = 4f, float aKnockbackDistance = 3f, float aKnockbackSpeed = 12f)
@@ -139,9 +145,8 @@ namespace PPCore
             return fieldBase;
         }
 
-        // aDeltaTime 秒分進める。攻撃範囲に敵か相手の拠点があれば止まり、クールタイムが明けてからキャストに入り、
-        // キャストが終わると aAttack(攻撃するユニット, 当てる相手)を呼んでクールタイムに入る
-        // 攻撃範囲に無ければ相手の拠点へ進む。攻撃範囲より手前に敵がいる間は止まって待ち、敵をすり抜けない
+        // aDeltaTime 秒分進める。攻撃範囲に敵か拠点があれば止まり、クールタイム → キャスト → aAttack(攻撃するユニット, 当てる相手)を繰り返す
+        // 無ければ相手の拠点へ進むが、手前に敵がいる間は止まって待ち、敵をすり抜けない
         public virtual void Advance(float aDeltaTime, Action<PPFieldUnit, List<BattleUnit>> aAttack)
         {
             // 攻撃で撃破や押し戻しが起きても並びは変わらないため、数え回しで回す
@@ -255,31 +260,6 @@ namespace PPCore
             return nearest;
         }
 
-        // お互いの体の端のすき間が攻撃範囲に入っているか。ユニット作成ウィンドウの図も同じ判定を使う
-        public static bool IsGapInRange(float aGap, float aStart, float aEnd)
-            => aGap >= aStart - CompareEpsilon && aGap <= aEnd + CompareEpsilon;
-
-        // 生きた敵が攻撃範囲にいれば、そのすき間と true を返す
-        private static bool TryGetGapInRange(PPFieldUnit aSelf, PPFieldUnit aOther, out float aGap)
-        {
-            aGap = 0f;
-            return IsLivingEnemy(aSelf, aOther) && TryGetGap(aSelf, aOther, out aGap)
-                && IsGapInRange(aGap, aSelf.AttackRangeStart, aSelf.AttackRangeEnd);
-        }
-
-        private static bool IsLivingEnemy(PPFieldUnit aSelf, PPFieldUnit aOther) => aOther.Side != aSelf.Side && aOther.Unit.IsAlive;
-
-        // 進む向きに測った、相手の立ち位置までの距離。相手が後ろにいれば負
-        private static float GetOffset(PPFieldUnit aSelf, PPFieldUnit aOther) => (aOther.Position - aSelf.Position) * aSelf.Direction;
-
-        // 進む向きの前方にいる相手との、お互いの体の端のすき間。体が重なっていれば 0。相手が後ろにいれば false
-        private static bool TryGetGap(PPFieldUnit aSelf, PPFieldUnit aOther, out float aGap)
-        {
-            float offset = GetOffset(aSelf, aOther);
-            aGap = Mathf.Max(0f, offset - aSelf.BodyRadius - aOther.BodyRadius);
-            return offset >= -CompareEpsilon;
-        }
-
         // 相手の生きた拠点。無いか壊れていれば null
         private PPFieldBase FindOpposingBase(PPFieldUnit aSelf)
         {
@@ -337,6 +317,27 @@ namespace PPCore
                 mByUnit.Remove(mUnits[i].Unit);
                 mUnits.RemoveAt(i);
             }
+        }
+
+        // 生きた敵が攻撃範囲にいれば、そのすき間と true を返す
+        private static bool TryGetGapInRange(PPFieldUnit aSelf, PPFieldUnit aOther, out float aGap)
+        {
+            aGap = 0f;
+            return IsLivingEnemy(aSelf, aOther) && TryGetGap(aSelf, aOther, out aGap)
+                && IsGapInRange(aGap, aSelf.AttackRangeStart, aSelf.AttackRangeEnd);
+        }
+
+        private static bool IsLivingEnemy(PPFieldUnit aSelf, PPFieldUnit aOther) => aOther.Side != aSelf.Side && aOther.Unit.IsAlive;
+
+        // 進む向きに測った、相手の立ち位置までの距離。相手が後ろにいれば負
+        private static float GetOffset(PPFieldUnit aSelf, PPFieldUnit aOther) => (aOther.Position - aSelf.Position) * aSelf.Direction;
+
+        // 進む向きの前方にいる相手との、お互いの体の端のすき間。体が重なっていれば 0。相手が後ろにいれば false
+        private static bool TryGetGap(PPFieldUnit aSelf, PPFieldUnit aOther, out float aGap)
+        {
+            float offset = GetOffset(aSelf, aOther);
+            aGap = Mathf.Max(0f, offset - aSelf.BodyRadius - aOther.BodyRadius);
+            return offset >= -CompareEpsilon;
         }
     }
 }
