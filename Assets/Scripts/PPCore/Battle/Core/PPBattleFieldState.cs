@@ -29,7 +29,7 @@ namespace PPCore
         public float Direction => Side == BattleSide.Ally ? 1f : -1f;
         // 立ち位置から体の端までの距離
         public float BodyRadius => Definition != null ? Definition.BodyRadius : 0f;
-        // 攻撃範囲の始まりと終わり。自分の体の端からの距離。始まりより手前の敵には攻撃できない
+        // 攻撃範囲の始まりと終わり。自分の体の端からの距離。相手の体のどこかが範囲に入れば攻撃できる
         public float AttackRangeStart => Definition != null ? Definition.AttackRangeStart : 0f;
         public float AttackRangeEnd => Definition != null ? Definition.AttackRangeEnd : 1f;
         // 攻撃範囲にいる相手すべてに当てるか
@@ -111,9 +111,9 @@ namespace PPCore
 
         /* static 関数 */
 
-        // お互いの体の端のすき間が攻撃範囲に入っているか。ユニット作成ウィンドウの図も同じ判定を使う
-        public static bool IsGapInRange(float aGap, float aStart, float aEnd)
-            => aGap >= aStart - CompareEpsilon && aGap <= aEnd + CompareEpsilon;
+        // 相手の体(手前の端 aGap から奥の端 aGap + aBodyWidth まで)のどこかが攻撃範囲に入っているか。ユニット作成ウィンドウの図も同じ判定を使う
+        public static bool IsGapInRange(float aGap, float aBodyWidth, float aStart, float aEnd)
+            => aGap <= aEnd + CompareEpsilon && aGap + aBodyWidth >= aStart - CompareEpsilon;
 
         /* 生成 */
 
@@ -242,7 +242,7 @@ namespace PPCore
         // その陣営のユニットが進んで止まる位置。相手の拠点の手前
         public float GetStopLine(BattleSide aSide) => aSide == BattleSide.Ally ? Length - BaseFrontDistance : BaseFrontDistance;
 
-        // 攻撃範囲にいる最も近い生きた敵を返す。すき間が同じなら立ち位置が近い方。いなければ null
+        // 体が攻撃範囲に入っている最も近い生きた敵を返す。すき間が同じなら立ち位置が近い方。いなければ null
         private PPFieldUnit FindNearestEnemyInRange(PPFieldUnit aSelf)
         {
             PPFieldUnit nearest = null;
@@ -275,7 +275,7 @@ namespace PPCore
             => GetBaseGap(aSelf) <= aSelf.AttackRangeEnd + CompareEpsilon ? FindOpposingBase(aSelf) : null;
 
         // 今進んでよい距離。相手の拠点か前方の生きた敵が攻撃範囲の終わりに入る位置(拠点が無ければ止まる線)まで進め、1 回で範囲を飛び越えない
-        // 攻撃範囲より手前に敵がいる間は 0。止まる線の先(拠点の中)で生まれたユニットは、線まで進んでから止まる
+        // 敵の体がまるごと攻撃範囲の始まりより手前にいる間は 0。止まる線の先(拠点の中)で生まれたユニットは、線まで進んでから止まる
         private float GetAdvanceLimit(PPFieldUnit aSelf)
         {
             float limit = (GetStopLine(aSelf.Side) - aSelf.Position) * aSelf.Direction;
@@ -283,7 +283,8 @@ namespace PPCore
             foreach (var other in mUnits)
             {
                 if (!IsLivingEnemy(aSelf, other) || !TryGetGap(aSelf, other, out float gap)) continue;
-                if (gap < aSelf.AttackRangeStart) return 0f;
+                // 相手の体がまるごと範囲の始まりより内側にいれば、懐に入られている
+                if (gap + other.BodyRadius * 2f < aSelf.AttackRangeStart - CompareEpsilon) return 0f;
                 // ここに来る敵はすき間が攻撃範囲の終わりより遠いため、負にならず、敵の体の端も越えない
                 limit = Mathf.Min(limit, gap - aSelf.AttackRangeEnd);
             }
@@ -320,12 +321,12 @@ namespace PPCore
             }
         }
 
-        // 生きた敵が攻撃範囲にいれば、そのすき間と true を返す
+        // 生きた敵の体が攻撃範囲に少しでも入っていれば、そのすき間(手前の端まで)と true を返す
         private static bool TryGetGapInRange(PPFieldUnit aSelf, PPFieldUnit aOther, out float aGap)
         {
             aGap = 0f;
             return IsLivingEnemy(aSelf, aOther) && TryGetGap(aSelf, aOther, out aGap)
-                && IsGapInRange(aGap, aSelf.AttackRangeStart, aSelf.AttackRangeEnd);
+                && IsGapInRange(aGap, aOther.BodyRadius * 2f, aSelf.AttackRangeStart, aSelf.AttackRangeEnd);
         }
 
         private static bool IsLivingEnemy(PPFieldUnit aSelf, PPFieldUnit aOther) => aOther.Side != aSelf.Side && aOther.Unit.IsAlive;

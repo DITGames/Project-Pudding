@@ -604,10 +604,10 @@ namespace PPCore
                 EditorGUILayout.Space(6);
                 GroupLabel("攻撃");
                 Slider(so, "mBodyRadius", "体の半径(道の距離)", 0f, 10f);
-                Hint("立ち位置から体の端までの距離。間合いはお互いの体の端から測る。体の幅 " + (mDraft.Unit.BodyRadius * 2f).ToString("0.##") + " は" + FieldRatioText(mDraft.Unit.BodyRadius * 2f));
+                Hint("立ち位置から体の端までの距離。間合いは体の端から測り、相手は体のどこかが範囲に入れば攻撃される。体の幅 " + (mDraft.Unit.BodyRadius * 2f).ToString("0.##") + " は" + FieldRatioText(mDraft.Unit.BodyRadius * 2f));
                 var rangeStart = Slider(so, "mAttackRangeStart", "攻撃範囲の始まり(道の距離)", 0f, 30f);
                 var rangeEnd = Slider(so, "mAttackRangeEnd", "攻撃範囲の終わり(道の距離)", 0.1f, 30f);
-                Hint(PPUnitDisplay.RangeTypeText(mDraft.Unit) + "。" + (rangeStart > 0f ? "体の端から " + rangeStart.ToString("0.##") + "〜" + rangeEnd.ToString("0.##") + " に、敵の手前の端が入ると攻撃する。それより手前の敵には攻撃できず、止まって待つ。" : "体の端から " + rangeEnd.ToString("0.##") + " までに、敵の手前の端が入ると攻撃する。")
+                Hint(PPUnitDisplay.RangeTypeText(mDraft.Unit) + "。" + (rangeStart > 0f ? "体の端から " + rangeStart.ToString("0.##") + "〜" + rangeEnd.ToString("0.##") + " に、敵の体が少しでも入ると攻撃する。体がまるごとそれより手前にいる敵には攻撃できず、止まって待つ。" : "体の端から " + rangeEnd.ToString("0.##") + " までに、敵の体が少しでも入ると攻撃する。")
                     + "終わりまでの距離は" + FieldRatioText(rangeEnd));
                 var cast = Slider(so, "mAttackCastTime", "キャスト時間(秒)", 0f, 5f);
                 var interval = Slider(so, "mAttackInterval", "攻撃間隔(秒)", 0.05f, 10f);
@@ -794,8 +794,8 @@ namespace PPCore
             float labelWidth = EditorGUIUtility.labelWidth;
             // 最小の幅でも理由まで収まるよう、見出しの幅を詰める
             EditorGUIUtility.labelWidth = 70;
-            EditorGUILayout.LabelField("自分の攻撃", opponent != null ? DescribeReach(mDraft.Unit, gap) : "敵を選ぶと、この距離で攻撃できるかを出す");
-            EditorGUILayout.LabelField("相手の攻撃", opponent != null ? DescribeReach(opponent, gap) : "―");
+            EditorGUILayout.LabelField("自分の攻撃", opponent != null ? DescribeReach(mDraft.Unit, opponent, gap) : "敵を選ぶと、この距離で攻撃できるかを出す");
+            EditorGUILayout.LabelField("相手の攻撃", opponent != null ? DescribeReach(opponent, mDraft.Unit, gap) : "―");
             EditorGUIUtility.labelWidth = labelWidth;
         }
 
@@ -853,12 +853,13 @@ namespace PPCore
             Repaint();
         }
 
-        // その距離で攻撃できるかと、できない理由。攻撃範囲の値は図の帯に出す。判定はバトルの道と同じものを使う
-        private static string DescribeReach(PPUnitDefinition aUnit, float aGap)
+        // その距離で、相手の体(aGap から aTarget の体の幅まで)のどこかが範囲に入って攻撃できるかと、できない理由。判定はバトルの道と同じものを使う
+        private static string DescribeReach(PPUnitDefinition aUnit, PPUnitDefinition aTarget, float aGap)
         {
-            if (PPBattleFieldState.IsGapInRange(aGap, aUnit.AttackRangeStart, aUnit.AttackRangeEnd)) return "攻撃できる";
-            return aGap < aUnit.AttackRangeStart
-                ? "攻撃できない。近すぎる(あと " + (aUnit.AttackRangeStart - aGap).ToString("0.##") + " 離れると届く)"
+            float bodyWidth = aTarget.BodyRadius * 2f;
+            if (PPBattleFieldState.IsGapInRange(aGap, bodyWidth, aUnit.AttackRangeStart, aUnit.AttackRangeEnd)) return "攻撃できる";
+            return aGap + bodyWidth < aUnit.AttackRangeStart
+                ? "攻撃できない。近すぎる(あと " + (aUnit.AttackRangeStart - aGap - bodyWidth).ToString("0.##") + " 離れると届く)"
                 : "攻撃できない。遠すぎる(あと " + (aGap - aUnit.AttackRangeEnd).ToString("0.##") + " 近づくと届く)";
         }
 
