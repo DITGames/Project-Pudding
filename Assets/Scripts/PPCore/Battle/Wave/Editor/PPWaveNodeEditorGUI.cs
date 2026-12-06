@@ -3,7 +3,7 @@
  * @file PPWaveNodeEditorGUI.cs
  * @author hqrse
  * @date 2026/11/26
- * @brief バトルエディタの右の欄(選んだノードの名前・説明・出す敵の表・出口からの線。条件は PPWaveConditionEditorGUI)と、画面の色と文字の形
+ * @brief バトルエディタの右の欄(選んだノードの名前・説明・Play 中の実行の様子・出す敵の表・出口からの線。条件は PPWaveConditionEditorGUI)と、画面の色と文字の形
  * =====================================*/
 
 using System.Collections.Generic;
@@ -19,14 +19,9 @@ namespace PPCore
 
         private static GUIStyle sPill;
         private static GUIStyle sProblemRow;
-        private static GUIStyle sListPane;
-        private static GUIStyle sStageTitle;
-        private static GUIStyle sStageSummary;
-        private static GUIStyle sErrorMark;
         private static GUIStyle sHeading;
         private static GUIStyle sSubLabel;
         private static GUIStyle sSection;
-        private static GUIStyle sTag;
         private static GUIStyle sRowBox;
         private static GUIStyle sHeadingField;
         private static GUIStyle sGroupBox;
@@ -47,19 +42,14 @@ namespace PPCore
         public static Color SubTextColor => EditorGUIUtility.isProSkin ? new Color(0.6f, 0.6f, 0.6f) : new Color(0.35f, 0.35f, 0.35f);
         public static Color OkColor => EditorGUIUtility.isProSkin ? new Color(0.56f, 0.82f, 0.56f) : new Color(0.1f, 0.5f, 0.1f);
         public static Color ErrorColor => EditorGUIUtility.isProSkin ? new Color(1f, 0.45f, 0.4f) : new Color(0.75f, 0.1f, 0.1f);
-        public static Color SelectedColor => EditorGUIUtility.isProSkin ? new Color(0.17f, 0.36f, 0.53f) : new Color(0.55f, 0.72f, 0.9f);
         public static Color ListRowColor => EditorGUIUtility.isProSkin ? new Color(0.18f, 0.18f, 0.18f) : new Color(0.84f, 0.84f, 0.84f);
         public static Color BorderColor => EditorGUIUtility.isProSkin ? new Color(0.12f, 0.12f, 0.12f) : new Color(0.6f, 0.6f, 0.6f);
-        public static Color SideFlowColor => EditorGUIUtility.isProSkin ? new Color(0.42f, 0.29f, 0.12f) : new Color(0.98f, 0.8f, 0.55f);
-        public static Color SideFlowLineColor => new(0.82f, 0.54f, 0.25f);
-        public static Color BoxColor => EditorGUIUtility.isProSkin ? new Color(0.25f, 0.25f, 0.25f) : new Color(0.9f, 0.9f, 0.9f);
-        public static Color LineColor => EditorGUIUtility.isProSkin ? new Color(0.6f, 0.6f, 0.6f) : new Color(0.35f, 0.35f, 0.35f);
         public static Color FlowBackColor => EditorGUIUtility.isProSkin ? new Color(0.17f, 0.17f, 0.17f) : new Color(0.8f, 0.8f, 0.8f);
         // 否定のボタンを押しているときの色。ボタンの地の色に掛けるため明るめにする
         public static Color NegatedColor => new(1f, 0.55f, 0.25f);
         public static Color OrColor => EditorGUIUtility.isProSkin ? new Color(0.95f, 0.75f, 0.35f) : new Color(0.65f, 0.4f, 0.05f);
         public static Color SummaryColor => EditorGUIUtility.isProSkin ? new Color(0.55f, 0.75f, 1f) : new Color(0.1f, 0.3f, 0.6f);
-        // Play 中の段階の状態の色(まだ・待機中・実行中・完了済み)。帯と文字に使い、流れの図の箱は Fill の色で塗る
+        // Play 中のノードの状態の色(まだ・待機中・実行中・完了済み)。帯と文字に使い、ノード図のノードは Fill の色で塗る
         public static Color NotArmedColor => EditorGUIUtility.isProSkin ? new Color(0.5f, 0.5f, 0.5f) : new Color(0.55f, 0.55f, 0.55f);
         public static Color WaitingColor => EditorGUIUtility.isProSkin ? new Color(0.95f, 0.78f, 0.35f) : new Color(0.7f, 0.45f, 0f);
         public static Color RunningColor => EditorGUIUtility.isProSkin ? new Color(0.45f, 0.85f, 0.45f) : new Color(0.1f, 0.5f, 0.1f);
@@ -74,14 +64,9 @@ namespace PPCore
 
         public static GUIStyle Pill => sPill ??= new GUIStyle(EditorStyles.toolbarButton) { fontSize = 11, alignment = TextAnchor.MiddleCenter };
         public static GUIStyle ProblemRow => sProblemRow ??= new GUIStyle(EditorStyles.helpBox) { fontSize = 11, wordWrap = true, normal = { textColor = ErrorColor } };
-        public static GUIStyle ListPane => sListPane ??= new GUIStyle { padding = new RectOffset(0, 0, 0, 4) };
-        public static GUIStyle StageTitle => sStageTitle ??= new GUIStyle(EditorStyles.boldLabel) { fontSize = 12, normal = { textColor = TextColor } };
-        public static GUIStyle StageSummary => sStageSummary ??= new GUIStyle(EditorStyles.miniLabel) { clipping = TextClipping.Clip, normal = { textColor = SubTextColor } };
-        public static GUIStyle ErrorMark => sErrorMark ??= new GUIStyle(EditorStyles.boldLabel) { alignment = TextAnchor.MiddleCenter, normal = { textColor = ErrorColor } };
         public static GUIStyle Heading => sHeading ??= new GUIStyle(EditorStyles.boldLabel) { fontSize = 15 };
         public static GUIStyle SubLabel => sSubLabel ??= new GUIStyle(EditorStyles.label) { normal = { textColor = SubTextColor } };
         public static GUIStyle Section => sSection ??= new GUIStyle(EditorStyles.miniBoldLabel) { normal = { textColor = SubTextColor } };
-        public static GUIStyle Tag => sTag ??= new GUIStyle(EditorStyles.miniLabel) { alignment = TextAnchor.MiddleCenter, normal = { textColor = new Color(0.95f, 0.83f, 0.65f) } };
         public static GUIStyle HeadingField => sHeadingField ??= new GUIStyle(EditorStyles.textField) { fontSize = 14, fontStyle = FontStyle.Bold, fixedHeight = 22f };
         public static GUIStyle RowBox => sRowBox ??= new GUIStyle(EditorStyles.helpBox) { padding = new RectOffset(6, 6, 4, 4), margin = new RectOffset(0, 0, 2, 2) };
         public static GUIStyle GroupBox => sGroupBox ??= new GUIStyle(EditorStyles.helpBox) { padding = new RectOffset(8, 8, 4, 6), margin = new RectOffset(0, 0, 2, 2) };
@@ -113,6 +98,8 @@ namespace PPCore
         private const float DelayWidth = 64f;
         private const float ColumnGap = 4f;
         private const float PortLabelWidth = 64f;
+        // Play 中だけ出す「今の回」の列
+        private const float RuntimeWidth = 100f;
         private static readonly string[] SideNames = { "味方", "敵" };
 
         /* 描画 */
@@ -121,13 +108,15 @@ namespace PPCore
         public static void Draw(PPBattleEditorWindow aWindow, PPWaveGraph aGraph, PPWaveNode aNode, SerializedProperty aProperty)
         {
             DrawHeader(aGraph, aNode, aProperty);
+            var runner = aWindow.LiveRunner;
+            if (runner != null) PPWaveRuntimeGUI.DrawNodeStatus(runner, aGraph, aNode);
             EditorGUILayout.Space(6f);
             switch (aNode)
             {
                 case PPWaveSpawnNode spawn:
                     DrawSpawnSummary(spawn, aProperty);
                     EditorGUILayout.Space(4f);
-                    DrawSpawnTable(aWindow, aProperty.FindPropertyRelative("mSpawns"));
+                    DrawSpawnTable(aWindow, spawn.Id, aProperty.FindPropertyRelative("mSpawns"));
                     break;
                 case PPWaveWaitNode wait:
                     PPWaveConditionEditorGUI.Draw(aWindow, aGraph, aNode, wait.Conditions, aProperty.FindPropertyRelative("mConditions"));
@@ -183,15 +172,15 @@ namespace PPCore
             if (EditorGUI.EndChangeCheck()) once.boolValue = onceValue;
         }
 
-        // 出す敵の表。行 = ユニット、列 = 数・間隔・最初の待ち。マスを直接編集する
-        private static void DrawSpawnTable(PPBattleEditorWindow aWindow, SerializedProperty aSpawns)
+        // 出す敵の表。行 = ユニット、列 = 数・間隔・最初の待ち(Play 中は今の回も)。マスを直接編集する
+        private static void DrawSpawnTable(PPBattleEditorWindow aWindow, string aSpawnId, SerializedProperty aSpawns)
         {
             GUILayout.Label("出す敵", PPWaveEditorStyles.Section);
-            DrawTableRow(GUILayoutUtility.GetRect(0f, RowHeight, GUILayout.ExpandWidth(true)), null, -1, aWindow);
+            DrawTableRow(GUILayoutUtility.GetRect(0f, RowHeight, GUILayout.ExpandWidth(true)), null, -1, aWindow, aSpawnId);
             for (int i = 0; i < aSpawns.arraySize; i++)
             {
                 var rect = GUILayoutUtility.GetRect(0f, RowHeight + 2f, GUILayout.ExpandWidth(true));
-                DrawTableRow(rect, aSpawns.GetArrayElementAtIndex(i), i, aWindow);
+                DrawTableRow(rect, aSpawns.GetArrayElementAtIndex(i), i, aWindow, aSpawnId);
             }
             if (aSpawns.arraySize == 0) GUILayout.Label("出す敵がありません。このスポーンは敵を出さずに出し終えます", PPWaveEditorStyles.SubLabel);
             using (new EditorGUILayout.HorizontalScope())
@@ -201,15 +190,18 @@ namespace PPCore
             }
         }
 
-        // 表の 1 行を描く。aSpawn が null なら見出し
-        private static void DrawTableRow(Rect aRect, SerializedProperty aSpawn, int aRow, PPBattleEditorWindow aWindow)
+        // 表の 1 行を描く。aSpawn が null なら見出し。Play 中は × の右に「今の回」の列を足す(文字だけで、欄の数は変えない)
+        private static void DrawTableRow(Rect aRect, SerializedProperty aSpawn, int aRow, PPBattleEditorWindow aWindow, string aSpawnId)
         {
-            float unitWidth = Mathf.Max(100f, aRect.width - CountWidth - IntervalWidth - DelayWidth - RemoveWidth - ColumnGap * 4f);
+            var runner = aWindow.LiveRunner;
+            float runtimeWidth = runner != null ? RuntimeWidth + ColumnGap : 0f;
+            float unitWidth = Mathf.Max(100f, aRect.width - CountWidth - IntervalWidth - DelayWidth - RemoveWidth - ColumnGap * 4f - runtimeWidth);
             var unitRect = new Rect(aRect.x, aRect.y + 1f, unitWidth, RowHeight - 2f);
             var countRect = new Rect(unitRect.xMax + ColumnGap, unitRect.y, CountWidth, unitRect.height);
             var intervalRect = new Rect(countRect.xMax + ColumnGap, unitRect.y, IntervalWidth, unitRect.height);
             var delayRect = new Rect(intervalRect.xMax + ColumnGap, unitRect.y, DelayWidth, unitRect.height);
             var removeRect = new Rect(delayRect.xMax + ColumnGap, unitRect.y, RemoveWidth, unitRect.height);
+            var runtimeRect = new Rect(removeRect.xMax + ColumnGap, unitRect.y, RuntimeWidth, unitRect.height);
             if (aSpawn == null)
             {
                 if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(aRect, PPWaveEditorStyles.ListRowColor);
@@ -217,8 +209,10 @@ namespace PPCore
                 GUI.Label(countRect, new GUIContent("数", "0 で無限に出し続けます"), PPWaveEditorStyles.Section);
                 GUI.Label(intervalRect, new GUIContent("間隔", "1 体ごとの間の秒数"), PPWaveEditorStyles.Section);
                 GUI.Label(delayRect, new GUIContent("最初の待ち", "出し始めてから 1 体目までの秒数"), PPWaveEditorStyles.Section);
+                if (runner != null) GUI.Label(runtimeRect, "今の回", PPWaveEditorStyles.Section);
                 return;
             }
+            if (runner != null) PPWaveRuntimeGUI.DrawSpawnRowProgress(runtimeRect, runner, aSpawnId, aRow);
 
             var unit = aSpawn.FindPropertyRelative("mUnit");
             var definition = unit.objectReferenceValue as PPUnitDefinition;

@@ -3,7 +3,7 @@
  * @file PPWaveRuntimeGUI.cs
  * @author hqrse
  * @date 2026/11/29
- * @brief バトルエディタの Play 中の表示(戦っているバトルへのつなぎ・バトルの帯・段階の状態・条件の今の値・履歴)
+ * @brief バトルエディタの Play 中の表示(戦っているバトルへのつなぎ・バトルの帯・ノードの状態の色と短い言葉・条件の今の値・表の今の回・履歴)
  * =====================================*/
 
 using System;
@@ -14,15 +14,17 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // Play 中の段階の状態。表示の色と言葉を決める(待機中と実行中が重なるときは実行中)
-    public enum PPWaveStageRunState
+    // Play 中のノードの状態。表示の色と言葉を決める(待機中と実行中が重なるときは実行中)
+    public enum PPWaveNodeRunState
     {
-        // まだ待機を始めていない
-        NotArmed,
+        // まだたどり着いていない
+        NotReached,
         Waiting,
         Running,
-        // 始まった回があり、今は待機も実行もしていない
+        // たどり着いて進んだ(待機は条件が成り立った、分岐は判定した、スポーンは出し始めた)ことがあり、今は待機も実行もしていない
         Done,
+        // 一度きりのスポーンを使い終えた
+        Used,
     }
 
     // Play 中に、シーンの PPBattleRunner とそのウェーブの進行を探してつなぐ。シーンが替わったら探し直す
@@ -31,14 +33,14 @@ namespace PPCore
         /* 状態 */
 
         private PPBattleRunner mBattleRunner;
-        private PPWaveLegacyRunner mRunner;
+        private PPWaveRunner mRunner;
 
         /* プロパティ */
 
         // つないでいる PPBattleRunner。破棄されていれば null
         public PPBattleRunner BattleRunner => mBattleRunner != null ? mBattleRunner : null;
         // つないでいるウェーブの進行。バトルの準備中・バトル定義が無いバトル・Play していないときは null
-        public PPWaveLegacyRunner Runner => EditorApplication.isPlaying && BattleRunner != null ? mRunner : null;
+        public PPWaveRunner Runner => EditorApplication.isPlaying && BattleRunner != null ? mRunner : null;
 
         /* 操作 */
 
@@ -51,7 +53,7 @@ namespace PPCore
                 return false;
             }
             if (mBattleRunner == null) mBattleRunner = UnityEngine.Object.FindFirstObjectByType<PPBattleRunner>();
-            var runner = mBattleRunner != null ? mBattleRunner.LegacyWaveRunner : null;
+            var runner = mBattleRunner != null ? mBattleRunner.WaveRunner : null;
             if (runner == mRunner) return false;
             mRunner = runner;
             return runner != null;
@@ -70,7 +72,7 @@ namespace PPCore
     }
 
     // バトルエディタの Play 中の表示を描く。読み取りはランナーの読み取りの口だけを使い、進み方には影響しない
-    // Play 中の中央の欄は編集できない(灰色)ため、ここで描く文字は ForceEnabled で灰色にしない
+    // Play 中の右の欄は編集できない(灰色)ため、ここで描く文字は ForceEnabled で灰色にしない
     public static class PPWaveRuntimeGUI
     {
         /* 内部型 */
@@ -91,9 +93,8 @@ namespace PPCore
 
         /* 定数 */
 
-        public const float HistoryWidth = 320f;
+        public const float HistoryWidth = 420f;
         private const float HistoryRowHeight = 18f;
-        private const float StripeWidth = 4f;
 
         /* 状態 */
 
@@ -101,7 +102,6 @@ namespace PPCore
         private static GUIStyle sBar;
         private static GUIStyle sStatusBox;
         private static GUIStyle sHistoryRow;
-        private static GUIStyle sBadge;
         private static GUIStyle sProgress;
 
         /* プロパティ */
@@ -109,69 +109,85 @@ namespace PPCore
         private static GUIStyle Bar => sBar ??= new GUIStyle(EditorStyles.label) { fontSize = 11, wordWrap = false, clipping = TextClipping.Clip, richText = true };
         private static GUIStyle StatusBox => sStatusBox ??= new GUIStyle(EditorStyles.helpBox) { fontSize = 12, wordWrap = true, richText = true, padding = new RectOffset(8, 8, 5, 5) };
         private static GUIStyle HistoryRow => sHistoryRow ??= new GUIStyle(EditorStyles.label) { fontSize = 11, clipping = TextClipping.Clip, richText = true, padding = new RectOffset(4, 4, 1, 1) };
-        private static GUIStyle Badge => sBadge ??= new GUIStyle(EditorStyles.miniBoldLabel) { alignment = TextAnchor.MiddleRight, clipping = TextClipping.Clip };
         private static GUIStyle Progress => sProgress ??= new GUIStyle(EditorStyles.miniLabel) { fontSize = 11, wordWrap = true, padding = new RectOffset(28, 0, 0, 0) };
 
         /* 問い合わせ */
 
-        public static PPWaveStageRunState GetRunState(PPWaveLegacyRunner aRunner, string aStageId)
+        public static PPWaveNodeRunState GetRunState(PPWaveRunner aRunner, string aNodeId)
         {
-            var status = aRunner.GetStatus(aStageId);
-            if (status.RunningCount > 0) return PPWaveStageRunState.Running;
-            if (status.IsWaiting) return PPWaveStageRunState.Waiting;
-            return status.StartCount > 0 ? PPWaveStageRunState.Done : PPWaveStageRunState.NotArmed;
+            var status = aRunner.GetStatus(aNodeId);
+            if (!status.IsValid || status.ReachCount == 0) return PPWaveNodeRunState.NotReached;
+            if (status.IsOnceUsed && status.RunningCount == 0) return PPWaveNodeRunState.Used;
+            if (status.RunningCount > 0 || (status.Kind == PPWaveNodeKind.Spawn && status.IsWaiting)) return PPWaveNodeRunState.Running;
+            if (status.IsWaiting) return PPWaveNodeRunState.Waiting;
+            return status.StartCount + status.NoCount > 0 ? PPWaveNodeRunState.Done : PPWaveNodeRunState.NotReached;
         }
 
-        public static Color GetStateColor(PPWaveStageRunState aState) => aState switch
+        // 状態の文字の色
+        public static Color GetStateColor(PPWaveNodeRunState aState) => aState switch
         {
-            PPWaveStageRunState.Waiting => PPWaveEditorStyles.WaitingColor,
-            PPWaveStageRunState.Running => PPWaveEditorStyles.RunningColor,
-            PPWaveStageRunState.Done => PPWaveEditorStyles.DoneColor,
+            PPWaveNodeRunState.Waiting => PPWaveEditorStyles.WaitingColor,
+            PPWaveNodeRunState.Running => PPWaveEditorStyles.RunningColor,
+            PPWaveNodeRunState.Done => PPWaveEditorStyles.DoneColor,
             _ => PPWaveEditorStyles.NotArmedColor,
         };
 
-        // 段階の状態の短い言葉(「待機中 22.2s」「実行中 1/4」「完了済み ×1」)。まだ待機していなければ空
-        public static string GetShortStatus(PPWaveLegacyRunner aRunner, PPWaveStage aStage)
+        // ノード図のノードの塗りの色。まだ・使い終えたは塗らない(使い終えたはノードを薄くする)
+        public static Color? GetFillColor(PPWaveNodeRunState aState) => aState switch
         {
-            var status = aRunner.GetStatus(aStage.Id);
-            bool isRunning = status.RunningCount > 0;
-            if (isRunning && status.IsWaiting) return "実行中 + 待機中";
-            if (isRunning) return $"実行中 {aRunner.GetLatestRun(aStage.Id).SpawnedCount}/{GetPlannedText(aStage)}";
-            if (status.IsWaiting) return $"待機中 {aRunner.Now - status.ArmedTime:F1}s";
-            return status.StartCount > 0 ? $"完了済み ×{status.StartCount}" : string.Empty;
+            PPWaveNodeRunState.Waiting => PPWaveEditorStyles.WaitingFillColor,
+            PPWaveNodeRunState.Running => PPWaveEditorStyles.RunningFillColor,
+            PPWaveNodeRunState.Done => PPWaveEditorStyles.DoneFillColor,
+            _ => null,
+        };
+
+        // ノードの状態の短い言葉(「待機中 12.3s」「実行中 2/5」「完了 ×1」「はい 1・いいえ 0」)。まだなら「まだ」
+        public static string GetShortStatus(PPWaveRunner aRunner, PPWaveNode aNode)
+        {
+            var status = aRunner.GetStatus(aNode.Id);
+            var state = GetRunState(aRunner, aNode.Id);
+            if (aNode.Kind == PPWaveNodeKind.Start) return "開始済み";
+            if (state == PPWaveNodeRunState.NotReached) return "まだ";
+            switch (aNode)
+            {
+                case PPWaveBranchNode:
+                    return $"はい {status.StartCount}・いいえ {status.NoCount}";
+                case PPWaveWaitNode:
+                    return status.IsWaiting ? $"待機中 {aRunner.Now - status.ArmedTime:F1}s" : $"通過 ×{status.StartCount}";
+                case PPWaveSpawnNode spawn:
+                    if (state == PPWaveNodeRunState.Used) return "一度きり 使用済み";
+                    if (status.RunningCount > 0)
+                    {
+                        string running = $"実行中 {aRunner.GetLatestRun(spawn.Id).SpawnedCount}/{GetPlannedText(spawn)}";
+                        return status.RunningCount > 1 ? $"{running}(並んで {status.RunningCount} 回)" : running;
+                    }
+                    return status.IsWaiting ? "出し始め待ち" : $"完了 ×{status.StartCount}";
+                default:
+                    return string.Empty;
+            }
         }
 
         /* 描画 */
 
-        // 段階の一覧の行に、左端の状態の色の帯と、右上の短い言葉を描く
-        public static void DrawStageRowOverlay(Rect aRow, PPWaveLegacyRunner aRunner, PPWaveStage aStage)
-        {
-            var state = GetRunState(aRunner, aStage.Id);
-            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(new Rect(aRow.x - 2f, aRow.y, StripeWidth, aRow.height - 1f), GetStateColor(state));
-            string text = GetShortStatus(aRunner, aStage);
-            if (text.Length == 0) return;
-            Badge.normal.textColor = GetStateColor(state);
-            GUI.Label(new Rect(aRow.xMax - 126f, aRow.y + 3f, 106f, 18f), text, Badge);
-        }
-
-        // 段階の一覧の下の、色の帯の見方
+        // 色の見方
         public static void DrawLegend()
         {
-            GUILayout.Label("左の色の帯:", EditorStyles.miniLabel);
             using (new EditorGUILayout.HorizontalScope())
             {
-                DrawLegendItem("まだ", PPWaveStageRunState.NotArmed);
-                DrawLegendItem("待機中", PPWaveStageRunState.Waiting);
-                DrawLegendItem("実行中", PPWaveStageRunState.Running);
-                DrawLegendItem("完了済み", PPWaveStageRunState.Done);
+                GUILayout.Label("色:", EditorStyles.miniLabel, GUILayout.ExpandWidth(false));
+                DrawLegendItem("まだ", PPWaveNodeRunState.NotReached);
+                DrawLegendItem("待機中", PPWaveNodeRunState.Waiting);
+                DrawLegendItem("実行中", PPWaveNodeRunState.Running);
+                DrawLegendItem("完了済み", PPWaveNodeRunState.Done);
+                GUILayout.Label("・薄い = 使わない流れ / 一度きりを使い終えた", EditorStyles.miniLabel, GUILayout.ExpandWidth(false));
                 GUILayout.FlexibleSpace();
             }
         }
 
-        private static void DrawLegendItem(string aText, PPWaveStageRunState aState)
+        private static void DrawLegendItem(string aText, PPWaveNodeRunState aState)
         {
             var rect = GUILayoutUtility.GetRect(10f, 14f, GUILayout.Width(10f));
-            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(new Rect(rect.x, rect.y + 3f, 9f, 9f), GetStateColor(aState));
+            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(new Rect(rect.x, rect.y + 3f, 9f, 9f), GetFillColor(aState) ?? GetStateColor(aState));
             GUILayout.Label(aText, EditorStyles.miniLabel, GUILayout.ExpandWidth(false));
         }
 
@@ -205,52 +221,53 @@ namespace PPCore
                     }
                     return;
                 }
-                GUILayout.Label(BuildBarFirstLine(battleRunner, runner), Bar);
+                GUILayout.Label(BuildBarFirstLine(battleRunner), Bar);
                 GUILayout.Label(BuildBarSecondLine(battleRunner, runner), Bar);
+                DrawLegend();
             }
         }
 
-        // 中央の欄の「実行の様子」の枠。状態・待機を始めた時刻と行き先にした段階・始まった回数・最新の回の進み具合
-        public static void DrawStageStatus(PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, PPWaveStage aStage)
+        // 右の欄の「実行の様子」の枠。状態・たどり着いた回数・最後のきっかけ・最新の回の進み具合
+        public static void DrawNodeStatus(PPWaveRunner aRunner, PPWaveGraph aGraph, PPWaveNode aNode)
         {
             using (new ForceEnabled(true))
             {
-                var status = aRunner.GetStatus(aStage.Id);
-                var state = GetRunState(aRunner, aStage.Id);
+                var status = aRunner.GetStatus(aNode.Id);
+                var state = GetRunState(aRunner, aNode.Id);
                 var sb = sBuilder.Clear();
-                sb.Append($"<color=#{ColorUtility.ToHtmlStringRGB(GetStateColor(state))}><b>");
-                if (state == PPWaveStageRunState.NotArmed) sb.Append("まだ待機していない</b></color>(行き先にされるか、バトル開始から待つ段階なら待機を始めます)");
-                else
+                sb.Append($"<color=#{ColorUtility.ToHtmlStringRGB(GetStateColor(state))}><b>{GetShortStatus(aRunner, aNode)}</b></color>");
+                if (aNode.Kind != PPWaveNodeKind.Start) sb.Append($"・たどり着いた {status.ReachCount} 回");
+                switch (aNode)
                 {
-                    if (status.RunningCount > 0) sb.Append(status.IsWaiting ? "実行中 + 待機中" : "実行中");
-                    else if (status.IsWaiting) sb.Append("待機中");
-                    else sb.Append("完了済み");
-                    sb.Append("</b></color>");
-                    if (status.IsWaiting) sb.Append($"({status.ArmedTime:F1} 秒から。{DescribeArmSource(aRunner, aWave, aStage.Id)})");
-                    sb.Append($"・始まった {status.StartCount} 回");
-                    if (status.StartCount > 0) sb.Append($"・最後のきっかけ: {DescribeGroup(aWave, aStage, status.LastGroupIndex)}");
-                }
-                var run = aRunner.GetLatestRun(aStage.Id);
-                if (run.Number > 0)
-                {
-                    sb.Append($"\n最新の回({run.Number} 回目, {run.StartTime:F1} 秒に始まり): 出した {run.SpawnedCount} / {GetPlannedText(aStage)}・生存 {run.AliveCount}・全滅 {(run.IsWiped ? "済み" : "まだ")}");
+                    case PPWaveWaitNode wait:
+                        if (status.IsWaiting) sb.Append($"\n{status.ArmedTime:F1} 秒から待っている({DescribeReachSource(aRunner, aGraph, aNode.Id)})");
+                        if (status.StartCount > 0) sb.Append($"\n最後のきっかけ: {DescribeGroup(wait.Conditions, aGraph, status.LastGroupIndex)}");
+                        break;
+                    case PPWaveBranchNode branch:
+                        if (status.ReachCount > 0) sb.Append($"\n最後: {(status.LastGroupIndex >= 0 ? $"はい({DescribeGroup(branch.Conditions, aGraph, status.LastGroupIndex)})" : "いいえ")}");
+                        break;
+                    case PPWaveSpawnNode spawn:
+                        sb.Append($"・出し始めた {status.StartCount} 回");
+                        var run = aRunner.GetLatestRun(spawn.Id);
+                        if (run.Number > 0) sb.Append($"\n最新の回({run.Number} 回目, {run.StartTime:F1} 秒に始まり): 出した {run.SpawnedCount} / {GetPlannedText(spawn)}・生存 {run.AliveCount}・全滅 {(run.IsWiped ? "済み" : "まだ")}");
+                        break;
                 }
                 GUILayout.Label(sb.ToString(), StatusBox);
             }
         }
 
         // 出す敵の表の「今の回」の欄。出した数 / 予定数と、次に出るまでの秒
-        public static void DrawSpawnRowProgress(Rect aRect, PPWaveLegacyRunner aRunner, PPWaveStage aStage, int aRow)
+        public static void DrawSpawnRowProgress(Rect aRect, PPWaveRunner aRunner, string aSpawnId, int aRow)
         {
             using (new ForceEnabled(true))
             {
-                var row = aRunner.GetLatestRunRow(aStage.Id, aRow);
+                var row = aRunner.GetLatestRunRow(aSpawnId, aRow);
                 string text;
                 if (!row.IsValid) text = "—";
                 else
                 {
                     string planned = row.IsInfinite ? "∞" : row.PlannedCount.ToString();
-                    text = row.IsFinished ? $"{row.SpawnedCount} / {planned} 済" : $"{row.SpawnedCount} / {planned} 次 {row.SecondsToNext:F1}s";
+                    text = row.IsFinished ? $"{row.SpawnedCount}/{planned} 済" : $"{row.SpawnedCount}/{planned} 次 {row.SecondsToNext:F1}s";
                 }
                 var style = PPWaveEditorStyles.RuntimeCell;
                 style.normal.textColor = row.IsValid && !row.IsFinished ? PPWaveEditorStyles.RunningColor : PPWaveEditorStyles.SummaryColor;
@@ -258,24 +275,25 @@ namespace PPCore
             }
         }
 
-        // 条件の組の見出しに足す文。待機中なら成り立ちを、最後に始まった組・1 度だけを使った組なら、その印を出す
-        public static void DrawGroupStatus(PPWaveLegacyRunner aRunner, PPWaveStage aStage, int aStart, int aEnd, int aGroup)
+        // 条件の組の見出しに足す文。待機中の待機・分岐なら成り立ちを、最後に進んだ組・1 度だけを使った組なら、その印を出す
+        public static void DrawGroupStatus(PPWaveRunner aRunner, PPWaveNode aNode, int aStart, int aEnd, int aGroup)
         {
             using (new ForceEnabled(true))
             {
-                var status = aRunner.GetStatus(aStage.Id);
-                if (status.IsWaiting)
+                var status = aRunner.GetStatus(aNode.Id);
+                bool isJudged = aNode.Kind == PPWaveNodeKind.Branch || status.IsWaiting;
+                if (isJudged)
                 {
-                    bool isMet = aRunner.IsGroupSatisfied(aStage.Id, aGroup);
+                    bool isMet = aRunner.IsGroupSatisfied(aNode.Id, aGroup);
                     var style = PPWaveEditorStyles.RuntimeMark;
                     style.normal.textColor = isMet ? PPWaveEditorStyles.OkColor : PPWaveEditorStyles.ErrorColor;
                     GUILayout.Label(isMet ? "✓ 成り立っている" : "✗ 成り立っていない", style, GUILayout.ExpandWidth(false));
                 }
                 var notes = sBuilder.Clear();
-                if (status.StartCount > 0 && status.LastGroupIndex == aGroup) notes.Append("・最後に始まった組");
+                if (status.StartCount > 0 && status.LastGroupIndex == aGroup) notes.Append("・最後に進んだ組");
                 for (int i = aStart; i < aEnd; i++)
                 {
-                    if (!aRunner.GetConditionProgress(aStage.Id, i).IsUsed) continue;
+                    if (!aRunner.GetConditionProgress(aNode.Id, i).IsUsed) continue;
                     notes.Append("・1 度だけ使用済み");
                     break;
                 }
@@ -284,31 +302,30 @@ namespace PPCore
         }
 
         // 条件の行の 2 行目。今の値と、成り立っているか
-        public static void DrawConditionProgress(PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, PPWaveStage aStage, int aIndex)
+        public static void DrawConditionProgress(PPWaveRunner aRunner, PPWaveGraph aGraph, PPWaveNode aNode, IReadOnlyList<PPWaveStartCondition> aRows, int aIndex)
         {
             using (new ForceEnabled(true))
             {
-                var progress = aRunner.GetConditionProgress(aStage.Id, aIndex);
-                bool isWaiting = aRunner.GetStatus(aStage.Id).IsWaiting;
-                string text = DescribeProgress(aRunner, aWave, aStage, aIndex, progress, isWaiting);
-                bool isJudged = progress.IsValid && isWaiting && !progress.IsUsed;
-                Progress.normal.textColor = !isJudged ? PPWaveEditorStyles.SubTextColor : progress.IsMet ? PPWaveEditorStyles.OkColor : PPWaveEditorStyles.ErrorColor;
-                GUILayout.Label(isJudged ? $"{text} {(progress.IsMet ? "✓" : "✗")}" : text, Progress);
+                var progress = aRunner.GetConditionProgress(aNode.Id, aIndex);
+                bool isJudged = aNode.Kind == PPWaveNodeKind.Branch || aRunner.GetStatus(aNode.Id).IsWaiting;
+                string text = DescribeProgress(aRunner, aGraph, aRows, aIndex, progress, isJudged);
+                bool isMarked = progress.IsValid && isJudged && !progress.IsUsed;
+                Progress.normal.textColor = !isMarked ? PPWaveEditorStyles.SubTextColor : progress.IsMet ? PPWaveEditorStyles.OkColor : PPWaveEditorStyles.ErrorColor;
+                GUILayout.Label(isMarked ? $"{text} {(progress.IsMet ? "✓" : "✗")}" : text, Progress);
             }
         }
 
-        // 履歴の欄。新しい順に並べ、押された行の段階の識別子を返す。押されなければ null
-        public static string DrawHistory(Rect aRect, PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, ref Vector2 aScroll)
+        // 履歴の欄。新しい順に並べ、押された行のノードの識別子を返す。押されなければ null
+        public static string DrawHistory(Rect aRect, PPWaveRunner aRunner, PPWaveGraph aGraph, ref Vector2 aScroll)
         {
             if (Event.current.type == EventType.Repaint)
             {
                 EditorGUI.DrawRect(aRect, PPWaveEditorStyles.FlowBackColor);
                 EditorGUI.DrawRect(new Rect(aRect.x, aRect.y, 1f, aRect.height), PPWaveEditorStyles.BorderColor);
-                EditorGUI.DrawRect(new Rect(aRect.x, aRect.y, aRect.width, 1f), PPWaveEditorStyles.BorderColor);
             }
-            GUI.Label(new Rect(aRect.x + 8f, aRect.y + 4f, aRect.width - 16f, 18f), "履歴(新しい順。押すとその段階を選ぶ)", PPWaveEditorStyles.Section);
+            GUI.Label(new Rect(aRect.x + 8f, aRect.y + 2f, aRect.width - 16f, 18f), "履歴(新しい順。押すとそのノードを選ぶ)", PPWaveEditorStyles.Section);
             var history = aRunner.History;
-            var view = new Rect(aRect.x + 1f, aRect.y + 22f, aRect.width - 2f, aRect.height - 23f);
+            var view = new Rect(aRect.x + 1f, aRect.y + 20f, aRect.width - 2f, aRect.height - 21f);
             var content = new Rect(0f, 0f, view.width - 16f, history.Count * HistoryRowHeight);
             string clicked = null;
             aScroll = GUI.BeginScrollView(view, aScroll, content);
@@ -320,7 +337,7 @@ namespace PPCore
                 var entry = history[history.Count - 1 - i];
                 var rowRect = new Rect(0f, i * HistoryRowHeight, content.width, HistoryRowHeight);
                 if (i % 2 == 1 && Event.current.type == EventType.Repaint) EditorGUI.DrawRect(rowRect, PPWaveEditorStyles.HistoryStripeColor);
-                if (GUI.Button(rowRect, DescribeHistory(aWave, entry), HistoryRow)) clicked = entry.NodeId;
+                if (GUI.Button(rowRect, DescribeHistory(aGraph, entry), HistoryRow)) clicked = entry.NodeId;
             }
             GUI.EndScrollView();
             return clicked;
@@ -328,38 +345,43 @@ namespace PPCore
 
         /* 説明文 */
 
-        // 履歴 1 件の文。「63.2  実行開始  4 繰り返し(1 回目) きっかけ …」の形
-        public static string DescribeHistory(PPWaveDefinition aWave, PPWaveHistoryEntry aEntry)
+        // 履歴 1 件の文。「63.2  出し始め  繰り返し(1 回目) ← 待機 2」の形
+        public static string DescribeHistory(PPWaveGraph aGraph, PPWaveHistoryEntry aEntry)
         {
-            string stage = aWave.GetStageLabel(aEntry.NodeId);
+            string node = aGraph.GetNodeName(aEntry.NodeId);
             string head = $"<color=#{ColorUtility.ToHtmlStringRGB(PPWaveEditorStyles.SubTextColor)}>{aEntry.Time,6:F1}</color>  ";
+            string source = aEntry.OtherNodeId == null ? string.Empty : $" ← {aGraph.GetNodeName(aEntry.OtherNodeId)}";
             switch (aEntry.Kind)
             {
                 case PPWaveHistoryKind.Armed:
-                    string source = aEntry.OtherNodeId == null ? "(バトル開始)" : $"← {aWave.GetStageLabel(aEntry.OtherNodeId)}";
-                    return $"{head}{Colored("待機開始", PPWaveEditorStyles.WaitingColor)}  {stage} {source}";
+                    return $"{head}{Colored("待ち始め", PPWaveEditorStyles.WaitingColor)}  {node}{source}";
+                case PPWaveHistoryKind.WaitFired:
+                    var wait = aGraph.FindNode(aEntry.NodeId) as PPWaveWaitNode;
+                    return $"{head}{Colored("待ち終え", PPWaveEditorStyles.WaitingColor)}  {node} {(wait != null ? DescribeGroup(wait.Conditions, aGraph, aEntry.GroupIndex) : string.Empty)}";
+                case PPWaveHistoryKind.BranchYes:
+                    return $"{head}{Colored("はい", PPWaveEditorStyles.OkColor)}  {node}{source}";
+                case PPWaveHistoryKind.BranchNo:
+                    return $"{head}{Colored("いいえ", PPWaveEditorStyles.ErrorColor)}  {node}{source}";
                 case PPWaveHistoryKind.Started:
-                    var owner = aWave.FindStage(aEntry.NodeId);
-                    string cause = owner != null ? DescribeGroup(aWave, owner, aEntry.GroupIndex) : string.Empty;
-                    return $"{head}{Colored("実行開始", PPWaveEditorStyles.RunningColor)}  {stage}({aEntry.RunNumber} 回目) {cause}";
+                    return $"{head}{Colored("出し始め", PPWaveEditorStyles.RunningColor)}  {node}({aEntry.RunNumber} 回目){source}";
                 case PPWaveHistoryKind.Finished:
-                    return $"{head}{Colored("完了", PPWaveEditorStyles.DoneColor)}  {stage}({aEntry.RunNumber} 回目)";
+                    return $"{head}{Colored("出し終え", PPWaveEditorStyles.DoneColor)}  {node}({aEntry.RunNumber} 回目)";
                 case PPWaveHistoryKind.Wiped:
-                    return $"{head}{Colored("全滅", PPWaveEditorStyles.DoneColor)}  {stage}({aEntry.RunNumber} 回目)";
-                case PPWaveHistoryKind.NextSkipped:
-                    return $"{head}{Colored("進まず", PPWaveEditorStyles.ErrorColor)}  {stage} → {aWave.GetStageLabel(aEntry.OtherNodeId)}(進む条件が成り立たない)";
+                    return $"{head}{Colored("全滅", PPWaveEditorStyles.DoneColor)}  {node}({aEntry.RunNumber} 回目)";
+                case PPWaveHistoryKind.OnceSkipped:
+                    return $"{head}{Colored("出さず", PPWaveEditorStyles.ErrorColor)}  {node}(一度きりを使い終えた){source}";
                 default:
-                    return $"{head}{aEntry.Kind} {stage}";
+                    return $"{head}{aEntry.Kind} {node}";
             }
         }
 
         // 条件の行の今の値の文(成り立ちの印は付けない)
-        public static string DescribeProgress(PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, PPWaveStage aStage, int aIndex, PPWaveConditionProgress aProgress, bool aIsWaiting)
+        public static string DescribeProgress(PPWaveRunner aRunner, PPWaveGraph aGraph, IReadOnlyList<PPWaveStartCondition> aRows, int aIndex, PPWaveConditionProgress aProgress, bool aIsJudged)
         {
-            if (!aProgress.IsValid) return "今: 読めない(Play 中に条件が変わった)";
+            if (!aProgress.IsValid || aIndex < 0 || aIndex >= aRows.Count) return "今: 読めない(Play 中に条件が変わった)";
             if (aProgress.IsUsed) return "今: 使用済み(1 度だけ)";
-            if (!aIsWaiting) return "今: 待機していない(待機を始めると数え始める)";
-            var row = aStage.StartConditions[aIndex];
+            if (!aIsJudged) return "今: 待機していない(待ち始めると数え始める)";
+            var row = aRows[aIndex];
             bool no = row.IsNegated;
             switch (row.Kind)
             {
@@ -367,9 +389,9 @@ namespace PPCore
                     string seconds = PPWaveStartCondition.FormatNumber(row.Seconds);
                     return no ? $"今: {aProgress.Value:F1} 秒({seconds} 秒以内なら成り立つ)" : $"今: {aProgress.Value:F1} / {seconds} 秒";
                 case PPWaveStartKind.StageWiped:
-                    return $"今: {DescribeWipeTarget(aRunner, aWave, row.StageId, aProgress)}";
+                    return $"今: {DescribeWipeTarget(aRunner, aGraph, row.StageId, aProgress)}";
                 case PPWaveStartKind.BaseDamaged:
-                    return $"今: 待機を始めてから {PPWaveStartCondition.GetBaseName(row.Side)}の被弾 {Mathf.RoundToInt(aProgress.Value)} 回";
+                    return $"今: 待ち始めてから {PPWaveStartCondition.GetBaseName(row.Side)}の被弾 {Mathf.RoundToInt(aProgress.Value)} 回";
                 case PPWaveStartKind.BaseHp:
                     string percent = PPWaveStartCondition.FormatNumber(row.Percent);
                     return $"今: {PPWaveStartCondition.GetBaseName(row.Side)} {aProgress.Value:F0}%({percent}% {(no ? "より上" : "以下")}で成り立つ)";
@@ -378,48 +400,47 @@ namespace PPCore
                 case PPWaveStartKind.Elite:
                     return aProgress.Value > 0.5f ? "今: エリート戦" : "今: 通常戦・ボス";
                 case PPWaveStartKind.SpawnedCount:
-                    string origin = row.CountOrigin == PPWaveCountOrigin.Armed ? "待機を始めてから" : "バトル開始から";
+                    string origin = row.CountOrigin == PPWaveCountOrigin.Armed ? "待ち始めてから" : "バトル開始から";
                     return $"今: {PPWaveStartCondition.GetScopeName(row.UnitScope)} {Mathf.RoundToInt(aProgress.Value)} / {row.UnitCount} 体({origin})";
                 default:
                     return "今: —";
             }
         }
 
-        // 全滅の条件の対象の段階の様子
-        private static string DescribeWipeTarget(PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, string aTargetId, PPWaveConditionProgress aProgress)
+        // 全滅の条件の対象のスポーンの様子
+        private static string DescribeWipeTarget(PPWaveRunner aRunner, PPWaveGraph aGraph, string aTargetId, PPWaveConditionProgress aProgress)
         {
-            string name = aWave.GetStageLabel(aTargetId);
+            string name = aGraph.GetNodeName(aTargetId);
             var run = aRunner.GetLatestRun(aTargetId);
-            if (run.Number == 0) return $"{name} はまだ始まっていない";
+            if (run.Number == 0) return $"{name} はまだ出し始めていない";
             if (run.IsWiped) return aProgress.IsSeenWipe ? $"{name} の {run.Number} 回目の全滅は使った(次の全滅を待つ)" : $"{name} は全滅({run.Number} 回目)";
-            return run.IsFinished ? $"{name} は完了済み(残り {run.AliveCount} 体)" : $"{name} は実行中(残り {run.AliveCount} 体)";
+            return run.IsFinished ? $"{name} は出し終えた(残り {run.AliveCount} 体)" : $"{name} は実行中(残り {run.AliveCount} 体)";
         }
 
-        // 最後に待機を始めたきっかけ(行き先にした段階か、バトル開始)
-        private static string DescribeArmSource(PPWaveLegacyRunner aRunner, PPWaveDefinition aWave, string aStageId)
+        // 最後にたどり着いたきっかけ(線の元のノード)
+        private static string DescribeReachSource(PPWaveRunner aRunner, PPWaveGraph aGraph, string aNodeId)
         {
             var history = aRunner.History;
             for (int i = history.Count - 1; i >= 0; i--)
             {
                 var entry = history[i];
-                if (entry.Kind != PPWaveHistoryKind.Armed || entry.NodeId != aStageId) continue;
-                return entry.OtherNodeId == null ? "バトル開始から" : $"「{aWave.GetStageLabel(entry.OtherNodeId)}」が行き先にした";
+                if (entry.Kind != PPWaveHistoryKind.Armed || entry.NodeId != aNodeId) continue;
+                return entry.OtherNodeId == null ? "きっかけ不明" : $"「{aGraph.GetNodeName(entry.OtherNodeId)}」から";
             }
             return "きっかけは履歴の外";
         }
 
-        // 始まったきっかけの組の文。組が 2 つ以上なら「組 N: 」を付ける
-        private static string DescribeGroup(PPWaveDefinition aWave, PPWaveStage aStage, int aGroupIndex)
+        // 進んだきっかけの組の文。組が 2 つ以上なら「組 N: 」を付ける
+        private static string DescribeGroup(IReadOnlyList<PPWaveStartCondition> aRows, PPWaveGraph aGraph, int aGroupIndex)
         {
             if (aGroupIndex < 0) return "条件なし";
-            var rows = aStage.StartConditions;
-            int start = PPWaveConditionGroups.GetGroupStart(rows, aGroupIndex);
+            int start = PPWaveConditionGroups.GetGroupStart(aRows, aGroupIndex);
             if (start < 0) return $"組 {aGroupIndex + 1}";
-            string text = PPWaveConditionGroups.DescribeGroup(aWave, aStage, start, PPWaveConditionGroups.GetGroupEnd(rows, start), true);
-            return PPWaveConditionGroups.CountGroups(rows) > 1 ? $"組 {aGroupIndex + 1}: {text}" : text;
+            string text = PPWaveConditionGroups.DescribeGroup(aRows, aGraph, start, PPWaveConditionGroups.GetGroupEnd(aRows, start), true);
+            return PPWaveConditionGroups.CountGroups(aRows) > 1 ? $"組 {aGroupIndex + 1}: {text}" : text;
         }
 
-        private static string BuildBarFirstLine(PPBattleRunner aBattleRunner, PPWaveLegacyRunner aRunner)
+        private static string BuildBarFirstLine(PPBattleRunner aBattleRunner)
         {
             var manager = aBattleRunner.BattleManager;
             var clock = manager.Context.Clock;
@@ -433,7 +454,7 @@ namespace PPCore
             return $"<b>▶ Play 中(表示だけ)</b>  {aBattleRunner.Battle.name}・{source}・時刻 {time} 秒{(clock.IsPaused ? "(止まっている)" : string.Empty)}・決着: {DescribeResult(manager)}";
         }
 
-        private static string BuildBarSecondLine(PPBattleRunner aBattleRunner, PPWaveLegacyRunner aRunner)
+        private static string BuildBarSecondLine(PPBattleRunner aBattleRunner, PPWaveRunner aRunner)
         {
             var field = aBattleRunner.BattleManager.Context.Field;
             var sb = sBuilder.Clear();
@@ -481,7 +502,7 @@ namespace PPCore
         /* ヘルパー */
 
         // 1 回で出す予定の数。無限の行があれば ∞
-        private static string GetPlannedText(PPWaveStage aStage) => aStage.IsInfinite ? "∞" : aStage.FiniteEnemyCount.ToString();
+        private static string GetPlannedText(PPWaveSpawnNode aSpawn) => aSpawn.IsInfinite ? "∞" : aSpawn.FiniteEnemyCount.ToString();
 
         private static string Colored(string aText, Color aColor) => $"<color=#{ColorUtility.ToHtmlStringRGB(aColor)}>{aText}</color>";
     }

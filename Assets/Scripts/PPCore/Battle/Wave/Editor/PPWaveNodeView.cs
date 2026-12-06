@@ -3,7 +3,7 @@
  * @file PPWaveNodeView.cs
  * @author hqrse
  * @date 2026/12/07
- * @brief ウェーブのノード図の 1 ノードの見た目(種類ごとの色・入口と出口・中身の要約・ユニットの色の点・一度きりの印・誤りの枠)
+ * @brief ウェーブのノード図の 1 ノードの見た目(種類ごとの色・入口と出口・中身の要約・ユニットの色の点・一度きりの印・誤りの枠・Play 中の状態・使わない流れの薄さ)
  * =====================================*/
 
 using System.Collections.Generic;
@@ -23,6 +23,8 @@ namespace PPCore
         private const float MaxWidth = 260f;
         private const float ProblemBorderWidth = 2f;
         private const float DotSize = 9f;
+        // 使わない流れ・使い終えた一度きりのノードの不透明度
+        private const float DimmedOpacity = 0.35f;
         private static readonly Color StartColor = new(0.2f, 0.42f, 0.25f);
         private static readonly Color BranchColor = new(0.4f, 0.26f, 0.55f);
         private static readonly Color WaitColor = new(0.55f, 0.4f, 0.12f);
@@ -35,6 +37,7 @@ namespace PPCore
         private readonly Label mSummaryLabel;
         private readonly VisualElement mDots;
         private readonly Label mOnceLabel;
+        private readonly Label mRuntimeLabel;
 
         /* プロパティ */
 
@@ -42,8 +45,6 @@ namespace PPCore
         public PPWaveNodeKind Kind { get; }
         // 入口のポート。開始なら null
         public Port InputPort { get; }
-        // 実行中の様子を重ねるための場所。Play 中でなければ空
-        public VisualElement OverlayContainer { get; }
         // ノード図の上の位置。GetPosition() は配置の計算が済むまで古い値を返すため、置いた位置そのものを読む
         public Vector2 Position => new(style.left.value.value, style.top.value.value);
 
@@ -76,8 +77,8 @@ namespace PPCore
             extensionContainer.Add(mDots);
             mSummaryLabel = new Label { style = { whiteSpace = WhiteSpace.Normal, paddingLeft = 6, paddingRight = 6, paddingTop = 3, paddingBottom = 4, fontSize = 11 } };
             extensionContainer.Add(mSummaryLabel);
-            OverlayContainer = new VisualElement();
-            extensionContainer.Add(OverlayContainer);
+            mRuntimeLabel = new Label { style = { unityFontStyleAndWeight = FontStyle.Bold, paddingLeft = 6, paddingRight = 6, paddingBottom = 4, fontSize = 12, display = DisplayStyle.None } };
+            extensionContainer.Add(mRuntimeLabel);
 
             SetPosition(new Rect(aNode.Position, Vector2.zero));
             expanded = true;
@@ -136,6 +137,19 @@ namespace PPCore
             mainContainer.style.borderBottomColor = color;
             tooltip = hasProblem ? string.Join("\n", aMessages) : string.Empty;
         }
+
+        // Play 中の状態の短い言葉と色、ノードの塗り。言葉が空なら状態を外す
+        public void SetRuntime(string aText, Color aTextColor, Color? aFillColor)
+        {
+            bool hasText = !string.IsNullOrEmpty(aText);
+            mRuntimeLabel.text = aText ?? string.Empty;
+            mRuntimeLabel.style.color = aTextColor;
+            mRuntimeLabel.style.display = hasText ? DisplayStyle.Flex : DisplayStyle.None;
+            extensionContainer.style.backgroundColor = aFillColor.HasValue ? new StyleColor(aFillColor.Value) : new StyleColor(StyleKeyword.Null);
+        }
+
+        // 使わない流れ・使い終えた一度きりのノードを薄くする
+        public void SetDimmed(bool aIsDimmed) => style.opacity = aIsDimmed ? DimmedOpacity : 1f;
 
         /* 説明文 */
 

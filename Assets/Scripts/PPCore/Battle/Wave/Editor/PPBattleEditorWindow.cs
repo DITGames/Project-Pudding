@@ -3,7 +3,7 @@
  * @file PPBattleEditorWindow.cs
  * @author hqrse
  * @date 2026/11/25
- * @brief バトル定義(拠点・道の長さ・ウェーブ)と全バトル共通の味方拠点を編集するウィンドウ。ウェーブはノード図(開始・分岐・待機・スポーンと線)と右の欄で編集し、テストの帯から S_Battle を始める。Play 中は表示だけ
+ * @brief バトル定義(拠点・道の長さ・ウェーブ)と全バトル共通の味方拠点を編集するウィンドウ。ウェーブはノード図(開始・分岐・待機・スポーンと線)と右の欄で編集し、テストの帯から S_Battle を始める。テストの深さ・エリートで使わない流れは薄く出す。Play 中は表示だけで、ウェーブの実行中の様子を重ねる
  * =====================================*/
 
 using System;
@@ -14,7 +14,7 @@ using UnityEngine.UIElements;
 
 namespace PPCore
 {
-    // バトルエディタ。上の帯(目安と誤り・バトル設定・テスト)・中央のノード図・右の欄(選んだノードの中身/テストの設定)・下の誤りの一覧を並べる
+    // バトルエディタ。上の帯(目安と誤り・バトル設定・テスト)・中央のノード図・右の欄(選んだノードの中身/テストの設定)・下の誤りの一覧を並べ、Play 中はバトルの帯と履歴を足す
     // 帯と欄は毎回バトル定義から描き直し、ノード図はバトル定義の変更(Undo やウィンドウの外での変更)を見つけたら合わせ直す
     public class PPBattleEditorWindow : EditorWindow
     {
@@ -34,6 +34,8 @@ namespace PPCore
         private const string LegacyLastTargetKey = "PPCore.WaveEditor.LastTargetGuid";
         private const float RightPanelWidth = 420f;
         private const float ProblemListHeight = 80f;
+        // Play 中は下の段に履歴も並べるため高くする
+        private const float BottomHeightPlaying = 150f;
         // バトル設定の帯の、行の見出しの幅
         private const float SettingsLabelWidth = 76f;
         private static readonly Vector2 MinWindowSize = new(900f, 560f);
@@ -52,6 +54,18 @@ namespace PPCore
         [SerializeField] private string mSelectedNodeId;
         [SerializeField] private bool mShowsProblems = true;
         [SerializeField] private RightTab mRightTab;
+        // Play 中、スポーンが出し始めるたびにそのスポーンを選ぶか
+        [SerializeField] private bool mFollowsStarted;
+        // Play 中の戦っているバトルへのつなぎ。ドメインを読み直したら探し直す
+        private readonly PPWaveRuntimeLink mRuntime = new();
+        // 最後に見た「出し始め」の履歴のスポーンと回。出し始めたスポーンを追うときに、新しい出し始めを見分ける
+        private string mLastStartedNodeId;
+        private int mLastStartedRun;
+        // 最後に薄さを決めたときの深さとエリート戦。テストの設定が変わったら決め直す
+        private int mDimmedDepth = -1;
+        private bool mDimmedIsElite;
+        // Play 中の様子をノード図に重ねているか
+        private bool mIsShowingRuntime;
         private SerializedObject mSerializedObject;
         // 全バトル共通の設定(PPRuntimeSettings)。アセットが見つからなければ null
         private SerializedObject mSettingsObject;
@@ -63,6 +77,7 @@ namespace PPCore
         private readonly List<PPWaveProblem> mProblems = new();
         private Vector2 mPanelScroll;
         private Vector2 mProblemScroll;
+        private Vector2 mHistoryScroll;
         private int mLastDirtyCount = -1;
         // ノード図を合わせ直す予約があるか
         private bool mIsSyncScheduled;
@@ -79,6 +94,10 @@ namespace PPCore
         public bool IsGraphEditable => IsEditable && mTarget.Wave.UsesGraph;
         public string SelectedNodeId => mSelectedNodeId;
         public PPWaveGraphView GraphView => mGraphView;
+        // Play 中に対象のバトル定義を戦っているときの、ウェーブの進行。それ以外は null
+        public PPWaveRunner LiveRunner => mRuntime.IsShowing(mTarget) ? mRuntime.Runner : null;
+        // 目安と薄さに使う深さとエリート戦。Play 中に対象を戦っていればその値、それ以外はテストの設定
+        public PPWaveBattleTraits CurrentTraits => LiveRunner?.Traits ?? PPBattleTestGUI.Traits;
         // 最後に点検したときの誤り
         public IReadOnlyList<PPWaveProblem> Problems => mProblems;
 
@@ -142,9 +161,14 @@ namespace PPCore
             if (mGraphView != null && mGraphView.IsEditable != IsGraphEditable) mGraphView.SetEditable(IsGraphEditable);
             if (EditorApplication.isPlaying)
             {
+                UpdateRuntime();
+                UpdateGraphRuntime();
                 RepaintAll();
                 return;
             }
+            if (mIsShowingRuntime) UpdateGraphRuntime();
+            var traits = CurrentTraits;
+            if (traits.Depth != mDimmedDepth || traits.IsElite != mDimmedIsElite) UpdateDimming();
             var settings = mSettingsObject?.targetObject;
             int dirtyCount = (mTarget != null ? EditorUtility.GetDirtyCount(mTarget) : -1) * 31 + (settings != null ? EditorUtility.GetDirtyCount(settings) : -1);
             if (dirtyCount == mLastDirtyCount) return;
@@ -181,6 +205,74 @@ namespace PPCore
                 aAction();
                 RepaintAll();
             };
+        }
+
+        // Play 中の戦っているバトルを探してつなぐ。新しいバトルにつないだら対象をそのバトル定義へ切り替え、出し始めたスポーンを追う
+        private void UpdateRuntime()
+        {
+            if (mRuntime.Refresh())
+            {
+                var battle = mRuntime.BattleRunner.Battle;
+                if (battle != null && battle != mTarget) SetTarget(battle);
+                // つなぐ前の出し始めは追わない
+                FindLatestStarted(mRuntime.Runner, out mLastStartedNodeId, out mLastStartedRun);
+            }
+            var runner = LiveRunner;
+            if (runner == null || !FindLatestStarted(runner, out string nodeId, out int run)) return;
+            if (nodeId == mLastStartedNodeId && run == mLastStartedRun) return;
+            mLastStartedNodeId = nodeId;
+            mLastStartedRun = run;
+            // Play 中は欄を編集できず入力中の値が無いため、閉じるのを待たずに選ぶ
+            if (mFollowsStarted) SelectNode(nodeId);
+        }
+
+        // 履歴の最新の「出し始め」のスポーンと回。無ければ false
+        private static bool FindLatestStarted(PPWaveRunner aRunner, out string aNodeId, out int aRun)
+        {
+            var history = aRunner.History;
+            for (int i = history.Count - 1; i >= 0; i--)
+            {
+                if (history[i].Kind != PPWaveHistoryKind.Started) continue;
+                aNodeId = history[i].NodeId;
+                aRun = history[i].RunNumber;
+                return true;
+            }
+            aNodeId = null;
+            aRun = 0;
+            return false;
+        }
+
+        // ノード図の各ノードに、Play 中の状態の色と短い言葉を重ねる。対象を戦っていなければ外す
+        private void UpdateGraphRuntime()
+        {
+            if (mGraphView == null || mTarget == null) return;
+            var runner = LiveRunner;
+            var graph = mTarget.Wave.Graph;
+            var used = new List<string>();
+            foreach (var pair in mGraphView.NodeViews)
+            {
+                var node = graph.FindNode(pair.Key);
+                if (runner == null || node == null)
+                {
+                    pair.Value.SetRuntime(null, Color.clear, null);
+                    continue;
+                }
+                var state = PPWaveRuntimeGUI.GetRunState(runner, pair.Key);
+                if (state == PPWaveNodeRunState.Used) used.Add(pair.Key);
+                pair.Value.SetRuntime(PPWaveRuntimeGUI.GetShortStatus(runner, node), PPWaveRuntimeGUI.GetStateColor(state), PPWaveRuntimeGUI.GetFillColor(state));
+            }
+            mIsShowingRuntime = runner != null;
+            UpdateDimming(used);
+        }
+
+        // 今の深さ・エリート戦で開始からたどり着かないノードと線を薄くする。段階の形のままなら薄くしない
+        private void UpdateDimming(IEnumerable<string> aUsedNodes = null)
+        {
+            if (mGraphView == null || mTarget == null) return;
+            var traits = CurrentTraits;
+            mDimmedDepth = traits.Depth;
+            mDimmedIsElite = traits.IsElite;
+            mGraphView.SetReachable(mTarget.Wave.UsesGraph ? mTarget.Wave.Graph.CollectReachable(traits) : null, aUsedNodes);
         }
 
         // 識別子のノードを選び、右の欄に出す。aIsFramed ならノード図の中央へ寄せる
@@ -367,7 +459,8 @@ namespace PPCore
             }
             DrawBattleSettings();
             PPBattleTestGUI.DrawBar(mTarget, mRightTab == RightTab.Test, () => RunAfterCommit(() => mRightTab = mRightTab == RightTab.Test ? RightTab.Node : RightTab.Test));
-            if (!IsEditable) EditorGUILayout.HelpBox("Play 中は編集できません(表示だけです)。Play を止めると編集できます", MessageType.Info);
+            if (EditorApplication.isPlaying) PPWaveRuntimeGUI.DrawBattleBar(this, mRuntime);
+            else if (!IsEditable) EditorGUILayout.HelpBox("Play 中は編集できません(表示だけです)。Play を止めると編集できます", MessageType.Info);
             else if (!mTarget.Wave.UsesGraph) EditorGUILayout.HelpBox("このウェーブは段階の形のままです。メニューの「ウェーブを段階からノード形式へ変換(一時)」で変換すると編集できます", MessageType.Warning);
             ApplyEdits();
         }
@@ -379,6 +472,11 @@ namespace PPCore
                 GUILayout.Label("対象", GUILayout.Width(30f));
                 var target = (PPBattleDefinition)EditorGUILayout.ObjectField(mTarget, typeof(PPBattleDefinition), false, GUILayout.Width(260f));
                 if (target != mTarget) RunAfterCommit(() => SetTarget(target));
+                // Play していないときも描いて、帯のコントロールの数を変えない
+                using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying))
+                {
+                    mFollowsStarted = GUILayout.Toggle(mFollowsStarted, new GUIContent("出し始めたノードを追う", "Play 中、スポーンが出し始めるたびにそのノードを選びます"), GUILayout.Width(150f));
+                }
                 GUILayout.FlexibleSpace();
                 if (mTarget == null) return;
 
@@ -393,9 +491,16 @@ namespace PPCore
                 GUILayout.Space(8f);
 
                 var wave = mTarget.Wave;
-                DrawPill($"敵 {wave.CountFiniteEnemies()} 体", "開始からたどれる各スポーンを 1 回ずつ出したときの敵の数(数が無限の行は数えない)", PPWaveEditorStyles.TextColor);
-                DrawPill($"所要 約 {Mathf.RoundToInt(wave.EstimateLength())} 秒", "時間の条件だけで進んだとして、開始からたどれる各スポーンを最初に 1 度出し終えるまでの秒数(ほかの条件でしか進まない流れは数えない)", PPWaveEditorStyles.TextColor);
-                DrawPill(wave.HasInfinite() ? "無限 あり" : "無限 なし", "数が 0(無限)の敵を出すスポーンがあるか", PPWaveEditorStyles.TextColor);
+                var graph = wave.Graph;
+                var traits = CurrentTraits;
+                bool usesGraph = wave.UsesGraph;
+                string traitsText = $"層の深さ {traits.Depth}・{(traits.IsElite ? "エリート戦" : "通常戦・ボス")}({(LiveRunner != null ? "戦っているバトル" : "テストの設定")})";
+                int enemies = usesGraph ? graph.CountFiniteEnemies(traits) : wave.CountFiniteEnemies();
+                float length = usesGraph ? graph.EstimateLength(traits) : wave.EstimateLength();
+                bool hasInfinite = usesGraph ? graph.HasInfinite(traits) : wave.HasInfinite();
+                DrawPill($"敵 {enemies} 体", $"{traitsText}で開始からたどれる各スポーンを 1 回ずつ出したときの敵の数(数が無限の行は数えない)", PPWaveEditorStyles.TextColor);
+                DrawPill($"所要 約 {Mathf.RoundToInt(length)} 秒", $"{traitsText}で、時間の条件だけで進んだとして、開始からたどれる各スポーンを最初に 1 度出し終えるまでの秒数(ほかの条件でしか進まない流れは数えない)", PPWaveEditorStyles.TextColor);
+                DrawPill(hasInfinite ? "無限 あり" : "無限 なし", $"{traitsText}で、数が 0(無限)の敵を出すスポーンにたどり着くか", PPWaveEditorStyles.TextColor);
                 DrawPill(PPBattleDefinitionEditor.DescribeDifficultyRange(mTarget), PPBattleDefinitionEditor.DescribeDifficultyTable(mTarget), PPWaveEditorStyles.TextColor);
                 bool hasProblem = mProblems.Count > 0;
                 if (DrawPill(hasProblem ? $"! 誤り {mProblems.Count}" : "✓ 誤り 0", "押すと誤りの一覧を出し入れします", hasProblem ? PPWaveEditorStyles.ErrorColor : PPWaveEditorStyles.OkColor)) RunAfterCommit(() => mShowsProblems = !mShowsProblems);
@@ -487,17 +592,41 @@ namespace PPCore
             ApplyEdits();
         }
 
-        // 下の誤りの一覧。押すとそのノードを選んで中央へ寄せる
+        // 下の段。誤りの一覧(押すとそのノードを選んで中央へ寄せる)と、Play 中は右に履歴(押すとそのノードを選ぶ)
         private void DrawProblems()
         {
-            if (!BeginDraw() || !mShowsProblems || mProblems.Count == 0) return;
-            mProblemScroll = EditorGUILayout.BeginScrollView(mProblemScroll, GUILayout.MaxHeight(ProblemListHeight));
+            if (!BeginDraw()) return;
+            var runner = LiveRunner;
+            if (runner == null)
+            {
+                if (mShowsProblems && mProblems.Count > 0)
+                {
+                    mProblemScroll = EditorGUILayout.BeginScrollView(mProblemScroll, GUILayout.MaxHeight(ProblemListHeight));
+                    DrawProblemRows();
+                    EditorGUILayout.EndScrollView();
+                }
+                return;
+            }
+
+            var rect = GUILayoutUtility.GetRect(0f, BottomHeightPlaying, GUILayout.ExpandWidth(true));
+            float historyWidth = Mathf.Min(PPWaveRuntimeGUI.HistoryWidth, rect.width * 0.6f);
+            var problemRect = new Rect(rect.x, rect.y, rect.width - historyWidth, rect.height);
+            GUILayout.BeginArea(problemRect);
+            mProblemScroll = EditorGUILayout.BeginScrollView(mProblemScroll);
+            if (mShowsProblems) DrawProblemRows();
+            EditorGUILayout.EndScrollView();
+            GUILayout.EndArea();
+            string clicked = PPWaveRuntimeGUI.DrawHistory(new Rect(problemRect.xMax, rect.y, historyWidth, rect.height), runner, mTarget.Wave.Graph, ref mHistoryScroll);
+            if (clicked != null) RunAfterCommit(() => SelectNode(clicked, true));
+        }
+
+        private void DrawProblemRows()
+        {
             foreach (var problem in mProblems)
             {
                 string id = problem.StageId;
                 if (GUILayout.Button(problem.Message, PPWaveEditorStyles.ProblemRow) && !string.IsNullOrEmpty(id)) RunAfterCommit(() => SelectNode(id, true));
             }
-            EditorGUILayout.EndScrollView();
         }
 
         // 描く前に、バトル定義と設定の最新の値を読む。対象が無ければ false
@@ -527,6 +656,7 @@ namespace PPCore
             mGraphView = new PPWaveGraphView(mSerializedObject, mTarget) { style = { flexGrow = 1 } };
             mGraphView.SetEditable(IsGraphEditable);
             mGraphView.SetProblems(mProblems);
+            UpdateDimming();
             mGraphView.OnNodeSelected += HandleNodeSelected;
             mGraphView.OnEdited += HandleGraphEdited;
             mGraphHost.Add(mGraphView);
@@ -542,6 +672,8 @@ namespace PPCore
             if (mGraphView.IsInSync()) mGraphView.RefreshAllNodes();
             else mGraphView.Rebuild();
             mGraphView.SetProblems(mProblems);
+            if (LiveRunner != null) UpdateGraphRuntime();
+            else UpdateDimming();
         }
 
         // 描画の途中ではノード図を変えられないため、次の更新で合わせ直す
@@ -582,8 +714,14 @@ namespace PPCore
             RepaintAll();
         }
 
+        // Play を止めたら、戦っていたバトルへのつなぎと、ノード図に重ねた様子を外す(止めてもドメインは読み直さないため)
         private void HandlePlayModeChanged(PlayModeStateChange aState)
         {
+            if (aState == PlayModeStateChange.ExitingPlayMode || aState == PlayModeStateChange.EnteredEditMode)
+            {
+                mRuntime.Clear();
+                UpdateGraphRuntime();
+            }
             mGraphView?.SetEditable(IsGraphEditable);
             RepaintAll();
         }

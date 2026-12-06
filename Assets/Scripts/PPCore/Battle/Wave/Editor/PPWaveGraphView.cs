@@ -3,7 +3,7 @@
  * @file PPWaveGraphView.cs
  * @author hqrse
  * @date 2026/12/07
- * @brief バトル定義のウェーブをノード図で表示し、ノードの追加・削除・移動・複製と線の編集をバトル定義へ書き込む
+ * @brief バトル定義のウェーブをノード図で表示し、ノードの追加・削除・移動・複製と線の編集をバトル定義へ書き込む。使わない流れを薄くする
  * =====================================*/
 
 using System;
@@ -22,6 +22,7 @@ namespace PPCore
         /* 定数 */
 
         private const float PositionEpsilon = 0.01f;
+        private const float DimmedEdgeOpacity = 0.25f;
         // コピーした内容の頭に付ける印。同じバトル定義の中でだけ貼り付ける
         private const string ClipboardPrefix = "PPWaveNodes:";
         private static readonly Vector2 DuplicateOffset = new(40f, 40f);
@@ -37,6 +38,10 @@ namespace PPCore
         private string mNotifiedNodeId;
         // Space のメニューの位置に使う、最後のポインタの位置(パネルの座標)
         private Vector2 mLastMousePosition;
+        // 開始からたどり着くノード。null なら全部を濃く出す
+        private HashSet<string> mReachable;
+        // Play 中に薄くする、一度きりを使い終えたノード
+        private readonly HashSet<string> mUsedNodes = new();
         // 1 回の入力の間の書き込みを 1 回の Undo にまとめるための、開いている Undo のグループ。無ければ -1
         private int mUndoGroup = -1;
 
@@ -119,6 +124,7 @@ namespace PPCore
                 AddElement(edge);
             }
             RefreshAllNodes();
+            ApplyDimming();
 
             foreach (string id in selectedIds)
             {
@@ -150,6 +156,16 @@ namespace PPCore
                 messages.Add(problem.Message);
             }
             foreach (var pair in mNodeViews) pair.Value.SetProblems(messagesByNode.GetValueOrDefault(pair.Key));
+        }
+
+        // 開始からたどり着くノードを受け取り、それ以外のノードと、その端につながる線を薄くする。null なら全部を濃く出す
+        // aUsedNodes(Play 中に一度きりを使い終えたノード)も薄くする。後から足した線にも合わせるため、毎回すべてに当て直す
+        public void SetReachable(HashSet<string> aReachable, IEnumerable<string> aUsedNodes = null)
+        {
+            mReachable = aReachable != null ? new HashSet<string>(aReachable) : null;
+            mUsedNodes.Clear();
+            if (aUsedNodes != null) mUsedNodes.UnionWith(aUsedNodes);
+            ApplyDimming();
         }
 
         // 識別子のノードを選ぶ。aIsFramed なら画面の中央へ寄せる
@@ -279,6 +295,9 @@ namespace PPCore
         }
 
         /* 問い合わせ */
+
+        // 薄く出しているノードか
+        public bool IsDimmed(string aId) => (mReachable != null && !mReachable.Contains(aId)) || mUsedNodes.Contains(aId);
 
         // ノード図が、バトル定義の今のノード(種類と位置)と線に合っているか
         public bool IsInSync()
@@ -513,6 +532,17 @@ namespace PPCore
                 if (!string.IsNullOrEmpty(node.Id) && ids.Add(node.Id)) result.Add(node);
             }
             return result;
+        }
+
+        // たどり着かないノードと、たどり着かないノードにつながる線を薄くする
+        private void ApplyDimming()
+        {
+            foreach (var pair in mNodeViews) pair.Value.SetDimmed(IsDimmed(pair.Key));
+            foreach (var edge in edges.ToList())
+            {
+                bool isDimmed = TryGetEdgeEnds(edge, out string fromId, out _, out string toId) && (IsDimmed(fromId) || IsDimmed(toId));
+                edge.style.opacity = isDimmed ? DimmedEdgeOpacity : 1f;
+            }
         }
 
         // 編集できるかに合わせて、ノードを動かす・消す・写す能力を付け外しする。開始は消せない・写せない

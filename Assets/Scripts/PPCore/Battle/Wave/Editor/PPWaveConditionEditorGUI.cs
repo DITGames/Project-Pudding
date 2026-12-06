@@ -3,7 +3,7 @@
  * @file PPWaveConditionEditorGUI.cs
  * @author hqrse
  * @date 2026/11/29
- * @brief バトルエディタの、待機・分岐ノードの条件の欄(全体の文・かつ でつないだ組の枠・または の区切り・条件の行)
+ * @brief バトルエディタの、待機・分岐ノードの条件の欄(全体の文・かつ でつないだ組の枠・または の区切り・条件の行。Play 中は組の成り立ちと行の今の値)
  * =====================================*/
 
 using System.Collections.Generic;
@@ -49,36 +49,49 @@ namespace PPCore
             {
                 int end = GetGroupEnd(aProperty, start);
                 if (group > 0) GUILayout.Label("または", PPWaveEditorStyles.OrLabel);
-                DrawGroup(aWindow, aGraph, isBranch, aProperty, start, end, group);
+                DrawGroup(aWindow, aGraph, aNode, aRows, aProperty, start, end, group);
                 start = end;
             }
             DrawAddMenu(aWindow, isBranch, new GUIContent(aProperty.arraySize == 0 ? "+ 条件" : "+ または(組を足す)", "新しい組を足します。組どうしは、どれか 1 つを満たせば成り立ちます"), -1, 150f);
         }
 
         // 組 1 つ。見出し(組の番号・組を消す)・行・「+ かつ」
-        private static void DrawGroup(PPBattleEditorWindow aWindow, PPWaveGraph aGraph, bool aIsBranch, SerializedProperty aRows, int aStart, int aEnd, int aGroup)
+        private static void DrawGroup(PPBattleEditorWindow aWindow, PPWaveGraph aGraph, PPWaveNode aNode, IReadOnlyList<PPWaveStartCondition> aRowValues, SerializedProperty aRows, int aStart, int aEnd, int aGroup)
         {
+            bool isBranch = aNode.Kind == PPWaveNodeKind.Branch;
+            var runner = aWindow.LiveRunner;
             using (new EditorGUILayout.VerticalScope(PPWaveEditorStyles.GroupBox))
             {
                 using (new EditorGUILayout.HorizontalScope())
                 {
                     GUILayout.Label($"組 {aGroup + 1}", PPWaveEditorStyles.SubLabel, GUILayout.ExpandWidth(false));
+                    if (runner != null) PPWaveRuntimeGUI.DrawGroupStatus(runner, aNode, aStart, aEnd, aGroup);
                     GUILayout.FlexibleSpace();
                     if (GUILayout.Button(new GUIContent("組を消す ×", "この組の条件をまとめて消す"), EditorStyles.miniButton, GUILayout.Width(72f))) aWindow.RunAfterCommit(() => aWindow.RemoveConditionGroup(aGroup));
                 }
                 for (int i = aStart; i < aEnd; i++)
                 {
                     if (i > aStart) GUILayout.Label("かつ", PPWaveEditorStyles.AndLabel);
-                    DrawCondition(aWindow, aGraph, aIsBranch, aRows.GetArrayElementAtIndex(i), i);
+                    DrawCondition(aWindow, aGraph, aNode, aRowValues, aRows.GetArrayElementAtIndex(i), i);
                 }
-                DrawAddMenu(aWindow, aIsBranch, new GUIContent("+ かつ", "この組に条件を足します。組の中の条件は、すべて満たしたときに成り立ちます"), aGroup, 64f);
+                DrawAddMenu(aWindow, isBranch, new GUIContent("+ かつ", "この組に条件を足します。組の中の条件は、すべて満たしたときに成り立ちます"), aGroup, 64f);
             }
         }
 
         // 条件 1 行。否定・種類・種類ごとの欄・(待機なら)1 度だけ・消すボタン。否定のときは、行の言葉を否定の言い方にする
-        private static void DrawCondition(PPBattleEditorWindow aWindow, PPWaveGraph aGraph, bool aIsBranch, SerializedProperty aCondition, int aIndex)
+        // Play 中は、枠の中の 2 行目に今の値を出す(文字だけで、欄の数は変えない)
+        private static void DrawCondition(PPBattleEditorWindow aWindow, PPWaveGraph aGraph, PPWaveNode aNode, IReadOnlyList<PPWaveStartCondition> aRowValues, SerializedProperty aCondition, int aIndex)
         {
             using (new EditorGUILayout.VerticalScope(PPWaveEditorStyles.RowBox))
+            {
+                DrawConditionFields(aWindow, aGraph, aNode.Kind == PPWaveNodeKind.Branch, aCondition, aIndex);
+                var runner = aWindow.LiveRunner;
+                if (runner != null) PPWaveRuntimeGUI.DrawConditionProgress(runner, aGraph, aNode, aRowValues, aIndex);
+            }
+        }
+
+        private static void DrawConditionFields(PPBattleEditorWindow aWindow, PPWaveGraph aGraph, bool aIsBranch, SerializedProperty aCondition, int aIndex)
+        {
             using (new EditorGUILayout.HorizontalScope())
             {
                 var negated = aCondition.FindPropertyRelative("mIsNegated");
