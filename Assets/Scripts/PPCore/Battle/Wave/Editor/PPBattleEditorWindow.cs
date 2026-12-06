@@ -3,7 +3,7 @@
  * @file PPBattleEditorWindow.cs
  * @author hqrse
  * @date 2026/11/25
- * @brief バトル定義(拠点・道の長さ・ウェーブ)と全バトル共通の味方拠点を編集するウィンドウ。ウェーブは段階の一覧・出す敵の表・見るだけの流れの図で編集する。Play 中は表示だけで、ウェーブの実行中の様子を重ねる
+ * @brief バトル定義(拠点・道の長さ・ウェーブ)と全バトル共通の味方拠点を編集するウィンドウ。ウェーブは段階の一覧・出す敵の表・見るだけの流れの図で編集し、テストの帯から S_Battle を始める。Play 中は表示だけで、ウェーブの実行中の様子を重ねる
  * =====================================*/
 
 using System;
@@ -52,6 +52,8 @@ namespace PPCore
         [SerializeField] private bool mShowsProblems = true;
         // Play 中、段階が始まるたびにその段階を選ぶか
         [SerializeField] private bool mFollowsStarted;
+        // 右にテストの設定の欄を出すか
+        [SerializeField] private bool mShowsTestPanel;
         // Play 中の戦っているバトルへのつなぎ。ドメインを読み直したら探し直す
         private readonly PPWaveRuntimeLink mRuntime = new();
         // 最後に見た「始まり」の履歴の段階と回。始まった段階を追うときに、新しい始まりを見分ける
@@ -149,6 +151,7 @@ namespace PPCore
             if (Event.current.type == EventType.Layout) RefreshProblems();
 
             DrawBattleSettings();
+            PPBattleTestGUI.DrawBar(mTarget, mShowsTestPanel, () => RunAfterCommit(() => mShowsTestPanel = !mShowsTestPanel));
 
             if (EditorApplication.isPlaying) PPWaveRuntimeGUI.DrawBattleBar(this, mRuntime);
             else if (!IsEditable) EditorGUILayout.HelpBox("Play 中は編集できません(表示だけです)。Play を止めると編集できます", MessageType.Info);
@@ -159,6 +162,7 @@ namespace PPCore
             {
                 DrawStageList(stages);
                 DrawCenter(stages);
+                if (mShowsTestPanel) DrawTestPanel();
             }
             DrawProblems();
             DrawFlow();
@@ -651,6 +655,15 @@ namespace PPCore
                     }
                 }
                 EditorGUILayout.EndScrollView();
+            }
+        }
+
+        // 右のテストの設定の欄(味方・シーン・道の目盛り)
+        private void DrawTestPanel()
+        {
+            using (new EditorGUILayout.VerticalScope(PPWaveEditorStyles.ListPane, GUILayout.Width(PPBattleTestGUI.PanelWidth), GUILayout.ExpandHeight(true)))
+            {
+                PPBattleTestGUI.DrawPanel(RunAfterCommit);
             }
         }
 

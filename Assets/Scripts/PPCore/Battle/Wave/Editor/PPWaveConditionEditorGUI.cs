@@ -151,7 +151,7 @@ namespace PPCore
                         GUILayout.Label(no ? "体出ていない" : "体出た", GUILayout.ExpandWidth(false));
                         break;
                     case PPWaveStartKind.Elite:
-                        GUILayout.Label(new GUIContent(no ? "エリート戦でない(通常戦・ボス)" : "エリート戦", "マップのエリートのマスのバトルか。デバッグバトルと単体の Play では「エリート戦として遊ぶ」の値"), GUILayout.ExpandWidth(false));
+                        GUILayout.Label(new GUIContent(no ? "エリート戦でない(通常戦・ボス)" : "エリート戦", "マップのエリートのマスのバトルか。バトルエディタのテストでは帯の「エリート戦」、単体の Play では「エリート戦として遊ぶ」の値"), GUILayout.ExpandWidth(false));
                         break;
                 }
                 GUILayout.FlexibleSpace();
