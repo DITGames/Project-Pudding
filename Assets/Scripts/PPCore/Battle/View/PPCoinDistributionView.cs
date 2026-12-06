@@ -3,7 +3,7 @@
  * @file PPCoinDistributionView.cs
  * @author hqrse
  * @date 2026/12/01
- * @brief 画面の左に 2 列で出す、落ちたコインの分配先とユニットごとのゲージ
+ * @brief 画面の左の帯に 1 列か 2 列で出す、落ちたコインの分配先とユニットごとのゲージ
  * =====================================*/
 
 using System.Collections.Generic;
@@ -25,7 +25,7 @@ namespace PPCore
         [Label("左の列")]
         [FormerlySerializedAs("mContainer")]
         [SerializeField] private RectTransform mLeftColumn;
-        // 左の列に入りきらない枠を上から並べる
+        // 左の列に入りきらない枠を上から並べる。枠が無ければ隠し、帯の幅を左の列だけにする
         [Label("右の列")]
         [SerializeField] private RectTransform mRightColumn;
         // 左の列の中に置き、枠を並べた後も一番下に保つ。未設定なら何もしない
@@ -85,6 +85,7 @@ namespace PPCore
                 view.SetupUnit(PPUnitDisplay.ResolveIcon(mUnitVisualCatalog, mDistribution.Slots[i].Unit));
                 mUnitSlots.Add(view);
             }
+            mRightColumn.gameObject.SetActive(mDistribution.SelectableCount > leftCount);
             if (mStockRow != null) mStockRow.SetAsLastSibling();
         }
 

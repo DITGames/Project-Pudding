@@ -801,6 +801,7 @@ MonoBehaviour:
   mRepeatDelay: 0.35
   mRepeatInterval: 0.1
   mView: {fileID: 1953684965}
+  mIsSingleColumn: 1
   mDispenser: {fileID: 227295394}
   mUnitVisualCatalog: {fileID: 11400000, guid: f7175a8729fe38843938b32f92c4f399, type: 2}
   mSpawnDistance: 2
