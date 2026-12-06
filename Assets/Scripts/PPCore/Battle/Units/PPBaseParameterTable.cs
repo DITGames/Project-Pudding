@@ -101,45 +101,18 @@ namespace PPCore
         public float MaxHP;
         [Label("攻撃力")]
         public float Attack;
-        [Label("防御力")]
-        public float Defense;
-        // 行動順の決定に使う
-        [Label("素早さ")]
-        public float Speed;
     }
 
-    // ユニット定義がインスペクタ上で設定する追加ステータス（StatBlock に対する差分）
-    // 構造体はフィールド初期化子を持てないため、既定値の定数もここに集約する
-    [Serializable]
-    public struct PPStatBlock
-    {
-        /* 定数 */
-
-        // 新規作成したユニット定義のきようさ既定値（会心率 5%）
-        public const float DefaultDexterity = 20f;
-
-        /* インスペクタ設定 */
-
-        // 会心率の元になる基礎能力（レベル 1 時点の値）。PPUnitDefinition の成長曲線でレベル成長する
-        // 会心率(%) = 補正後きようさ × 0.25（0～100 に丸める）。既定値 20 で会心率 5%
-        [Label(PPUnitAbilityDefinition.NameDexterity)]
-        public float Dexterity;
-    }
-
-    // ユニットの基礎能力（HP・ちから・まもり・はやさ・きようさ）の日本語表示名を集約した定数群
-    // バトル中のパラメータ名やバフ・デバフの対象名とは別物として扱う
+    // ユニットの能力（HP・攻撃力・攻撃間隔・攻撃距離・攻撃対象・移動速度）の日本語表示名を集約した定数群
+    // バフ・デバフの対象名とは別物として扱う
     public static class PPUnitAbilityDefinition
     {
-        // 最大 HP の元になる能力
         public const string NameHp = "HP";
-        // 攻撃力の元になる能力
-        public const string NameStrength = "ちから";
-        // 防御力の元になる能力
-        public const string NameGuard = "まもり";
-        // 素早さの元になる能力
-        public const string NameAgility = "はやさ";
-        // 会心率の元になる能力
-        public const string NameDexterity = "きようさ";
+        public const string NameAttack = "攻撃力";
+        public const string NameInterval = "攻撃間隔";
+        public const string NameRange = "攻撃距離";
+        public const string NameArea = "対象";
+        public const string NameMove = "移動速度";
         // 成長曲線のラベルに付ける接尾辞
         public const string GrowthCurveSuffix = "成長曲線";
     }

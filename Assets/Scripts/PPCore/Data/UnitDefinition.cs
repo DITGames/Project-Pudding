@@ -46,8 +46,7 @@ namespace PPCore
         }
 
         // 基礎ステータスからランタイムのパラメータ一式を組み立てる
-        // 追加パラメータを持たせる場合は派生側でオーバーライドする
         protected virtual ParameterSet CreateParameterSet() =>
-            new(mBaseStatBlock.MaxHP, mBaseStatBlock.Attack, mBaseStatBlock.Defense, mBaseStatBlock.Speed);
+            new(mBaseStatBlock.MaxHP, mBaseStatBlock.Attack);
     }
 }

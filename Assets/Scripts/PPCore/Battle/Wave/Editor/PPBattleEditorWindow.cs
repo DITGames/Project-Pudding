@@ -1,9 +1,9 @@
 /* =====================================
  * Copyright WabisabiAndons. All rights reserved.
- * @file PPBattleWaveEditorWindow.cs
+ * @file PPBattleEditorWindow.cs
  * @author hqrse
  * @date 2026/11/25
- * @brief バトル定義のウェーブを、段階の一覧・出す敵の表・見るだけの流れの図で編集するウィンドウ。Play 中は表示だけで、ウェーブの実行中の様子を重ねる
+ * @brief バトル定義(拠点・道の長さ・ウェーブ)と全バトル共通の味方拠点を編集するウィンドウ。ウェーブは段階の一覧・出す敵の表・見るだけの流れの図で編集する。Play 中は表示だけで、ウェーブの実行中の様子を重ねる
  * =====================================*/
 
 using System;
@@ -14,13 +14,15 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // ウェーブエディタ。上の帯(目安と誤り)・左の段階の一覧・中央の段階の中身・下の流れの図を並べ、Play 中はバトルの帯と履歴を足す
+    // バトルエディタ。上の帯(目安と誤り)・バトル設定の帯・左の段階の一覧・中央の段階の中身・下の流れの図を並べ、Play 中はバトルの帯と履歴を足す
     // 表示は毎回バトル定義から描き直すため、Undo やウィンドウの外での変更にそのまま追従する
-    public class PPBattleWaveEditorWindow : EditorWindow
+    public class PPBattleEditorWindow : EditorWindow
     {
         /* 定数 */
 
-        private const string LastTargetKey = "PPCore.WaveEditor.LastTargetGuid";
+        private const string LastTargetKey = "PPCore.BattleEditor.LastTargetGuid";
+        // 改名前のキー。新しいキーが空のときだけ読む
+        private const string LegacyLastTargetKey = "PPCore.WaveEditor.LastTargetGuid";
         private const string StagesPath = "mWave.mStages";
         private const float ListWidth = 230f;
         private const float StageRowHeight = 40f;
@@ -32,12 +34,14 @@ namespace PPCore
         // 層の深さの条件の既定。マップの最初のバトルのマス
         private const int DefaultDepth = 1;
         private const int DefaultUnitCount = 10;
+        // バトル設定の帯の、行の見出しの幅
+        private const float SettingsLabelWidth = 76f;
         private static readonly Vector2 MinWindowSize = new(820f, 560f);
 
         /* static 変数 */
 
         // 開いているウィンドウ。開いているバトル定義の警告を止めるのに使う
-        private static readonly HashSet<PPBattleWaveEditorWindow> sOpenWindows = new();
+        private static readonly HashSet<PPBattleEditorWindow> sOpenWindows = new();
 
         /* 状態 */
 
@@ -54,6 +58,8 @@ namespace PPCore
         private string mLastStartedStageId;
         private int mLastStartedRun;
         private SerializedObject mSerializedObject;
+        // 全バトル共通の設定(PPRuntimeSettings)。アセットが見つからなければ null
+        private SerializedObject mSettingsObject;
         private ReorderableList mStageList;
         private readonly List<PPWaveProblem> mProblems = new();
         private readonly HashSet<string> mProblemStageIds = new();
@@ -81,11 +87,11 @@ namespace PPCore
 
         /* static 関数 */
 
-        [MenuItem("Window/Project-Pudding/ウェーブエディタ")]
+        [MenuItem("Window/Project-Pudding/バトルエディタ")]
         public static void ShowWindow() => GetOrCreate().Show();
 
         // バトル定義を対象にしてウィンドウを開く
-        public static PPBattleWaveEditorWindow Open(PPBattleDefinition aTarget)
+        public static PPBattleEditorWindow Open(PPBattleDefinition aTarget)
         {
             var window = GetOrCreate();
             window.SetTarget(aTarget);
@@ -122,7 +128,8 @@ namespace PPCore
                 Repaint();
                 return;
             }
-            int dirtyCount = mTarget != null ? EditorUtility.GetDirtyCount(mTarget) : -1;
+            var settings = mSettingsObject?.targetObject;
+            int dirtyCount = (mTarget != null ? EditorUtility.GetDirtyCount(mTarget) : -1) * 31 + (settings != null ? EditorUtility.GetDirtyCount(settings) : -1);
             if (dirtyCount == mLastDirtyCount) return;
             mLastDirtyCount = dirtyCount;
             Repaint();
@@ -133,12 +140,15 @@ namespace PPCore
             DrawToolbar();
             if (mTarget == null)
             {
-                EditorGUILayout.HelpBox("「対象」でバトル定義を選ぶか、バトル定義のインスペクタの「ウェーブエディタで開く」で開いてください", MessageType.Info);
+                EditorGUILayout.HelpBox("「対象」でバトル定義を選ぶか、バトル定義のインスペクタの「バトルエディタで開く」で開いてください", MessageType.Info);
                 return;
             }
             if (!PrepareSerializedObject()) return;
             mSerializedObject.Update();
+            if (PrepareSettingsObject()) mSettingsObject.Update();
             if (Event.current.type == EventType.Layout) RefreshProblems();
+
+            DrawBattleSettings();
 
             if (EditorApplication.isPlaying) PPWaveRuntimeGUI.DrawBattleBar(this, mRuntime);
             else if (!IsEditable) EditorGUILayout.HelpBox("Play 中は編集できません(表示だけです)。Play を止めると編集できます", MessageType.Info);
@@ -440,10 +450,10 @@ namespace PPCore
                 mTypingControl = -1;
                 mTypingUndoGroup = -1;
             }
-            if (!mSerializedObject.hasModifiedProperties) return;
+            if (!mSerializedObject.hasModifiedProperties && (mSettingsObject == null || !mSettingsObject.hasModifiedProperties)) return;
             if (!isTyping)
             {
-                mSerializedObject.ApplyModifiedProperties();
+                ApplyAll();
                 return;
             }
             if (mTypingUndoGroup < 0)
@@ -451,12 +461,19 @@ namespace PPCore
                 Undo.IncrementCurrentGroup();
                 mTypingControl = control;
                 mTypingUndoGroup = Undo.GetCurrentGroup();
-                mSerializedObject.ApplyModifiedProperties();
+                ApplyAll();
                 Undo.SetCurrentGroupName("値を打つ");
                 return;
             }
-            mSerializedObject.ApplyModifiedProperties();
+            ApplyAll();
             Undo.CollapseUndoOperations(mTypingUndoGroup);
+        }
+
+        // バトル定義と全バトル共通の設定の変更を書き込む
+        private void ApplyAll()
+        {
+            mSerializedObject.ApplyModifiedProperties();
+            mSettingsObject?.ApplyModifiedProperties();
         }
 
         /* 描画 */
@@ -478,11 +495,53 @@ namespace PPCore
 
                 var wave = mTarget.Wave;
                 DrawPill($"敵 {wave.CountFiniteEnemies()} 体", "各段階を 1 回ずつ出したときの敵の数(数が無限の行は数えない)", PPWaveEditorStyles.TextColor);
-                DrawPill($"長さ 約 {Mathf.RoundToInt(wave.EstimateLength())} 秒", "時間の条件だけでできた組で進んだとして、各段階を最初に 1 度出し終えるまでの秒数(ほかの条件の組でしか始まらない段階は数えない)", PPWaveEditorStyles.TextColor);
+                DrawPill($"所要 約 {Mathf.RoundToInt(wave.EstimateLength())} 秒", "時間の条件だけでできた組で進んだとして、各段階を最初に 1 度出し終えるまでの秒数(ほかの条件の組でしか始まらない段階は数えない)", PPWaveEditorStyles.TextColor);
                 DrawPill(wave.HasInfinite() ? "無限 あり" : "無限 なし", "数が 0(無限)の敵を出す段階があるか", PPWaveEditorStyles.TextColor);
+                DrawPill(PPBattleDefinitionEditor.DescribeDifficultyRange(mTarget), PPBattleDefinitionEditor.DescribeDifficultyTable(mTarget), PPWaveEditorStyles.TextColor);
                 bool hasProblem = mProblems.Count > 0;
                 if (DrawPill(hasProblem ? $"! 誤り {mProblems.Count}" : "✓ 誤り 0", "押すと誤りの一覧を出し入れします", hasProblem ? PPWaveEditorStyles.ErrorColor : PPWaveEditorStyles.OkColor)) RunAfterCommit(() => mShowsProblems = !mShowsProblems);
             }
+        }
+
+        // ツールバーの下に常に出す帯。1 行目はこのバトル定義の敵拠点と道の長さ、2 行目は全バトル共通の味方拠点(PPRuntimeSettings)。Play 中は表示だけ
+        // 欄の数を状態で変えない(設定のアセットが見つからないときだけ、2 行目を説明の文にする)
+        private void DrawBattleSettings()
+        {
+            using (new EditorGUI.DisabledScope(!IsEditable))
+            using (new EditorGUILayout.VerticalScope(PPWaveEditorStyles.SettingsBar))
+            {
+                using (new EditorGUILayout.HorizontalScope())
+                {
+                    GUILayout.Label(new GUIContent("このバトル", "このバトル定義だけの値です"), PPWaveEditorStyles.SettingsHead, GUILayout.Width(SettingsLabelWidth));
+                    DrawBaseFields(mSerializedObject.FindProperty("mEnemyBase"), "敵拠点");
+                    GUILayout.Space(12f);
+                    GUILayout.Label(new GUIContent("道の長さ", "味方拠点から敵拠点までの距離"), GUILayout.ExpandWidth(false));
+                    PPWaveStageEditorGUI.DrawFloatField(mSerializedObject.FindProperty("mFieldLength"), PPBattleDefinition.MinFieldLength, 52f);
+                    GUILayout.FlexibleSpace();
+                }
+                using (var row = new EditorGUILayout.HorizontalScope())
+                {
+                    if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(row.rect, PPWaveEditorStyles.SharedSettingsColor);
+                    GUILayout.Label(new GUIContent("全バトル共通", "すべてのバトルの味方拠点に使う値です(PPRuntimeSettings)"), PPWaveEditorStyles.SettingsHead, GUILayout.Width(SettingsLabelWidth));
+                    if (mSettingsObject != null)
+                    {
+                        DrawBaseFields(mSettingsObject.FindProperty("mAllyBase"), "味方拠点");
+                        GUILayout.Label("(PPRuntimeSettings)", PPWaveEditorStyles.SubLabel, GUILayout.ExpandWidth(false));
+                    }
+                    else
+                    {
+                        GUILayout.Label($"PPRuntimeSettings が {PPRuntimeSettings.AssetPath} に見つからないため、味方拠点を編集できません", PPWaveEditorStyles.SubLabel);
+                    }
+                    GUILayout.FlexibleSpace();
+                }
+            }
+        }
+
+        // 拠点 1 つ分の HP の欄
+        private static void DrawBaseFields(SerializedProperty aBase, string aName)
+        {
+            GUILayout.Label($"{aName} HP", GUILayout.ExpandWidth(false));
+            PPWaveStageEditorGUI.DrawFloatField(aBase.FindPropertyRelative("mMaxHp"), 1f, 64f);
         }
 
         // 帯の札を 1 つ描く。押されたら true
@@ -628,6 +687,7 @@ namespace PPCore
         private void HandleUndoRedo()
         {
             mSerializedObject?.Update();
+            mSettingsObject?.Update();
             Repaint();
         }
 
@@ -640,15 +700,15 @@ namespace PPCore
 
         /* ヘルパー */
 
-        private static PPBattleWaveEditorWindow GetOrCreate()
+        private static PPBattleEditorWindow GetOrCreate()
         {
-            var window = GetWindow<PPBattleWaveEditorWindow>();
-            window.titleContent = new GUIContent("ウェーブ");
+            var window = GetWindow<PPBattleEditorWindow>();
+            window.titleContent = new GUIContent("バトル");
             window.minSize = MinWindowSize;
             return window;
         }
 
-        // ウェーブエディタで開いているバトル定義か
+        // バトルエディタで開いているバトル定義か
         private static bool IsOpenInWindow(PPBattleDefinition aDefinition)
         {
             foreach (var window in sOpenWindows)
@@ -667,6 +727,15 @@ namespace PPCore
                 mStageList = null;
             }
             return true;
+        }
+
+        // 全バトル共通の設定のアセットを開く。見つからなければ false
+        private bool PrepareSettingsObject()
+        {
+            if (mSettingsObject != null && mSettingsObject.targetObject != null) return true;
+            var settings = AssetDatabase.LoadAssetAtPath<PPRuntimeSettings>(PPRuntimeSettings.AssetPath);
+            mSettingsObject = settings != null ? new SerializedObject(settings) : null;
+            return mSettingsObject != null;
         }
 
         private void RefreshProblems()
@@ -759,6 +828,7 @@ namespace PPCore
         private static PPBattleDefinition LoadLastTarget()
         {
             string guid = EditorPrefs.GetString(LastTargetKey, string.Empty);
+            if (string.IsNullOrEmpty(guid)) guid = EditorPrefs.GetString(LegacyLastTargetKey, string.Empty);
             if (string.IsNullOrEmpty(guid)) return null;
             string path = AssetDatabase.GUIDToAssetPath(guid);
             return string.IsNullOrEmpty(path) ? null : AssetDatabase.LoadAssetAtPath<PPBattleDefinition>(path);

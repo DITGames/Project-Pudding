@@ -14,7 +14,7 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // PPUnitDefinition のインスペクタ。基礎ステータスを基礎能力名（HP / ちから / まもり / はやさ）で表示する
+    // PPUnitDefinition のインスペクタ。基礎ステータスを基礎能力名（HP / 攻撃力）で表示する
     // mBaseStatBlock の [Label] が型のドロワーより優先されるため、PropertyDrawer ではなくインスペクタで行う
     [CustomEditor(typeof(PPUnitDefinition), true)]
     [CanEditMultipleObjects]
@@ -36,9 +36,7 @@ namespace PPCore
         private static readonly Dictionary<string, string> mAbilityNames = new()
         {
             { nameof(StatBlock.MaxHP), PPUnitAbilityDefinition.NameHp },
-            { nameof(StatBlock.Attack), PPUnitAbilityDefinition.NameStrength },
-            { nameof(StatBlock.Defense), PPUnitAbilityDefinition.NameGuard },
-            { nameof(StatBlock.Speed), PPUnitAbilityDefinition.NameAgility },
+            { nameof(StatBlock.Attack), PPUnitAbilityDefinition.NameAttack },
         };
 
         /* Unity イベント */

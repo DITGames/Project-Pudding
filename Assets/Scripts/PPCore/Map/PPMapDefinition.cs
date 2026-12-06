@@ -61,12 +61,25 @@ namespace PPCore
         // この階層のバトルで、出てくる敵の種類へレベルを割り振って近づける難易度の目標。通常戦とエリートで別に持つ
         [Label("難易度(通常戦)")] [Min(0f)] public float NormalDifficulty;
         [Label("難易度(エリート)")] [Min(0f)] public float EliteDifficulty;
+        // 敵拠点の HP(バトル定義の値)に掛ける倍率の範囲。通常戦とエリートで別に持つ。1〜1 なら掛けない
+        [Label("拠点HP倍率の最小(通常戦)")] [Min(PPBaseHpScaleRange.MinScale)] public float NormalBaseScaleMin = 1f;
+        [Label("拠点HP倍率の最大(通常戦)")] [Min(PPBaseHpScaleRange.MinScale)] public float NormalBaseScaleMax = 1f;
+        [Label("拠点HP倍率の最小(エリート)")] [Min(PPBaseHpScaleRange.MinScale)] public float EliteBaseScaleMin = 1f;
+        [Label("拠点HP倍率の最大(エリート)")] [Min(PPBaseHpScaleRange.MinScale)] public float EliteBaseScaleMax = 1f;
         [Label("決め方")] public PPMapFloorPickMode PickMode = PPMapFloorPickMode.Weighted;
         [Label("イベント", true)] public List<PPMapFloorEvent> Events = new();
 
         // 並びの制限なしで引く階層か
         public bool IsFixed => PickMode is PPMapFloorPickMode.Fixed or PPMapFloorPickMode.FixedMerged;
         public bool IsMerged => PickMode == PPMapFloorPickMode.FixedMerged;
+
+        // 種類 aType(通常戦・エリート)の敵拠点の HP の倍率の範囲。ほかの種類は 1〜1
+        public PPBaseHpScaleRange GetBaseScale(PPMapNodeType aType) => aType switch
+        {
+            PPMapNodeType.Battle => new PPBaseHpScaleRange(NormalBaseScaleMin, NormalBaseScaleMax),
+            PPMapNodeType.Elite => new PPBaseHpScaleRange(EliteBaseScaleMin, EliteBaseScaleMax),
+            _ => PPBaseHpScaleRange.One,
+        };
     }
 
     // 1 つのマップの形・階層ごとのイベント・ボス・ユニット獲得・開始時のパーティをまとめた定義
@@ -96,7 +109,7 @@ namespace PPCore
         [Label("経路の本数")] [Min(1)]
         [SerializeField] private int mPathCount = 6;
 
-        // 階層とボスは、エンカウント調整のウィンドウで直す。添字 0 が 1 階層目で、並べた数が階層の数になる
+        // 階層とボスは、マップエディタで直す。添字 0 が 1 階層目で、並べた数が階層の数になる
         [Header("階層")]
         [Label("階層", true)]
         [SerializeField] private List<PPMapFloor> mFloors = new();
@@ -105,11 +118,6 @@ namespace PPCore
         // ボスのバトルは割り振らず、敵の種類ごとのレベルを手で決める。載っていない種類は Lv1
         [Label("ボスの敵のレベル", true)]
         [SerializeField] private List<PPUnitLevelEntry> mBossLevels = new();
-
-        // このマップのバトルで道の左端に置く拠点。敵の拠点はバトル定義が持つ
-        [Header("拠点")]
-        [Label("味方の拠点")]
-        [SerializeField] private PPBaseSettings mAllyBase = new("味方の拠点", 20000f);
 
         [Header("ユニット獲得")]
         [Label("候補", true)]
@@ -141,7 +149,6 @@ namespace PPCore
         public IReadOnlyList<PPMapFloor> Floors => mFloors;
         public PPBattleDefinition Boss => mBoss;
         public IReadOnlyList<PPUnitLevelEntry> BossLevels => mBossLevels;
-        public PPBaseSettings AllyBase => mAllyBase;
         public IReadOnlyList<PPUnitDefinition> RecruitCandidates => mRecruitCandidates;
         public int RecruitOfferCount => mRecruitOfferCount;
         public int RecruitLevel => mRecruitLevel;
@@ -150,13 +157,9 @@ namespace PPCore
         /* Unity イベント */
 
 #if UNITY_EDITOR
-        // インスペクタで編集した時点で、イベントの種類とバトル定義の「エリート」の食い違いを警告する
+        // インスペクタで編集した時点で、初期パーティの数が編成の枠を超えていれば警告する
         void OnValidate()
         {
-            foreach (var message in FindMismatchedBattles())
-            {
-                CustomConsoleLog.Warning(LogTag, message, this);
-            }
             if (mInitialMembers.Count > PPPartyFactory.MaxMembers)
             {
                 CustomConsoleLog.Warning(LogTag, $"マップ定義 {name} の初期パーティが {mInitialMembers.Count} 体あります。{PPPartyFactory.MaxMembers + 1} 体目からは控えになります", this);
@@ -177,6 +180,13 @@ namespace PPCore
             return Mathf.Max(0f, aType == PPMapNodeType.Elite ? floor.EliteDifficulty : floor.NormalDifficulty);
         }
 
+        // 深さ aDepth(= 段)のマスのバトルで、敵拠点の HP に掛ける倍率の範囲。ボスと階層の無い段は 1〜1
+        public PPBaseHpScaleRange GetEnemyBaseScale(int aDepth, PPMapNodeType aType)
+        {
+            var floor = GetFloor(aDepth);
+            return floor != null ? floor.GetBaseScale(aType) : PPBaseHpScaleRange.One;
+        }
+
         // ボスのバトルの、敵の種類ごとのレベル。載っていない種類は Lv1
         public Dictionary<PPUnitDefinition, int> GetBossLevels()
         {
@@ -190,23 +200,5 @@ namespace PPCore
 
         // 新しく始めるときのシードを返す。固定しない場合は毎回違う値になる
         public int ResolveSeed() => mIsFixedSeed ? mSeed : new System.Random().Next();
-
-        // 通常戦のイベントにエリートのバトル定義が、エリートのイベントにエリートでないバトル定義が置かれていれば、その警告文を返す。無ければ空
-        public List<string> FindMismatchedBattles()
-        {
-            var messages = new List<string>();
-            for (int i = 0; i < mFloors.Count; i++)
-            {
-                if (mFloors[i] == null) continue;
-                foreach (var floorEvent in mFloors[i].Events)
-                {
-                    if (floorEvent == null || !floorEvent.IsBattle || floorEvent.Battle == null) continue;
-                    bool isElite = floorEvent.Type == PPMapNodeType.Elite;
-                    if (floorEvent.Battle.IsElite == isElite) continue;
-                    messages.Add($"マップ定義 {name} の {i + 1} 階層の「{(isElite ? "エリート" : "通常戦")}」にあるバトル定義 {floorEvent.Battle.name} は、エリートの設定が{(isElite ? "オフ" : "オン")}です。バトル定義の「エリート」か、イベントの種類を直してください");
-                }
-            }
-            return messages;
-        }
     }
 }

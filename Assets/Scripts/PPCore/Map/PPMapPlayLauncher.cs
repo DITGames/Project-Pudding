@@ -47,7 +47,7 @@ namespace PPCore
         }
     }
 
-    // Editor のエンカウント調整のウィンドウから S_Map へ、プレイする内容を渡す
+    // Editor のマップエディタから S_Map へ、プレイする内容を渡す
     // Play に入るときに static が消えないよう、設定の JSON を SessionState に置く
     public static class PPMapPlayLauncher
     {

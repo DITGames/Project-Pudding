@@ -24,7 +24,7 @@ namespace PPCore
         event Action<IReadableParameter> OnValueChanged;
     }
 
-    // 攻撃力・防御力といった、修飾子で増減する単一のパラメータ
+    // 最大 HP・攻撃力といった、修飾子で増減する単一のパラメータ
     // 基礎値と修飾子リストを分けて持ち、現在値は都度再計算するため、バフを剥がせば必ず元の値に戻る
     public class Parameter : IReadableParameter
     {

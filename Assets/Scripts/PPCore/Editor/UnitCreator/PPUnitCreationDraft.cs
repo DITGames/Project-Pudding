@@ -10,11 +10,13 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Security.Cryptography;
 using AttributeUtility;
 using UnityEditor;
 using UnityEditorInternal;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 namespace PPCore
 {
@@ -22,17 +24,18 @@ namespace PPCore
     {
         /* 定数 */
 
-        // 成長する能力値の一覧。きようさだけは基礎値が追加ステータス側（mExpandStatBlock）にある
-        public static readonly string[] StatNames =
-        {
-            PPUnitAbilityDefinition.NameHp, PPUnitAbilityDefinition.NameStrength, PPUnitAbilityDefinition.NameGuard,
-            PPUnitAbilityDefinition.NameAgility, PPUnitAbilityDefinition.NameDexterity,
-        };
+        // 成長する能力値の一覧
+        public static readonly string[] StatNames = { PPUnitAbilityDefinition.NameHp, PPUnitAbilityDefinition.NameAttack };
 
-        public static readonly string[] BaseFields = { "mBaseStatBlock.MaxHP", "mBaseStatBlock.Attack", "mBaseStatBlock.Defense", "mBaseStatBlock.Speed", "mExpandStatBlock.Dexterity" };
-        public static readonly string[] CurveFields = { "mHpGrowth", "mAttackGrowth", "mDefenseGrowth", "mSpeedGrowth", "mDexterityGrowth" };
-        // 棒グラフに載せる能力の数（HP・ちから・まもり・はやさ・きようさ）。チャート基準値（Scales）もこの数だけ持つ
-        public const int ChartAxisCount = 5;
+        public static readonly string[] BaseFields = { "mBaseStatBlock.MaxHP", "mBaseStatBlock.Attack" };
+        public static readonly string[] CurveFields = { "mHpGrowth", "mAttackGrowth" };
+        // ボーナスコインの Lv1 の枚数(整数)と成長曲線。曲線は能力と同じ終点レベルにそろえる
+        public const string BonusBaseField = "mBonusCoinCount";
+        public const string BonusCurveField = "mBonusCoinGrowth";
+        // 終点レベル・表示するレベルに入れられる上限。敵のレベル割り振りの上限と同じ
+        public const int LevelLimit = PPWaveLevelAllocator.MaxLevel;
+        // 棒グラフに載せる能力の数（HP・攻撃力）。チャート基準値（Scales）もこの数だけ持つ
+        public const int ChartAxisCount = 2;
 
         /* インスペクタ設定 */
 
@@ -41,7 +44,8 @@ namespace PPCore
         [Label("ユニット")][SerializeField] private PPUnitDefinition mUnit;
         [Label("アイコン")][SerializeField] private Sprite mIcon;
         [Label("保存先")][SerializeField] private string mFolder = "Assets/GameData";
-        [Label("最大レベル")][SerializeField] private int mMaxLevel = 50;
+        // 成長曲線を描く範囲(初期値・終点値とテンプレートの基準)。上限ではなく、これより上のレベルは最後の区間の傾きで延びる
+        [Label("曲線の終点レベル")][FormerlySerializedAs("mMaxLevel")][SerializeField] private int mCurveEndLevel = 50;
         [Label("表示レベル")][SerializeField] private int mPreviewLevel = 25;
         [Label("軸基準値")][SerializeField] private float[] mScales = (float[])PPUnitCreationSettings.DefaultScales.Clone();
         [Label("ユニットカタログ")][SerializeField] private PPUnitCatalog mUnitCatalog;
@@ -71,15 +75,15 @@ namespace PPCore
         public Sprite Icon { get => mIcon; set => mIcon = value; }
         public Sprite Portrait { get => mPortrait; set => mPortrait = value; }
         public string Folder { get => mFolder; set => mFolder = value; }
-        public int MaxLevel => mMaxLevel;
+        public int CurveEndLevel => mCurveEndLevel;
         public int PreviewLevel { get => mPreviewLevel; set => mPreviewLevel = value; }
 
-        // きようさの基準値を持たない旧下書き（4要素）は、不足分を既定値で補ってから返す
+        // 能力の数と合わない旧下書き（4・5 要素）は、数をそろえてから返す
         public float[] Scales
         {
             get
             {
-                if (mScales == null || mScales.Length < ChartAxisCount) mScales = PPUnitCreationSettings.Complete(mScales ?? Array.Empty<float>());
+                if (mScales == null || mScales.Length != ChartAxisCount) mScales = PPUnitCreationSettings.Complete(mScales ?? Array.Empty<float>());
                 return mScales;
             }
         }
@@ -116,15 +120,12 @@ namespace PPCore
             so.FindProperty("mDisplayName").stringValue = "新しいユニット";
             so.FindProperty("mBaseStatBlock.MaxHP").floatValue = 100;
             so.FindProperty("mBaseStatBlock.Attack").floatValue = 10;
-            so.FindProperty("mBaseStatBlock.Defense").floatValue = 10;
-            so.FindProperty("mBaseStatBlock.Speed").floatValue = 10;
-            so.FindProperty("mExpandStatBlock.Dexterity").floatValue = PPStatBlock.DefaultDexterity;
             so.ApplyModifiedPropertiesWithoutUndo();
             return draft;
         }
 
         // 既存ユニットを編集用の下書きへ読み込む。元アセットには触れず、保存（PPUnitCreationService）まで変更しない
-        // 最大レベル・基準値は作成設定サブアセットがあればそれを使い、なければ成長曲線の最後のキーと既定の基準値から決める
+        // 終点レベルは能力の成長曲線の最後のキーから決めてボーナスコインの曲線もそろえ、基準値は作成設定サブアセットがあればそれを使う
         public static PPUnitCreationDraft CreateFrom(PPUnitDefinition aSource)
         {
             var path = aSource == null ? "" : AssetDatabase.GetAssetPath(aSource);
@@ -148,20 +149,13 @@ namespace PPCore
                 draft.mPortrait = visual.UnitPortrait;
             }
             var settings = AssetDatabase.LoadAllAssetsAtPath(path).OfType<PPUnitCreationSettings>().FirstOrDefault();
-            if (settings != null)
-            {
-                draft.mMaxLevel = Mathf.Clamp(settings.MaxLevel, 1, 100000);
-                draft.mScales = settings.Scales ?? (float[])PPUnitCreationSettings.DefaultScales.Clone();
-            }
-            else
-            {
-                var so = new SerializedObject(aSource);
-                var last = CurveFields.Select(aField => so.FindProperty(aField).animationCurveValue).Where(aCurve => aCurve != null && aCurve.length > 0)
-                    .Select(aCurve => aCurve.keys[aCurve.length - 1].time).DefaultIfEmpty(1).Max();
-                draft.mMaxLevel = Mathf.Clamp(Mathf.RoundToInt(last), 1, 100000);
-                draft.mScales = (float[])PPUnitCreationSettings.DefaultScales.Clone();
-            }
-            draft.mPreviewLevel = Mathf.Clamp(draft.mMaxLevel / 2, 1, draft.mMaxLevel);
+            draft.mScales = settings?.Scales ?? (float[])PPUnitCreationSettings.DefaultScales.Clone();
+            var so = new SerializedObject(draft.mUnit);
+            var last = CurveFields.Select(aField => so.FindProperty(aField).animationCurveValue).Where(aCurve => aCurve != null && aCurve.length > 0)
+                .Select(aCurve => aCurve.keys[aCurve.length - 1].time).DefaultIfEmpty(1).Max();
+            draft.mCurveEndLevel = Mathf.Clamp(Mathf.RoundToInt(last), 1, LevelLimit);
+            draft.AlignBonusCurve();
+            draft.mPreviewLevel = Mathf.Clamp(draft.mCurveEndLevel / 2, 1, draft.mCurveEndLevel);
             return draft;
         }
 
@@ -219,6 +213,14 @@ namespace PPCore
             Commit();
         }
 
+        // 読み込み後に編集元のファイルが変わったとき、下書きの値を残したまま編集元を今の内容とみなし、保存できるようにする
+        public void AcceptSourceChange()
+        {
+            mSourceHash = HashOf(mSource);
+            mSourceVisualHash = HashOf(mSourceVisual);
+            Commit();
+        }
+
         // UIとMCPの両方で古い更新を拒否する
         public void RequireRevision(int aRevision)
         {
@@ -258,45 +260,139 @@ namespace PPCore
         {
             var so = new SerializedObject(Unit);
             var curve = GetCurve(aIndex);
-            var oldEnd = curve.Evaluate(MaxLevel);
+            var oldEnd = curve.Evaluate(CurveEndLevel);
             var ratio = aInitial > 0 ? aFinal / aInitial : 1;
-            curve = PPUnitGrowthTemplate.Rescale(curve, MaxLevel, MaxLevel, oldEnd, ratio);
+            curve = PPUnitGrowthTemplate.Rescale(curve, CurveEndLevel, CurveEndLevel, oldEnd, ratio);
             so.FindProperty(BaseFields[aIndex]).floatValue = aInitial;
             so.FindProperty(CurveFields[aIndex]).animationCurveValue = curve;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
-        // 時間軸だけを伸縮し、実数値と接線形状を保つ
-        public void SetMaxLevel(int aLevel)
+        // 曲線の終点レベルを変える。能力とボーナスコインの曲線の時間軸だけを伸縮し、実数値と接線形状を保つ
+        public void SetCurveEndLevel(int aLevel)
         {
-            if (aLevel < 1 || aLevel > 100000) throw new ArgumentOutOfRangeException(nameof(aLevel), "最大レベルは1〜100000です。");
+            if (aLevel < 1 || aLevel > LevelLimit) throw new ArgumentOutOfRangeException(nameof(aLevel), "曲線の終点レベルは1〜" + LevelLimit + "です。");
             var so = new SerializedObject(Unit);
-            for (var i = 0; i < StatNames.Length; i++)
+            foreach (var field in CurveFields.Append(BonusCurveField))
             {
-                var curve = GetCurve(i);
-                so.FindProperty(CurveFields[i]).animationCurveValue = PPUnitGrowthTemplate.Rescale(curve, mMaxLevel, aLevel, curve.Evaluate(mMaxLevel), curve.Evaluate(mMaxLevel));
+                var property = so.FindProperty(field);
+                var curve = property.animationCurveValue;
+                property.animationCurveValue = PPUnitGrowthTemplate.Rescale(curve, mCurveEndLevel, aLevel, curve.Evaluate(mCurveEndLevel), curve.Evaluate(mCurveEndLevel));
             }
             so.ApplyModifiedPropertiesWithoutUndo();
-            mMaxLevel = aLevel;
-            mPreviewLevel = Mathf.Clamp(mPreviewLevel, 1, mMaxLevel);
+            mCurveEndLevel = aLevel;
         }
 
         // カスタム曲線の始点と終点の時刻を固定する
         public void SetCurve(int aIndex, AnimationCurve aCurve)
         {
-            var curve = PPUnitGrowthTemplate.Anchor(aCurve, MaxLevel);
+            var curve = PPUnitGrowthTemplate.Anchor(aCurve, CurveEndLevel);
             var so = new SerializedObject(Unit);
             so.FindProperty(CurveFields[aIndex]).animationCurveValue = curve;
             so.ApplyModifiedPropertiesWithoutUndo();
         }
 
+        // ボーナスコインの Lv1 の枚数と終点レベルでの枚数を変更し、途中の曲線形状を維持する
+        public void SetBonusCoins(int aInitial, float aFinal)
+        {
+            var so = new SerializedObject(Unit);
+            var curve = GetBonusCurve();
+            var ratio = aInitial > 0 ? aFinal / aInitial : 1;
+            so.FindProperty(BonusBaseField).intValue = aInitial;
+            so.FindProperty(BonusCurveField).animationCurveValue = PPUnitGrowthTemplate.Rescale(curve, CurveEndLevel, CurveEndLevel, curve.Evaluate(CurveEndLevel), ratio);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // ボーナスコインの曲線の始点と終点の時刻を固定する
+        public void SetBonusCurve(AnimationCurve aCurve)
+        {
+            var so = new SerializedObject(Unit);
+            so.FindProperty(BonusCurveField).animationCurveValue = PPUnitGrowthTemplate.Anchor(aCurve, CurveEndLevel);
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
+        // ボーナスコインの曲線の終点を終点レベルへそろえる。曲線が無いか空なら倍率 1 の平らな曲線にする
+        internal void AlignBonusCurve()
+        {
+            var so = new SerializedObject(Unit);
+            var property = so.FindProperty(BonusCurveField);
+            var curve = property.animationCurveValue;
+            if (curve == null || curve.length == 0)
+                curve = mCurveEndLevel == 1 ? new AnimationCurve(new Keyframe(1, 1)) : AnimationCurve.Linear(1, 1, mCurveEndLevel, 1);
+            else
+            {
+                if (curve[curve.length - 1].time == mCurveEndLevel) return;
+                var oldLevel = Mathf.Max(1, Mathf.RoundToInt(curve[curve.length - 1].time));
+                curve = PPUnitGrowthTemplate.Rescale(curve, oldLevel, mCurveEndLevel, curve.Evaluate(oldLevel), curve.Evaluate(oldLevel));
+            }
+            property.animationCurveValue = curve;
+            so.ApplyModifiedPropertiesWithoutUndo();
+        }
+
         /* 問い合わせ */
+
+        // 保存すると編集元から変わる項目(見た目の定義と作成設定を含む)を「項目名: 編集元の値 → 下書きの値」で並べる
+        public List<string> DescribeSourceDifferences()
+        {
+            var lines = new List<string>();
+            var source = new SerializedObject(mSource);
+            var property = new SerializedObject(mUnit).GetIterator();
+            for (var enter = true; property.NextVisible(enter); enter = false)
+            {
+                if (property.name == "m_Script") continue;
+                var before = source.FindProperty(property.propertyPath);
+                if (before == null || SerializedProperty.DataEquals(property, before)) continue;
+                lines.Add(LabelOf(property) + ": " + ValueText(before) + " → " + ValueText(property));
+            }
+            if (mSourceVisual != null && mSourceVisual.UnitIcon != mIcon) lines.Add("アイコン: " + NameOf(mSourceVisual.UnitIcon) + " → " + NameOf(mIcon));
+            if (mSourceVisual != null && mSourceVisual.UnitPortrait != mPortrait) lines.Add("立ち絵: " + NameOf(mSourceVisual.UnitPortrait) + " → " + NameOf(mPortrait));
+            // 作成設定は編集元と同じファイルに入り、保存で上書きされる。無ければ既定値と比べる
+            var settings = AssetDatabase.LoadAllAssetsAtPath(AssetDatabase.GetAssetPath(mSource)).OfType<PPUnitCreationSettings>().FirstOrDefault();
+            var sourceScales = PPUnitCreationSettings.Complete(settings != null ? settings.Scales : PPUnitCreationSettings.DefaultScales);
+            for (var i = 0; i < ChartAxisCount; i++)
+            {
+                if (!Mathf.Approximately(sourceScales[i], Scales[i])) lines.Add("基準値(" + StatNames[i] + "): " + sourceScales[i].ToString("0.##") + " → " + Scales[i].ToString("0.##"));
+            }
+            return lines;
+        }
 
         public AnimationCurve GetCurve(int aIndex) => new SerializedObject(Unit).FindProperty(CurveFields[aIndex]).animationCurveValue;
 
         public float GetInitial(int aIndex) => new SerializedObject(Unit).FindProperty(BaseFields[aIndex]).floatValue;
 
-        public float GetFinal(int aIndex) => GetInitial(aIndex) * Mathf.Max(1, GetCurve(aIndex).Evaluate(MaxLevel));
+        public float GetFinal(int aIndex) => GetInitial(aIndex) * Mathf.Max(1, GetCurve(aIndex).Evaluate(CurveEndLevel));
+
+        public AnimationCurve GetBonusCurve() => new SerializedObject(Unit).FindProperty(BonusCurveField).animationCurveValue;
+
+        public int GetBonusInitial() => new SerializedObject(Unit).FindProperty(BonusBaseField).intValue;
+
+        // 終点レベルでのボーナスコインの枚数(丸める前)
+        public float GetBonusFinal() => GetBonusInitial() * Mathf.Max(1, GetBonusCurve().Evaluate(CurveEndLevel));
+
+        /* ヘルパー */
+
+        // インスペクタに出す日本語の項目名。無ければ Unity の表示名
+        private static string LabelOf(SerializedProperty aProperty)
+        {
+            for (var type = typeof(PPUnitDefinition); type != null; type = type.BaseType)
+            {
+                var label = type.GetField(aProperty.name, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)?.GetCustomAttribute<LabelAttribute>();
+                if (label != null) return label.Text;
+            }
+            return aProperty.displayName;
+        }
+
+        private static string ValueText(SerializedProperty aProperty) => aProperty.propertyType switch
+        {
+            SerializedPropertyType.Float => aProperty.floatValue.ToString("0.####"),
+            SerializedPropertyType.Integer => aProperty.intValue.ToString(),
+            SerializedPropertyType.Boolean => aProperty.boolValue ? "オン" : "オフ",
+            SerializedPropertyType.String => aProperty.stringValue,
+            SerializedPropertyType.Enum => aProperty.enumDisplayNames.ElementAtOrDefault(aProperty.enumValueIndex) ?? aProperty.intValue.ToString(),
+            _ => "(内容が違う)",
+        };
+
+        private static string NameOf(UnityEngine.Object aObject) => aObject != null ? aObject.name : "なし";
     }
 
     public static class PPUnitDraftStore
@@ -343,6 +439,8 @@ namespace PPCore
             var objects = InternalEditorUtility.LoadSerializedFileAndForget(path);
             draft = objects.OfType<PPUnitCreationDraft>().FirstOrDefault();
             if (draft == null || draft.Unit == null) throw new InvalidOperationException("下書きを復元できません: " + path);
+            // ボーナスコインの曲線が無かったころの下書きは既定の曲線で読まれるため、終点レベルへそろえる
+            draft.AlignBonusCurve();
             mLoaded[aId] = draft;
             return draft;
         }

@@ -12,11 +12,13 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using AttributeUtility;
+using CustomConsole;
 
 namespace PPCore
 {
     // プッシャーへコインを投入する役。所持コインを消費して投入位置の線上から落とし、所持コインは一定時間ごとに回復する
-    // 投入位置は左端 0〜右端 1 の割合で指定し、プレイヤーが左右の入力でカーソルを動かして投入の入力で落とす。ボーナスは所持コインを使わずに落とす
+    // 投入位置は左端 0〜右端 1 の割合で指定し、プレイヤーが左右の入力でカーソルを動かして投入の入力で落とす
+    // ボーナスは所持コインを使わず、指定された線(投入位置の線か、動かない床の上のアイテム用の線)から落とす
     public class PPCoinDispenser : MonoBehaviour
     {
         /* 定数 */
@@ -83,11 +85,17 @@ namespace PPCore
         [Min(0.1f)]
         [SerializeField] private float mInitialSpacing = 1.7f;
 
-        // 敵を倒したときのボーナス。同時に多く出ても重なって弾け飛ばないよう、1 枚ずつ間隔を空けて投入位置の線の上のランダムな位置から落とす
+        // 敵を倒したときのボーナス。同時に多く出ても重なって弾け飛ばないよう、1 枚ずつ間隔を空けて線の上のランダムな位置から落とす
         [Header("ボーナス")]
         [Label("ボーナスを落とす間隔(秒)")]
         [Min(0.01f)]
         [SerializeField] private float mBonusInterval = 0.08f;
+        // ドロップアイテムを落とす線の左端。動かない床の上(押し出し板が一番出た先端より手前)に置く。どちらかが未設定なら投入位置の線から落とす
+        [Label("アイテムを落とす位置(左)")]
+        [SerializeField] private Transform mItemLeftPoint;
+        // ドロップアイテムを落とす線の右端
+        [Label("アイテムを落とす位置(右)")]
+        [SerializeField] private Transform mItemRightPoint;
 
         [Header("表示")]
         // 所持コインの枚数を出すラベル。未設定なら表示しない
@@ -104,10 +112,12 @@ namespace PPCore
         private float mRecoverTimer;
         // 最後にメニューで止まっていたフレーム
         private int mPausedFrame = -1;
-        // 落とすのを待っているボーナス。落としたコインを渡す先(null なら通常のコインのまま)
-        private readonly Queue<Action<GameObject>> mBonusQueue = new();
+        // 落とすのを待っているボーナス。落とす線と、落としたコインを渡す先(null なら通常のコインのまま)
+        private readonly Queue<(PPCoinDropLine Line, Action<GameObject> OnSpawned)> mBonusQueue = new();
         // 次のボーナスを落とすまでの残り秒数
         private float mBonusTimer;
+        // アイテム用の線が未設定の警告を出したか
+        private bool mHasWarnedItemLine;
 
         /* プロパティ */
 
@@ -175,6 +185,28 @@ namespace PPCore
             UpdateBonus();
         }
 
+#if UNITY_EDITOR
+        // 投入位置の線(黄)とアイテムを落とす線(水色)をシーンビューに描き、位置を調整しやすくする。ばらつきの幅は両端の外へ広がる
+        private void OnDrawGizmosSelected()
+        {
+            DrawLineGizmo(mLeftPoint, mRightPoint, Color.yellow);
+            DrawLineGizmo(mItemLeftPoint, mItemRightPoint, Color.cyan);
+        }
+
+        private void DrawLineGizmo(Transform aLeft, Transform aRight, Color aColor)
+        {
+            if (aLeft == null || aRight == null) return;
+
+            Gizmos.color = aColor;
+            Gizmos.DrawLine(aLeft.position, aRight.position);
+            Gizmos.DrawWireSphere(aLeft.position, 0.4f);
+            Gizmos.DrawWireSphere(aRight.position, 0.4f);
+            var spread = aLeft.right * mSpread;
+            Gizmos.DrawLine(aLeft.position - spread, aLeft.position + spread);
+            Gizmos.DrawLine(aRight.position - spread, aRight.position + spread);
+        }
+#endif
+
         /* 初期化・接続 */
 
         // コインを出す置き場を設定する
@@ -201,8 +233,9 @@ namespace PPCore
             return true;
         }
 
-        // ボーナスのコインを 1 枚落とす順番に並べる。所持コインは使わない。落としたら aOnSpawned にそのコインを渡す
-        public void QueueBonus(Action<GameObject> aOnSpawned = null) => mBonusQueue.Enqueue(aOnSpawned);
+        // ボーナスのコインを 1 枚、aLine の線から落とす順番に並べる。所持コインは使わない。落としたら aOnSpawned にそのコインを渡す
+        public void QueueBonus(Action<GameObject> aOnSpawned = null, PPCoinDropLine aLine = PPCoinDropLine.InsertLine) =>
+            mBonusQueue.Enqueue((aLine, aOnSpawned));
 
         // 投入位置の線上の割合(左端 0〜右端 1)にあたる位置。ばらつきを加える前の位置で、投入位置の表示にも使う
         public Vector3 GetDropPoint(float aRatio)
@@ -248,7 +281,7 @@ namespace PPCore
             if (!isJustResumed && mDropAction != null && mDropAction.action.WasPressedThisFrame()) TryDropAt(CursorRatio);
         }
 
-        // 待っているボーナスを、間隔ごとに 1 枚ずつ投入位置の線の上のランダムな位置から落とす
+        // 待っているボーナスを、間隔ごとに 1 枚ずつ指定された線の上のランダムな位置から落とす
         private void UpdateBonus()
         {
             if (mBonusQueue.Count == 0)
@@ -260,10 +293,32 @@ namespace PPCore
             if (mBonusTimer > 0f || mPool == null || mLeftPoint == null || mRightPoint == null) return;
 
             mBonusTimer += mBonusInterval;
-            var onSpawned = mBonusQueue.Dequeue();
-            var position = GetDropPoint(UnityEngine.Random.value) + mLeftPoint.right * UnityEngine.Random.Range(-mSpread, mSpread);
+            var (line, onSpawned) = mBonusQueue.Dequeue();
+            ResolveLine(line, out var left, out var right);
+            var position = Vector3.Lerp(left.position, right.position, UnityEngine.Random.value) + left.right * UnityEngine.Random.Range(-mSpread, mSpread);
             var coin = mPool.Spawn(position, CreateDropRotation());
             if (coin != null) onSpawned?.Invoke(coin);
+        }
+
+        // 落とす線の左右の点を返す。アイテム用の点が未設定なら投入位置の線へ戻し、警告を 1 回だけ出す
+        private void ResolveLine(PPCoinDropLine aLine, out Transform aLeft, out Transform aRight)
+        {
+            if (aLine == PPCoinDropLine.ItemFloor)
+            {
+                if (mItemLeftPoint != null && mItemRightPoint != null)
+                {
+                    aLeft = mItemLeftPoint;
+                    aRight = mItemRightPoint;
+                    return;
+                }
+                if (!mHasWarnedItemLine)
+                {
+                    mHasWarnedItemLine = true;
+                    CustomConsoleLog.Warning("Pusher", "アイテムを落とす位置が未設定のため、投入位置の線から落とします", this);
+                }
+            }
+            aLeft = mLeftPoint;
+            aRight = mRightPoint;
         }
 
         // 間隔ごとに所持コインを回復する。上限に達している間は回復を止め、減ってから間隔分待って回復する

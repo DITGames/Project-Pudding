@@ -56,17 +56,16 @@ namespace PPCore
         public abstract void Execute(BattleContext aContext);
     }
 
-    // 通常攻撃コマンド。解決した全対象に対し、命中・クリティカル判定を経てダメージを与える
+    // 通常攻撃コマンド。解決した全対象へダメージを与える
     // ダメージ計算式は DamageFormula として差し替え可能な static デリゲートにしてある
     public class AttackCommand : BattleCommandBase
     {
         /* static 変数 */
 
-        // 通常攻撃のダメージ計算式（攻撃側, 防御側）。既定は「攻撃力 - 防御力 × 0.5」で最低 1 ダメージ
+        // 通常攻撃のダメージ計算式（攻撃側, 防御側）。既定は攻撃力そのままで最低 1 ダメージ
         // static なので差し替えるとゲーム全体に効く
         public static Func<BattleUnit, BattleUnit, float> DamageFormula { get; set; } =
-            (src, tgt) =>
-                Mathf.Max(1f, src.Parameters.Attack.CurrentValue - tgt.Parameters.Defense.CurrentValue * 0.5f);
+            (src, _) => Mathf.Max(1f, src.Parameters.Attack.CurrentValue);
 
         /* プロパティ */
 
@@ -81,27 +80,13 @@ namespace PPCore
 
         /* 操作 */
 
-        // 対象ごとにダメージ情報を組み立て、命中判定 → クリティカル補正 → 適用の順に処理する
-        // ミスの場合もダメージ量 0 で適用まで通し、外れた結果を購読側へ届ける
+        // 対象ごとにダメージ情報を組み立てて適用する
         public override void Execute(BattleContext aContext)
         {
             foreach (var target in aContext.ResolveTargets(Source, TargetResolver))
             {
                 float raw = DamageFormula(Source, target);
                 var info = new DamageInfo(Source, target, raw, new AttackDamageReason(this));
-
-                var hit = aContext.ResolveHit(Source, target, info);
-
-                if (hit.mResult == HitResult.Miss)
-                {
-                    info.IsMiss = true;
-                    info.Amount = 0f;
-                }
-                if (hit.mCriticalInfo.IsCritical)
-                {
-                    info.IsCritical = true;
-                    info.Amount *= hit.mCriticalInfo.CriticalMultiplier;
-                }
 
                 target.ApplyDamage(info, aContext);
             }
@@ -201,7 +186,7 @@ namespace PPCore
 
             foreach (var target in aContext.ResolveTargets(Source, TargetResolver))
             {
-                float raw = PPDamageUtility.ResolveAttackDamage(Source, target);
+                float raw = PPDamageUtility.ResolveAttackDamage(Source);
                 var damageInfo = PPDamageUtility.CreateDamageInfo(Source, target, raw, sourceAttribute,
                     new AttackDamageReason(this), aContext);
                 damages.Add(damageInfo);

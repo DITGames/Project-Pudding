@@ -11,13 +11,12 @@ using UnityEngine;
 namespace PPCore
 {
     // ダメージ計算を集約した静的ユーティリティ。通常攻撃から呼ばれる
-    // 属性の解決から命中・クリティカル・属性相性の適用までを CreateDamageInfo が一括で行う
+    // 属性の解決から属性相性の適用までを CreateDamageInfo が一括で行う
     public static class PPDamageUtility
     {
         /* 生成 */
 
-        // ダメージ情報を組み立てる。命中判定 → クリティカル補正 → 属性相性の適用 → 整数丸めの順に処理する
-        // ミスした場合はダメージ 0 でその時点で返す
+        // ダメージ情報を組み立てる。属性相性の適用 → 整数丸めの順に処理する。攻撃は必ず当たる
         public static PPDamageInfo CreateDamageInfo(
             BattleUnit aSource,
             BattleUnit aTarget,
@@ -27,20 +26,6 @@ namespace PPCore
             BattleContext aContext)
         {
             var info = new PPDamageInfo(aSource, aTarget, aRawAmount, aAttribute, aReason);
-
-            var hit = aContext.ResolveHit(aSource, aTarget, info);
-            if (hit.mResult == HitResult.Miss)
-            {
-                info.IsMiss = true;
-                info.Amount = 0;
-                return info;
-            }
-
-            if (hit.mCriticalInfo.IsCritical)
-            {
-                info.IsCritical = true;
-                info.Amount *= hit.mCriticalInfo.CriticalMultiplier;
-            }
 
             ApplyAttributeAffinity(info, aTarget, aContext);
 
@@ -74,10 +59,10 @@ namespace PPCore
 
         /* 問い合わせ */
 
-        // 通常攻撃の基礎ダメージ量を求める。「攻撃力 - 防御力 × 0.5」で最低 1 を保証し、整数へ丸める
-        public static float ResolveAttackDamage(BattleUnit aSource, BattleUnit aTarget)
+        // 通常攻撃の基礎ダメージ量を求める。攻撃力そのままで最低 1 を保証し、整数へ丸める
+        public static float ResolveAttackDamage(BattleUnit aSource)
         {
-            var amount = Mathf.Max(1f, aSource.Parameters.Attack.CurrentValue - aTarget.Parameters.Defense.CurrentValue * 0.5f);
+            var amount = Mathf.Max(1f, aSource.Parameters.Attack.CurrentValue);
             return Mathf.RoundToInt(amount);
         }
 

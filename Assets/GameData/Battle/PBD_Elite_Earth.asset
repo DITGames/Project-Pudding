@@ -47,13 +47,27 @@ MonoBehaviour:
         mStageId: 72e961195dd6488bb25349632b72dc6c
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 0
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       - mKind: 0
         mSeconds: 20
         mStageId: 
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 0
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       mNexts:
       - mTargetId: ab3a693e0e6541ca8527858228e4b907
         mTiming: 0
@@ -74,13 +88,27 @@ MonoBehaviour:
         mStageId: 
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 1
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       - mKind: 0
         mSeconds: 25
         mStageId: 
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 0
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       mNexts:
       - mTargetId: d196ddd004ac4510b15d578f7358b15c
         mTiming: 0
@@ -105,7 +133,14 @@ MonoBehaviour:
         mStageId: 
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 0
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       mNexts:
       - mTargetId: ab3a693e0e6541ca8527858228e4b907
         mTiming: 0
@@ -118,4 +153,3 @@ MonoBehaviour:
     mDefense: 0
     mTypeAttribute: 0
   mFieldLength: 60
-  mIsElite: 1

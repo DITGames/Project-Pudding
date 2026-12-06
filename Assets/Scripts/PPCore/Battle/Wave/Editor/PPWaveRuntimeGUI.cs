@@ -3,7 +3,7 @@
  * @file PPWaveRuntimeGUI.cs
  * @author hqrse
  * @date 2026/11/29
- * @brief ウェーブエディタの Play 中の表示(戦っているバトルへのつなぎ・バトルの帯・段階の状態・条件の今の値・履歴)
+ * @brief バトルエディタの Play 中の表示(戦っているバトルへのつなぎ・バトルの帯・段階の状態・条件の今の値・履歴)
  * =====================================*/
 
 using System;
@@ -69,7 +69,7 @@ namespace PPCore
         public bool IsShowing(PPBattleDefinition aTarget) => Runner != null && aTarget != null && mBattleRunner.Battle == aTarget && mRunner.Definition == aTarget.Wave;
     }
 
-    // ウェーブエディタの Play 中の表示を描く。読み取りはランナーの読み取りの口だけを使い、進み方には影響しない
+    // バトルエディタの Play 中の表示を描く。読み取りはランナーの読み取りの口だけを使い、進み方には影響しない
     // Play 中の中央の欄は編集できない(灰色)ため、ここで描く文字は ForceEnabled で灰色にしない
     public static class PPWaveRuntimeGUI
     {
@@ -176,7 +176,7 @@ namespace PPCore
         }
 
         // Play 中の帯。戦っているバトルの情報を 2 行で出す。対象と違うバトルなら、開くボタンを出す
-        public static void DrawBattleBar(PPBattleWaveEditorWindow aWindow, PPWaveRuntimeLink aLink)
+        public static void DrawBattleBar(PPBattleEditorWindow aWindow, PPWaveRuntimeLink aLink)
         {
             using (var scope = new EditorGUILayout.VerticalScope(PPWaveEditorStyles.RuntimeBar))
             {
@@ -375,6 +375,8 @@ namespace PPCore
                     return $"今: {PPWaveStartCondition.GetBaseName(row.Side)} {aProgress.Value:F0}%({percent}% {(no ? "より上" : "以下")}で成り立つ)";
                 case PPWaveStartKind.Depth:
                     return $"今: 層の深さ {Mathf.RoundToInt(aProgress.Value)}";
+                case PPWaveStartKind.Elite:
+                    return aProgress.Value > 0.5f ? "今: エリート戦" : "今: 通常戦・ボス";
                 case PPWaveStartKind.SpawnedCount:
                     string origin = row.CountOrigin == PPWaveCountOrigin.Armed ? "待機を始めてから" : "バトル開始から";
                     return $"今: {PPWaveStartCondition.GetScopeName(row.UnitScope)} {Mathf.RoundToInt(aProgress.Value)} / {row.UnitCount} 体({origin})";
@@ -436,7 +438,7 @@ namespace PPCore
             var field = aBattleRunner.BattleManager.Context.Field;
             var sb = sBuilder.Clear();
             string target = aBattleRunner.TargetDifficulty >= 0f ? $"目標 {aBattleRunner.TargetDifficulty:0.#}" : "手で決めたレベル";
-            sb.Append($"道 {(field != null ? PPWaveStartCondition.FormatNumber(field.Length) : "—")}・層の深さ {aRunner.Depth}・難易度 {aBattleRunner.Difficulty:0.#}({target})");
+            sb.Append($"道 {(field != null ? PPWaveStartCondition.FormatNumber(field.Length) : "—")}・層の深さ {aRunner.Depth}・{(aRunner.IsElite ? "エリート戦" : "通常戦・ボス")}・難易度 {aBattleRunner.Difficulty:0.#}({target})");
             if (aRunner.Levels.Count > 0)
             {
                 sb.Append("(");
@@ -449,8 +451,21 @@ namespace PPCore
                 }
                 sb.Append(")");
             }
-            sb.Append($"・敵拠点 HP {aRunner.GetBaseHpRatio(BattleSide.Enemy) * 100f:F0}%・味方拠点 HP {aRunner.GetBaseHpRatio(BattleSide.Ally) * 100f:F0}%");
+            var manager = aBattleRunner.BattleManager;
+            sb.Append($"・敵拠点 HP {DescribeBaseHp(manager, BattleSide.Enemy)}");
+            // 階層の拠点HP倍率を掛けたときだけ、掛けた倍率を添える
+            if (!Mathf.Approximately(aBattleRunner.EnemyBaseScale, 1f)) sb.Append($"(×{aBattleRunner.EnemyBaseScale:0.###})");
+            sb.Append($"・味方拠点 HP {DescribeBaseHp(manager, BattleSide.Ally)}");
             return sb.ToString();
+        }
+
+        // 拠点の HP の「今 / 最大(割合%)」。拠点が無ければ「—」
+        private static string DescribeBaseHp(BattleManager aManager, BattleSide aSide)
+        {
+            var fieldBase = aManager.Context.Field?.GetBase(aSide);
+            if (fieldBase == null) return "—";
+            var hp = fieldBase.Unit.Parameters.Hp;
+            return $"{hp.Current:F0} / {hp.Max.CurrentValue:F0}({hp.Ratio * 100f:F0}%)";
         }
 
         // 決着の言い方。拠点の生き死にで勝ち負けを見る

@@ -46,6 +46,8 @@ namespace PPCore
 
         // マスの深さ。バトルのマスは 1 段目から始まるため、段の番号をそのまま使う
         public int Depth => Node.x;
+        // エリートのマスか。ボスはエリートではない
+        public bool IsElite => Type == PPMapNodeType.Elite;
 
         public PPMapBattleRequest(Vector2Int aNode, PPMapNodeType aType, PPBattleDefinition aBattle)
         {
@@ -340,6 +342,20 @@ namespace PPCore
             if (!mPath.Contains(aNode)) mPath.Add(aNode);
         }
 
+        // マス aNode に固有の 0〜1 の値。シードとマスだけで決まるため、同じマスでは何度でも同じ値になる
+        // バトルの乱数(Rules.RandomProvider)を使うと入るたびに変わり、敵のレベルの割り振りの乱数列もずれるため、ここで作る
+        public float GetNodeRoll(Vector2Int aNode)
+        {
+            unchecked
+            {
+                // 連番のシードや隣の列で値が規則的に並ばないよう、1 つずつ混ぜ込む
+                uint hash = Mix((uint)Seed ^ 0x9E3779B9u);
+                hash = Mix(hash ^ (uint)aNode.x);
+                hash = Mix(hash ^ (uint)aNode.y);
+                return (float)(hash / (double)uint.MaxValue);
+            }
+        }
+
         // バトルのマスに入る。決着するまでは現在地を進めない
         public void BeginBattle(PPMapBattleRequest aRequest) => PendingBattle = aRequest;
 
@@ -372,5 +388,19 @@ namespace PPCore
         // Play を始めるたびに空に戻す。ドメインの再読み込みを切っているため、前回の Play の状態が残るのを防ぐ
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetOnPlay() => sCurrent = null;
+
+        // 32 ビットの値をよく混ぜる(MurmurHash3 の仕上げ)
+        private static uint Mix(uint aValue)
+        {
+            unchecked
+            {
+                aValue ^= aValue >> 16;
+                aValue *= 0x85EBCA6Bu;
+                aValue ^= aValue >> 13;
+                aValue *= 0xC2B2AE35u;
+                aValue ^= aValue >> 16;
+                return aValue;
+            }
+        }
     }
 }

@@ -109,16 +109,8 @@ namespace PPCore
             if (mName != null) mName.text = aUnit.DisplayName;
             if (mInfo != null) mInfo.text = $"Lv {aLevel}   |   {PPUnitDisplay.ColoredAttribute(aUnit)}";
 
-            var stats = aUnit.EvaluateStats(aLevel);
-            if (mStatNames != null)
-            {
-                mStatNames.text = string.Join("\n", PPUnitAbilityDefinition.NameHp, PPUnitAbilityDefinition.NameStrength,
-                    PPUnitAbilityDefinition.NameGuard, PPUnitAbilityDefinition.NameAgility, PPUnitAbilityDefinition.NameDexterity);
-            }
-            if (mStatValues != null)
-            {
-                mStatValues.text = $"{stats.MaxHP:0}\n{stats.Attack:0}\n{stats.Defense:0}\n{stats.Speed:0}\n{aUnit.EvaluateDexterity(aLevel):0}";
-            }
+            if (mStatNames != null) mStatNames.text = string.Join("\n", PPUnitDisplay.StatNames);
+            if (mStatValues != null) mStatValues.text = string.Join("\n", PPUnitDisplay.StatValues(aUnit, aLevel));
         }
     }
 }

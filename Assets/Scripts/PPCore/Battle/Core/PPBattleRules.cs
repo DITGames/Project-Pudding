@@ -15,10 +15,6 @@ namespace PPCore
     // 進行そのもの（キュー・ステート・演出やログの出力先）は BattleManager が持つ
     public class BattleRules
     {
-        // 命中判定を行うリゾルバ
-        public IHitResolver HitResolver { get; set; } = new StandardHitResolver();
-        // クリティカル判定を行うリゾルバ
-        public ICriticalResolver CriticalResolver { get; set; } = new StandardCriticalResolver();
         // バトル中の乱数供給元。乱数は必ずここを経由させる
         public IRandomProvider RandomProvider { get; set; } = new DefaultRandomProvider();
         // ターゲット候補に対して順に適用される絞り込みフィルタ群
@@ -48,16 +44,14 @@ namespace PPCore
 
         /* 生成 */
 
-        // 既定のリゾルバとルール値を差し込む
-        // 会心率は攻撃側のきようさから求め、戦闘不能になったユニットの状態異常はすべて解除する
+        // 既定のルール値を差し込む。戦闘不能になったユニットの状態異常はすべて解除する
         public PPBattleRules()
         {
-            CriticalResolver = new PPCriticalResolver();
             ClearStatusEffectsOnDefeat = true;
         }
     }
 
-    // バトル中の乱数供給元。命中判定・代替ターゲット選択などの乱数は全てここを経由させる
+    // バトル中の乱数供給元。ノックバックの確率・代替ターゲット選択などの乱数は全てここを経由させる
     // 再現性を保つため UnityEngine.Random を直接呼ばないこと
     public interface IRandomProvider
     {

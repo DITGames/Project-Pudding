@@ -3,7 +3,7 @@
  * @file PPWaveConditionEditorGUI.cs
  * @author hqrse
  * @date 2026/11/29
- * @brief ウェーブエディタの「始まる条件」の欄(全体の文・かつ でつないだ組の枠・または の区切り・条件の行。Play 中は組の成り立ちと行の今の値)
+ * @brief バトルエディタの「始まる条件」の欄(全体の文・かつ でつないだ組の枠・または の区切り・条件の行。Play 中は組の成り立ちと行の今の値)
  * =====================================*/
 
 using UnityEditor;
@@ -18,8 +18,9 @@ namespace PPCore
         /* 定数 */
 
         private const float NegateWidth = 40f;
-        private static readonly string[] KindNames = { "時間", "全滅", "被弾", "HP", "深さ", "出現" };
-        private static readonly string[] KindMenuNames = { "時間が経ったら", "段階の敵が全滅したら", "拠点がダメージを受けたら", "拠点の HP が x% 以下になったら", "層の深さが x のとき", "ユニットが x 体出たら" };
+        // 並びは PPWaveStartKind の順
+        private static readonly string[] KindNames = { "時間", "全滅", "被弾", "HP", "深さ", "出現", "エリート" };
+        private static readonly string[] KindMenuNames = { "時間が経ったら", "段階の敵が全滅したら", "拠点がダメージを受けたら", "拠点の HP が x% 以下になったら", "層の深さが x のとき", "ユニットが x 体出たら", "エリート戦のとき" };
         private static readonly string[] DepthCompareNames = { "以上", "以下", "ちょうど" };
         private static readonly string[] ScopeNames = { "味方", "敵", "全体" };
         private static readonly string[] OriginNames = { "バトル開始から", "待ち始めから" };
@@ -27,7 +28,7 @@ namespace PPCore
         /* 描画 */
 
         // 段階 aStage(aProperty はその SerializedProperty)の始まる条件を描く
-        public static void Draw(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aProperty)
+        public static void Draw(PPBattleEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aProperty)
         {
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -62,7 +63,7 @@ namespace PPCore
         }
 
         // 組 1 つ。見出し(組の番号・組を消す)・行・「+ かつ」
-        private static void DrawGroup(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aRows, int aStart, int aEnd, int aGroup)
+        private static void DrawGroup(PPBattleEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aRows, int aStart, int aEnd, int aGroup)
         {
             using (new EditorGUILayout.VerticalScope(PPWaveEditorStyles.GroupBox))
             {
@@ -85,7 +86,7 @@ namespace PPCore
 
         // 条件 1 行。否定・種類・種類ごとの欄・1 度だけ・消すボタン。否定のときは、行の言葉を否定の言い方にする
         // Play 中は、枠の中の 2 行目に今の値を出す(文字だけで、欄の数は変えない)
-        private static void DrawCondition(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aCondition, int aIndex)
+        private static void DrawCondition(PPBattleEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aCondition, int aIndex)
         {
             using (new EditorGUILayout.VerticalScope(PPWaveEditorStyles.RowBox))
             {
@@ -95,7 +96,7 @@ namespace PPCore
             }
         }
 
-        private static void DrawConditionFields(PPBattleWaveEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aCondition, int aIndex)
+        private static void DrawConditionFields(PPBattleEditorWindow aWindow, PPWaveDefinition aWave, PPWaveStage aStage, SerializedProperty aCondition, int aIndex)
         {
             using (new EditorGUILayout.HorizontalScope())
             {
@@ -109,8 +110,10 @@ namespace PPCore
                 GUI.backgroundColor = backColor;
 
                 var kind = aCondition.FindPropertyRelative("mKind");
+                // 種類を選び直したイベントの途中で欄の数が変わらないよう、選ぶ前の種類で描く
+                var current = (PPWaveStartKind)kind.enumValueIndex;
                 PPWaveStageEditorGUI.DrawPopup(kind, KindNames, 52f);
-                switch ((PPWaveStartKind)kind.enumValueIndex)
+                switch (current)
                 {
                     case PPWaveStartKind.Elapsed:
                         GUILayout.Label($"{aWave.GetWaitOriginText(aStage)}から", GUILayout.ExpandWidth(false));
@@ -147,6 +150,9 @@ namespace PPCore
                         PPWaveStageEditorGUI.DrawIntField(aCondition.FindPropertyRelative("mUnitCount"), 1, 40f);
                         GUILayout.Label(no ? "体出ていない" : "体出た", GUILayout.ExpandWidth(false));
                         break;
+                    case PPWaveStartKind.Elite:
+                        GUILayout.Label(new GUIContent(no ? "エリート戦でない(通常戦・ボス)" : "エリート戦", "マップのエリートのマスのバトルか。デバッグバトルと単体の Play では「エリート戦として遊ぶ」の値"), GUILayout.ExpandWidth(false));
+                        break;
                 }
                 GUILayout.FlexibleSpace();
                 var once = aCondition.FindPropertyRelative("mIsOnce");
@@ -158,7 +164,7 @@ namespace PPCore
         }
 
         // 条件の種類を選ぶメニューのボタン。aGroup の組の最後に足す(-1 なら新しい組)
-        private static void DrawAddMenu(PPBattleWaveEditorWindow aWindow, GUIContent aContent, int aGroup, float aWidth)
+        private static void DrawAddMenu(PPBattleEditorWindow aWindow, GUIContent aContent, int aGroup, float aWidth)
         {
             if (!EditorGUILayout.DropdownButton(aContent, FocusType.Passive, GUILayout.Width(aWidth))) return;
             // 行が増えると後ろの欄の位置がずれるため、メニューを出す前に入力中の欄を閉じる

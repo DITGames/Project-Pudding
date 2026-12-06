@@ -20,12 +20,14 @@ namespace PPCore
     {
         /* 定数 */
 
+        // 道の長さの下限
+        public const float MinFieldLength = 10f;
         private const string LogTag = "StageMap";
 
         /* static 変数 */
 
 #if UNITY_EDITOR
-        // ウェーブの誤りの警告をコンソールに出さないバトル定義かを返す。ウェーブエディタが、開いている間の組みかけの警告を止めるために設定する
+        // ウェーブの誤りの警告をコンソールに出さないバトル定義かを返す。バトルエディタが、開いている間の組みかけの警告を止めるために設定する
         public static System.Func<PPBattleDefinition, bool> IsWaveWarningSuppressed { get; set; }
 #endif
 
@@ -37,43 +39,29 @@ namespace PPCore
 
         [Header("敵拠点")]
         [Label("敵の拠点")]
-        [SerializeField] private PPBaseSettings mEnemyBase = new("敵の拠点", 20000f);
+        [SerializeField] private PPBaseSettings mEnemyBase = new(20000f);
 
         // 味方拠点から敵拠点までの距離。バトルの始まりに道の長さとして使う
         [Header("道")]
         [Label("道の長さ")]
-        [Min(10f)]
+        [Min(MinFieldLength)]
         [SerializeField] private float mFieldLength = 60f;
-
-        // マップ定義の「エリート」の欄に置くバトル定義か。欄と食い違うとマップの生成時に警告する
-        [Header("分類")]
-        [Label("エリート")]
-        [SerializeField] private bool mIsElite = false;
 
         /* プロパティ */
 
         public PPWaveDefinition Wave => mWave;
         public PPBaseSettings EnemyBase => mEnemyBase;
-        public float FieldLength => Mathf.Max(10f, mFieldLength);
-        public bool IsElite => mIsElite;
+        public float FieldLength => Mathf.Max(MinFieldLength, mFieldLength);
         // ウェーブに敵を出す設定が 1 つでもあるか
         public bool HasEnemies => mWave.CollectUnits().Count > 0;
-        // ウェーブに出てくるユニットの種類ごとの難易度ポイントの合計を、四捨五入した整数。敵の基本のレベルは 1 のため、レベル 1 で数える
-        public int DifficultyPoints
-        {
-            get
-            {
-                float total = 0f;
-                foreach (var unit in mWave.CollectUnits()) total += unit.EvaluateDifficultyPoint(1);
-                return Mathf.RoundToInt(total);
-            }
-        }
+        // すべての段階に出てくるユニットの種類ごとの難易度ポイント(Lv1)の合計を、四捨五入した整数
+        public int DifficultyPoints => Mathf.RoundToInt(SumDifficulty(mWave.CollectUnits()));
 
         /* Unity イベント */
 
 #if UNITY_EDITOR
         // ウェーブの段階に誤りがあるときに警告する。値は書き換えない
-        // ウェーブエディタで開いている間は、ウェーブの誤りはエディタの帯に出すため警告しない
+        // バトルエディタで開いている間は、ウェーブの誤りはエディタの帯に出すため警告しない
         void OnValidate()
         {
             if (mWave == null || (IsWaveWarningSuppressed?.Invoke(this) ?? false)) return;
@@ -82,5 +70,19 @@ namespace PPCore
             foreach (var problem in problems) CustomConsoleLog.Warning(LogTag, $"バトル定義 {name} のウェーブ: {problem}", this);
         }
 #endif
+
+        /* 問い合わせ */
+
+        // aTraits のバトルで出てくるユニットの種類ごとの難易度ポイント(Lv1)の合計を、四捨五入した整数。層の深さ・エリート戦の条件で出ない段階は数えない
+        public int GetDifficultyPoints(PPWaveBattleTraits aTraits) => Mathf.RoundToInt(SumDifficulty(mWave.CollectUnits(aTraits)));
+
+        /* ヘルパー */
+
+        private static float SumDifficulty(List<PPUnitDefinition> aUnits)
+        {
+            float total = 0f;
+            foreach (var unit in aUnits) total += unit.EvaluateDifficultyPoint(1);
+            return total;
+        }
     }
 }

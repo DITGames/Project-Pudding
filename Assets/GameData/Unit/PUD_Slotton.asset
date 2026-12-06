@@ -15,25 +15,46 @@ MonoBehaviour:
   mUnitId: PUD_0003
   mDisplayName: "\u30B9\u30ED\u30C3\u30C8\u30F3"
   mBaseStatBlock:
-    MaxHP: 160
-    Attack: 15
-    Defense: 25
-    Speed: 10
-  mExpandStatBlock:
-    Dexterity: 20
-  mTypeAttribute: 2
+    MaxHP: 100
+    Attack: 30
+  mTypeAttribute: 0
   mDifficultyScale: 1
-  mSpawnCost: 40
+  mSpawnCost: 3
   mMoveSpeed: 2
-  mAttackRange: 1.5
-  mAttackWindup: 0.6
+  mBodyRadius: 2
+  mAttackRangeStart: 3.5
+  mAttackRangeEnd: 7
+  mAttackCastTime: 0.3
   mAttackInterval: 1.5
   mIsAreaAttack: 0
-  mAreaWidth: 3
   mKnockbackCount: 3
   mHasAttackKnockback: 0
   mAttackKnockbackChance: 0
   mBonusCoinCount: 3
+  mBonusCoinGrowth:
+    serializedVersion: 2
+    m_Curve:
+    - serializedVersion: 3
+      time: 1
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    - serializedVersion: 3
+      time: 20
+      value: 1
+      inSlope: 0
+      outSlope: 0
+      tangentMode: 0
+      weightedMode: 0
+      inWeight: 0
+      outWeight: 0
+    m_PreInfinity: 2
+    m_PostInfinity: 2
+    m_RotationOrder: 4
   mDrops:
   - Item: {fileID: 11400000, guid: a54431c9ecca4e941bc27f786a836c7e, type: 2}
     Chance: 0.2
@@ -44,15 +65,15 @@ MonoBehaviour:
       time: 1
       value: 1
       inSlope: 0
-      outSlope: 0.22222221
+      outSlope: 0.9999998
       tangentMode: 0
       weightedMode: 0
       inWeight: 0
       outWeight: 0
     - serializedVersion: 3
-      time: 10
-      value: 3
-      inSlope: 0.22222221
+      time: 20
+      value: 20
+      inSlope: 0.9999998
       outSlope: 0
       tangentMode: 0
       weightedMode: 0
@@ -68,87 +89,15 @@ MonoBehaviour:
       time: 1
       value: 1
       inSlope: 0
-      outSlope: 0.22222221
+      outSlope: 0.9999999
       tangentMode: 0
       weightedMode: 0
       inWeight: 0
       outWeight: 0
     - serializedVersion: 3
-      time: 10
-      value: 3
-      inSlope: 0.22222221
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  mDefenseGrowth:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 1
-      value: 1
-      inSlope: 0
-      outSlope: 0.22222221
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 10
-      value: 3
-      inSlope: 0.22222221
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  mSpeedGrowth:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 1
-      value: 1
-      inSlope: 0
-      outSlope: 0.22222221
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 10
-      value: 3
-      inSlope: 0.22222221
-      outSlope: 0
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    m_PreInfinity: 2
-    m_PostInfinity: 2
-    m_RotationOrder: 4
-  mDexterityGrowth:
-    serializedVersion: 2
-    m_Curve:
-    - serializedVersion: 3
-      time: 1
-      value: 1
-      inSlope: 0
-      outSlope: 0.2222222
-      tangentMode: 0
-      weightedMode: 0
-      inWeight: 0
-      outWeight: 0
-    - serializedVersion: 3
-      time: 10
-      value: 3
-      inSlope: 0.2222222
+      time: 20
+      value: 20
+      inSlope: 0.9999999
       outSlope: 0
       tangentMode: 0
       weightedMode: 0
@@ -169,10 +118,6 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: cc176839844b16f408402c331a592acb, type: 3}
   m_Name: "\u4F5C\u6210\u8A2D\u5B9A"
   m_EditorClassIdentifier: Assembly-CSharp::PPCore.PPUnitCreationSettings
-  mMaxLevel: 10
   mScales:
-  - 9999
-  - 999
-  - 999
-  - 999
-  - 999
+  - 10000
+  - 5000

@@ -1,9 +1,9 @@
 /* =====================================
  * Copyright WabisabiAndons. All rights reserved.
- * @file PPEncounterTuningWindow.cs
+ * @file PPMapEditorWindow.cs
  * @author hqrse
  * @date 2026/11/30
- * @brief エンカウント調整のウィンドウ。左にマップ定義の階層の一覧と集計、右に選んだ階層の目標難易度・決め方・イベントを直す欄を出し、マップをプレイできる
+ * @brief マップエディタのウィンドウ。左にマップ定義の階層の一覧と集計、右に選んだ階層の目標難易度・拠点HP倍率・決め方・イベントを直す欄を出し、マップをプレイできる
  * =====================================*/
 
 using System.Collections.Generic;
@@ -13,13 +13,14 @@ using UnityEngine;
 namespace PPCore
 {
     // マップ定義 1 つ分の階層とイベントを一覧で見て、選んだ階層を直し、何度も作ったマップの集計で確かめるウィンドウ
-    public class PPEncounterTuningWindow : EditorWindow
+    public class PPMapEditorWindow : EditorWindow
     {
         /* 定数 */
 
         private const float RightWidth = 480f;
         private const float FloorColumnWidth = 64f;
         private const float LevelColumnWidth = 96f;
+        private const float BaseScaleColumnWidth = 96f;
         private const float EventColumnMinWidth = 300f;
         private const float TypeColumnWidth = 58f;
         private const float DifficultyColumnWidth = 64f;
@@ -30,7 +31,10 @@ namespace PPCore
         private const float BottomHeight = 150f;
         private const float PartyListMaxHeight = 160f;
         private const string MapScenePath = "Assets/Scenes/Main/S_Map.unity";
-        private const string PlaySettingsPrefKey = "PPCore.EncounterTuning.PlaySettings";
+        private const string WindowTitle = "マップエディタ";
+        private const string PlaySettingsPrefKey = "PPCore.MapEditor.PlaySettings";
+        // 改名前のキー。新しいキーが空のときだけ読む
+        private const string LegacyPlaySettingsPrefKey = "PPCore.EncounterTuning.PlaySettings";
         private const int MaxMapCount = 100000;
         private const float NewEventWeight = 10f;
         // 正規化したときの重みの合計
@@ -40,6 +44,8 @@ namespace PPCore
         private static readonly string[] TypeColumnNames = { "通常戦", "エリート", "強化", "獲得" };
         private static readonly int[] EventTypeValues = { (int)PPMapNodeType.Battle, (int)PPMapNodeType.Elite, (int)PPMapNodeType.Upgrade, (int)PPMapNodeType.Recruit };
         private static readonly string[] EventTypeNames = { "通常戦", "エリート", "強化", "ユニット獲得" };
+        // 階層の拠点HP倍率の欄(通常戦の最小・最大、エリートの最小・最大)
+        private static readonly string[] BaseScaleProperties = { "NormalBaseScaleMin", "NormalBaseScaleMax", "EliteBaseScaleMin", "EliteBaseScaleMax" };
         private static readonly string[] PickModeNames = { "重みで引く(並びの制限あり)", "全マス固定(制限なし)", "全マス固定(1 マスに集める)" };
         private static readonly Color BattleColor = new(0.42f, 0.65f, 0.88f);
         private static readonly Color EliteColor = new(0.88f, 0.48f, 0.42f);
@@ -89,10 +95,10 @@ namespace PPCore
 
         /* static 関数 */
 
-        [MenuItem("Window/Project-Pudding/エンカウント調整")]
+        [MenuItem("Window/Project-Pudding/マップエディタ")]
         public static void ShowWindow()
         {
-            var window = GetWindow<PPEncounterTuningWindow>("エンカウント調整");
+            var window = GetWindow<PPMapEditorWindow>(WindowTitle);
             if (Selection.activeObject is PPMapDefinition definition) window.SetDefinition(definition);
             window.Show();
         }
@@ -100,7 +106,7 @@ namespace PPCore
         // マップ定義を対象にしてウィンドウを開く
         public static void Open(PPMapDefinition aDefinition)
         {
-            var window = GetWindow<PPEncounterTuningWindow>("エンカウント調整");
+            var window = GetWindow<PPMapEditorWindow>(WindowTitle);
             window.SetDefinition(aDefinition);
             window.Show();
             window.Focus();
@@ -108,8 +114,10 @@ namespace PPCore
 
         /* Unity イベント */
 
+        // レイアウトに保存された窓は開くときにタイトルを渡さないため、ここでも付け直す
         private void OnEnable()
         {
+            titleContent = new GUIContent(WindowTitle);
             Undo.undoRedoPerformed += HandleUndoRedo;
             mPlaySettings = LoadPlaySettings();
             RefreshProblems();
@@ -288,7 +296,10 @@ namespace PPCore
             if (floors.arraySize == 0)
             {
                 floors.arraySize = 1;
-                floors.GetArrayElementAtIndex(0).FindPropertyRelative("Events").arraySize = 0;
+                var first = floors.GetArrayElementAtIndex(0);
+                first.FindPropertyRelative("Events").arraySize = 0;
+                // 配列を伸ばした要素は 0 で入り得るため、倍率の既定 1 を書く
+                foreach (var name in BaseScaleProperties) first.FindPropertyRelative(name).floatValue = 1f;
                 mSelectedFloor = 1;
             }
             else
@@ -491,7 +502,7 @@ namespace PPCore
         private void DrawList()
         {
             float listWidth = Mathf.Max(200f, position.width - RightWidth - 8f);
-            float fixedWidth = FloorColumnWidth + LevelColumnWidth + TypeColumnWidth * TypeColumns.Length + DifficultyColumnWidth;
+            float fixedWidth = FloorColumnWidth + LevelColumnWidth + BaseScaleColumnWidth + TypeColumnWidth * TypeColumns.Length + DifficultyColumnWidth;
             float eventWidth = Mathf.Max(EventColumnMinWidth, listWidth - fixedWidth - 20f);
             var heights = new float[FloorCount];
             float tableHeight = HeaderHeight * 2f + RowMinHeight + 24f;
@@ -522,6 +533,8 @@ namespace PPCore
             x += FloorColumnWidth;
             HeaderCell(new Rect(x, aY, LevelColumnWidth, HeaderHeight * 2f), "目標難易度\n通常 / エリート");
             x += LevelColumnWidth;
+            HeaderCell(new Rect(x, aY, BaseScaleColumnWidth, HeaderHeight * 2f), "拠点HP倍率\n上 通常 / 下 エリート");
+            x += BaseScaleColumnWidth;
             HeaderCell(new Rect(x, aY, aEventWidth, HeaderHeight * 2f), "イベント(設定の確率)");
             x += aEventWidth;
             HeaderCell(new Rect(x, aY, TypeColumnWidth * TypeColumns.Length, HeaderHeight), "マスの種類");
@@ -539,6 +552,8 @@ namespace PPCore
             x += FloorColumnWidth;
             GridCell(new Rect(x, aRect.y, LevelColumnWidth, aRect.height), floor != null ? $"{floor.NormalDifficulty:0.#} / {floor.EliteDifficulty:0.#}" : "—");
             x += LevelColumnWidth;
+            GridCell(new Rect(x, aRect.y, BaseScaleColumnWidth, aRect.height), floor != null ? $"{FormatScale(floor.GetBaseScale(PPMapNodeType.Battle))}\n{FormatScale(floor.GetBaseScale(PPMapNodeType.Elite))}" : "—");
+            x += BaseScaleColumnWidth;
 
             var eventRect = new Rect(x, aRect.y, aEventWidth, aRect.height);
             DrawGrid(eventRect);
@@ -572,6 +587,8 @@ namespace PPCore
             x += FloorColumnWidth;
             GridCell(new Rect(x, aRect.y, LevelColumnWidth, aRect.height), "手で決める");
             x += LevelColumnWidth;
+            GridCell(new Rect(x, aRect.y, BaseScaleColumnWidth, aRect.height), "なし");
+            x += BaseScaleColumnWidth;
             float restWidth = aEventWidth + TypeColumnWidth * TypeColumns.Length;
             var bossRect = new Rect(x, aRect.y, restWidth, aRect.height);
             DrawGrid(bossRect);
@@ -658,7 +675,7 @@ namespace PPCore
             var floor = mDefinition.GetFloor(aFloor);
             var floorProperty = GetFloorProperty(aFloor);
             var events = floorProperty.FindPropertyRelative("Events");
-            float contentHeight = LineHeight * (11 + events.arraySize) + 120f;
+            float contentHeight = LineHeight * (13 + events.arraySize) + 120f;
             mPaneScroll = GUI.BeginScrollView(aRect, mPaneScroll, new Rect(0f, 0f, aRect.width - 16f, contentHeight));
             float width = aRect.width - 16f;
             float y = 0f;
@@ -673,12 +690,17 @@ namespace PPCore
             var normal = floorProperty.FindPropertyRelative("NormalDifficulty");
             GUI.Label(new Rect(0f, y, 110f, LineHeight), "難易度(通常戦)");
             normal.floatValue = Mathf.Max(0f, EditorGUI.FloatField(new Rect(110f, y + 1f, 60f, LineHeight - 2f), normal.floatValue));
-            GUI.Label(new Rect(176f, y, width - 176f, LineHeight), BaseDifficultyText(floor, PPMapNodeType.Battle), mSmallLabel);
+            GUI.Label(new Rect(176f, y, width - 176f, LineHeight), BaseDifficultyText(floor, aFloor, PPMapNodeType.Battle), mSmallLabel);
             y += LineHeight;
             var elite = floorProperty.FindPropertyRelative("EliteDifficulty");
             GUI.Label(new Rect(0f, y, 110f, LineHeight), "難易度(エリート)");
             elite.floatValue = Mathf.Max(0f, EditorGUI.FloatField(new Rect(110f, y + 1f, 60f, LineHeight - 2f), elite.floatValue));
-            GUI.Label(new Rect(176f, y, width - 176f, LineHeight), BaseDifficultyText(floor, PPMapNodeType.Elite), mSmallLabel);
+            GUI.Label(new Rect(176f, y, width - 176f, LineHeight), BaseDifficultyText(floor, aFloor, PPMapNodeType.Elite), mSmallLabel);
+            y += LineHeight;
+            // 敵拠点の HP(バトル定義の値)に掛ける倍率の範囲。横に、この階層・種類のバトル定義ごとの実際の HP の範囲を出す
+            DrawBaseScaleRow(new Rect(0f, y, width, LineHeight), floor, floorProperty, PPMapNodeType.Battle, "拠点HP倍率(通常戦)", "NormalBaseScaleMin", "NormalBaseScaleMax");
+            y += LineHeight;
+            DrawBaseScaleRow(new Rect(0f, y, width, LineHeight), floor, floorProperty, PPMapNodeType.Elite, "拠点HP倍率(エリート)", "EliteBaseScaleMin", "EliteBaseScaleMax");
             y += LineHeight;
             var pickMode = floorProperty.FindPropertyRelative("PickMode");
             GUI.Label(new Rect(0f, y, 110f, LineHeight), "決め方");
@@ -726,6 +748,26 @@ namespace PPCore
             GUI.EndScrollView();
         }
 
+        // 拠点HP倍率の最小・最大の欄と、実際の HP の範囲。値は変えたときだけ下限へ直して書く(表示しただけではアセットを書き換えない)
+        private void DrawBaseScaleRow(Rect aRect, PPMapFloor aFloor, SerializedProperty aFloorProperty, PPMapNodeType aType, string aLabel, string aMinName, string aMaxName)
+        {
+            GUI.Label(new Rect(aRect.x, aRect.y, 130f, aRect.height), aLabel);
+            float x = aRect.x + 130f;
+            DrawScaleField(new Rect(x, aRect.y + 1f, 48f, aRect.height - 2f), aFloorProperty.FindPropertyRelative(aMinName));
+            GUI.Label(new Rect(x + 48f, aRect.y, 16f, aRect.height), "〜", mCenterLabel);
+            DrawScaleField(new Rect(x + 64f, aRect.y + 1f, 48f, aRect.height - 2f), aFloorProperty.FindPropertyRelative(aMaxName));
+            x += 118f;
+            string text = BaseHpRangeText(aFloor, aType);
+            GUI.Label(new Rect(x, aRect.y, aRect.xMax - x, aRect.height), new GUIContent(text, text), mSmallLabel);
+        }
+
+        private static void DrawScaleField(Rect aRect, SerializedProperty aProperty)
+        {
+            EditorGUI.BeginChangeCheck();
+            float value = EditorGUI.FloatField(aRect, aProperty.floatValue);
+            if (EditorGUI.EndChangeCheck()) aProperty.floatValue = Mathf.Max(PPBaseHpScaleRange.MinScale, value);
+        }
+
         private void DrawEventRow(Rect aRect, int aFloor, PPMapFloor aFloorData, SerializedProperty aEvent, int aIndex, float aTypeWidth, float aBattleWidth)
         {
             var type = aEvent.FindPropertyRelative("Type");
@@ -743,7 +785,7 @@ namespace PPCore
                 var current = battle.objectReferenceValue as PPBattleDefinition;
                 using (new EditorGUI.DisabledScope(current == null))
                 {
-                    if (GUI.Button(new Rect(x + aBattleWidth + 2f, aRect.y + 1f, 20f, aRect.height), new GUIContent("W", "ウェーブエディタで開く"), EditorStyles.miniButton)) Defer(() => PPBattleWaveEditorWindow.Open(current));
+                    if (GUI.Button(new Rect(x + aBattleWidth + 2f, aRect.y + 1f, 20f, aRect.height), new GUIContent("B", "バトルエディタで開く"), EditorStyles.miniButton)) Defer(() => PPBattleEditorWindow.Open(current));
                 }
             }
             else
@@ -778,7 +820,7 @@ namespace PPCore
             var current = boss.objectReferenceValue as PPBattleDefinition;
             using (new EditorGUI.DisabledScope(current == null))
             {
-                if (GUI.Button(new Rect(aRect.x + 334f, y + 1f, 110f, LineHeight - 2f), "ウェーブエディタ", EditorStyles.miniButton)) Defer(() => PPBattleWaveEditorWindow.Open(current));
+                if (GUI.Button(new Rect(aRect.x + 334f, y + 1f, 110f, LineHeight - 2f), "バトルエディタ", EditorStyles.miniButton)) Defer(() => PPBattleEditorWindow.Open(current));
             }
             y += LineHeight;
             y += 4f;
@@ -787,7 +829,7 @@ namespace PPCore
             if (GUI.Button(new Rect(aRect.x, y, 120f, LineHeight - 2f), "◀ 最後の階層", EditorStyles.miniButton) && FloorCount > 0) Defer(() => mSelectedFloor = FloorCount);
         }
 
-        // ボスのウェーブに出てくる敵の種類ごとに、レベルを手で決める表。表に無い種類は Lv1。描いた後の y を返す
+        // ボスのウェーブに出てくる敵の種類(ボスの段の深さ・エリートでないで出るもの)ごとに、レベルを手で決める表。表に無い種類は Lv1。描いた後の y を返す
         private float DrawBossLevels(Rect aRect, PPBattleDefinition aBoss)
         {
             float y = aRect.y;
@@ -800,7 +842,7 @@ namespace PPCore
             }
             var levels = mSerialized.FindProperty("mBossLevels");
             float total = 0f;
-            foreach (var unit in aBoss.Wave.CollectUnits())
+            foreach (var unit in aBoss.Wave.CollectUnits(PPEncounterSimulator.GetTraits(mDefinition.Height, PPMapNodeType.Boss)))
             {
                 if (unit == null) continue;
                 var entry = FindBossLevel(levels, unit);
@@ -837,17 +879,34 @@ namespace PPCore
             return null;
         }
 
-        // 階層のその種類のバトル定義の、Lv1 の難易度を並べる。目標の目安に使う
-        private static string BaseDifficultyText(PPMapFloor aFloor, PPMapNodeType aType)
+        // 階層のその種類のバトル定義の、その階層・種類で出る敵の Lv1 の難易度を並べる。目標の目安に使う
+        private static string BaseDifficultyText(PPMapFloor aFloor, int aFloorNumber, PPMapNodeType aType)
         {
             if (aFloor == null) return string.Empty;
             var parts = new List<string>();
             foreach (var floorEvent in aFloor.Events)
             {
                 if (floorEvent == null || floorEvent.Type != aType || !floorEvent.IsAvailable) continue;
-                parts.Add($"{ShortName(floorEvent.Battle)} {PPEncounterSimulator.BaseDifficulty(floorEvent.Battle):0.#}");
+                parts.Add($"{ShortName(floorEvent.Battle)} {PPEncounterSimulator.BaseDifficulty(floorEvent.Battle, aFloorNumber, aType):0.#}");
             }
             return parts.Count > 0 ? "(Lv1: " + string.Join("・", parts) + ")" : "(この種類のバトルなし)";
+        }
+
+        // 階層のその種類のバトル定義ごとに、倍率を掛けて丸めた敵拠点の HP の範囲を並べる。1〜1 なら定義の HP
+        private static string BaseHpRangeText(PPMapFloor aFloor, PPMapNodeType aType)
+        {
+            if (aFloor == null) return string.Empty;
+            var range = aFloor.GetBaseScale(aType);
+            var parts = new List<string>();
+            foreach (var floorEvent in aFloor.Events)
+            {
+                if (floorEvent == null || floorEvent.Type != aType || !floorEvent.IsAvailable) continue;
+                float baseHp = floorEvent.Battle.EnemyBase.MaxHp;
+                float min = range.Evaluate(baseHp, 0f);
+                float max = range.Evaluate(baseHp, 1f);
+                parts.Add(Mathf.Approximately(min, max) ? $"{ShortName(floorEvent.Battle)} {min:0}" : $"{ShortName(floorEvent.Battle)} {min:0}〜{max:0}");
+            }
+            return parts.Count > 0 ? "(HP: " + string.Join("・", parts) + ")" : "(この種類のバトルなし)";
         }
 
         /* 描画: 下の段 */
@@ -970,6 +1029,7 @@ namespace PPCore
         private static PPMapPlaySettings LoadPlaySettings()
         {
             string json = EditorPrefs.GetString(GetPrefKey(PlaySettingsPrefKey), string.Empty);
+            if (string.IsNullOrEmpty(json)) json = EditorPrefs.GetString(GetPrefKey(LegacyPlaySettingsPrefKey), string.Empty);
             var settings = string.IsNullOrEmpty(json) ? new PPMapPlaySettings() : JsonUtility.FromJson<PPMapPlaySettings>(json);
             settings.Normalize();
             return settings;
@@ -994,6 +1054,9 @@ namespace PPCore
         }
 
         private static string FormatPercent(float aRatio) => $"{Mathf.RoundToInt(aRatio * 100f)}%";
+
+        // 倍率の範囲を「0.8〜1.2」の形で書く。最小と最大が同じなら 1 つだけ
+        private static string FormatScale(PPBaseHpScaleRange aRange) => Mathf.Approximately(aRange.Min, aRange.Max) ? $"{aRange.Min:0.##}" : $"{aRange.Min:0.##}〜{aRange.Max:0.##}";
 
         private static string FormatStat(PPEncounterStat aStat) => $"平均 {aStat.Average:0.0}(最小 {aStat.Min:0} / 最大 {aStat.Max:0})";
     }

@@ -259,7 +259,7 @@ namespace PPCore
         private readonly PPWaveDefinition mWave;
         private readonly BattleManager mManager;
         private readonly float mSpawnPosition;
-        private readonly int mDepth;
+        private readonly PPWaveBattleTraits mTraits;
         private readonly Dictionary<PPUnitDefinition, int> mLevels;
         // 段階の状態。定義の並び順
         private readonly List<StageState> mStates = new();
@@ -284,8 +284,11 @@ namespace PPCore
         public PPWaveDefinition Definition => mWave;
         // ユニットの種類ごとのレベル。載っていない種類は Lv1
         public IReadOnlyDictionary<PPUnitDefinition, int> Levels => mLevels;
-        // マップの層の深さ(開始のマスが 0)。始まる条件の「層の深さ」が比べる値で、バトルの間変わらない
-        public int Depth => mDepth;
+        // 始まる条件の「層の深さ」「エリート戦のとき」が比べる、バトルの間変わらない性質
+        public PPWaveBattleTraits Traits => mTraits;
+        // マップの層の深さ(開始のマスが 0)
+        public int Depth => mTraits.Depth;
+        public bool IsElite => mTraits.IsElite;
         public float Now => mManager.Context?.Clock.Now ?? 0f;
         // 段階の待ち始め・始まり・出し終え・全滅・行き先へ進まなかったことの履歴(古い順。新しい MaxHistory 件まで)
         public IReadOnlyList<PPWaveHistoryEntry> History => mHistory;
@@ -306,13 +309,13 @@ namespace PPCore
         /* 生成 */
 
         // aSpawnPosition は敵を出す道の位置(味方拠点からの距離)。aLevels はユニットの種類ごとのレベル(載っていない種類は Lv1)、
-        // aDepth は層の深さの条件が比べる深さ
-        public PPWaveRunner(PPWaveDefinition aWave, BattleManager aManager, float aSpawnPosition, IReadOnlyDictionary<PPUnitDefinition, int> aLevels, int aDepth)
+        // aTraits は層の深さ・エリート戦の条件が比べる性質
+        public PPWaveRunner(PPWaveDefinition aWave, BattleManager aManager, float aSpawnPosition, IReadOnlyDictionary<PPUnitDefinition, int> aLevels, PPWaveBattleTraits aTraits)
         {
             mWave = aWave;
             mManager = aManager;
             mSpawnPosition = aSpawnPosition;
-            mDepth = Mathf.Max(0, aDepth);
+            mTraits = aTraits;
             mLevels = new Dictionary<PPUnitDefinition, int>();
             if (aLevels != null)
             {
@@ -347,7 +350,7 @@ namespace PPCore
                 // 識別子が空・重なった段階は、行き先が取り違えられるため使わない
                 if (string.IsNullOrEmpty(stage.Id) || mStatesById.ContainsKey(stage.Id))
                 {
-                    CustomConsoleLog.Warning(LogTag, $"ウェーブ: 段階 {i + 1}「{stage.Name}」の識別子が空か他と重なっているため、使いません。ウェーブエディタで段階を複製し直してください");
+                    CustomConsoleLog.Warning(LogTag, $"ウェーブ: 段階 {i + 1}「{stage.Name}」の識別子が空か他と重なっているため、使いません。バトルエディタで段階を複製し直してください");
                     continue;
                 }
                 var state = new StageState(stage);
@@ -558,7 +561,8 @@ namespace PPCore
                     isMet = GetBaseHpRatio(aCondition.Side) <= aCondition.Percent / 100f + CompareEpsilon;
                     break;
                 case PPWaveStartKind.Depth:
-                    isMet = aCondition.IsDepthMet(mDepth);
+                case PPWaveStartKind.Elite:
+                    isMet = aCondition.IsStaticMet(mTraits);
                     break;
                 case PPWaveStartKind.SpawnedCount:
                     isMet = aSpawnedCount >= aCondition.UnitCount;
@@ -655,7 +659,10 @@ namespace PPCore
                     value = GetBaseHpRatio(condition.Side) * 100f;
                     break;
                 case PPWaveStartKind.Depth:
-                    value = mDepth;
+                    value = mTraits.Depth;
+                    break;
+                case PPWaveStartKind.Elite:
+                    value = mTraits.IsElite ? 1f : 0f;
                     break;
                 case PPWaveStartKind.SpawnedCount:
                     value = GetSpawnedCount(state, condition);

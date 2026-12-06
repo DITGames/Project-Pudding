@@ -43,12 +43,8 @@ namespace PPCore
         // リアクション（反撃など）として発生したダメージなら、その深さと発生元。null ならリアクションではない
         // 作る側が設定しなければ、リアクションのコマンド実行中に BattleUnit.ApplyDamage が設定する
         public ReactionDamageInfo Reaction { get; set; }
-        // クリティカルヒットしたか
-        public bool IsCritical { get; set; } = false;
         // 無効化されたか。true なら Amount によらずダメージは入らない
         public bool IsNullified { get; set; } = false;
-        // 攻撃が外れたか。true なら軽減処理を通さず結果通知のみ行われる
-        public bool IsMiss { get; set; } = false;
 
         /* プロパティ */
 

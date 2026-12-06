@@ -18,22 +18,22 @@ MonoBehaviour:
   mWidth: 7
   mPathCount: 6
   mFloors:
-  - NormalDifficulty: 27.5
-    EliteDifficulty: 27.5
+  - NormalDifficulty: 10
+    EliteDifficulty: 15
     PickMode: 0
     Events:
     - Type: 0
       Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
       Weight: 60
-  - NormalDifficulty: 30.8
-    EliteDifficulty: 30.8
+  - NormalDifficulty: 15
+    EliteDifficulty: 20
     PickMode: 0
     Events:
     - Type: 0
       Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
       Weight: 60
-  - NormalDifficulty: 35.1
-    EliteDifficulty: 35.1
+  - NormalDifficulty: 20
+    EliteDifficulty: 25
     PickMode: 0
     Events:
     - Type: 0
@@ -42,8 +42,8 @@ MonoBehaviour:
     - Type: 0
       Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
       Weight: 20
-  - NormalDifficulty: 36.9
-    EliteDifficulty: 36.9
+  - NormalDifficulty: 25
+    EliteDifficulty: 30
     PickMode: 0
     Events:
     - Type: 0
@@ -52,8 +52,8 @@ MonoBehaviour:
     - Type: 0
       Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
       Weight: 20
-  - NormalDifficulty: 40.8
-    EliteDifficulty: 40.8
+  - NormalDifficulty: 30
+    EliteDifficulty: 35
     PickMode: 0
     Events:
     - Type: 0
@@ -62,6 +62,41 @@ MonoBehaviour:
     - Type: 0
       Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
       Weight: 20
+    - Type: 1
+      Battle: {fileID: 11400000, guid: ae96554ec2557c14a8af1a4663480eaa, type: 2}
+      Weight: 16
+    - Type: 3
+      Battle: {fileID: 0}
+      Weight: 14
+    - Type: 4
+      Battle: {fileID: 0}
+      Weight: 10
+  - NormalDifficulty: 35
+    EliteDifficulty: 40
+    PickMode: 0
+    Events:
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
+      Weight: 40
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
+      Weight: 20
+    - Type: 1
+      Battle: {fileID: 11400000, guid: ae96554ec2557c14a8af1a4663480eaa, type: 2}
+      Weight: 16
+    - Type: 3
+      Battle: {fileID: 0}
+      Weight: 14
+    - Type: 4
+      Battle: {fileID: 0}
+      Weight: 10
+  - NormalDifficulty: 40
+    EliteDifficulty: 45
+    PickMode: 0
+    Events:
+    - Type: 0
+      Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
+      Weight: 60
     - Type: 1
       Battle: {fileID: 11400000, guid: ae96554ec2557c14a8af1a4663480eaa, type: 2}
       Weight: 16
@@ -72,49 +107,14 @@ MonoBehaviour:
       Battle: {fileID: 0}
       Weight: 10
   - NormalDifficulty: 45
-    EliteDifficulty: 45
-    PickMode: 0
-    Events:
-    - Type: 0
-      Battle: {fileID: 11400000, guid: 81e062d640550bf4b8589e3ac85220ca, type: 2}
-      Weight: 40
-    - Type: 0
-      Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
-      Weight: 20
-    - Type: 1
-      Battle: {fileID: 11400000, guid: ae96554ec2557c14a8af1a4663480eaa, type: 2}
-      Weight: 16
-    - Type: 3
-      Battle: {fileID: 0}
-      Weight: 14
-    - Type: 4
-      Battle: {fileID: 0}
-      Weight: 10
-  - NormalDifficulty: 47.1
-    EliteDifficulty: 47.1
-    PickMode: 0
-    Events:
-    - Type: 0
-      Battle: {fileID: 11400000, guid: 1000788115a687b478288654f448e231, type: 2}
-      Weight: 60
-    - Type: 1
-      Battle: {fileID: 11400000, guid: ae96554ec2557c14a8af1a4663480eaa, type: 2}
-      Weight: 16
-    - Type: 3
-      Battle: {fileID: 0}
-      Weight: 14
-    - Type: 4
-      Battle: {fileID: 0}
-      Weight: 10
-  - NormalDifficulty: 51.5
-    EliteDifficulty: 51.5
+    EliteDifficulty: 50
     PickMode: 1
     Events:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 1
-  - NormalDifficulty: 55.8
-    EliteDifficulty: 55.8
+  - NormalDifficulty: 50
+    EliteDifficulty: 55
     PickMode: 0
     Events:
     - Type: 0
@@ -132,8 +132,8 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - NormalDifficulty: 58
-    EliteDifficulty: 58
+  - NormalDifficulty: 55
+    EliteDifficulty: 60
     PickMode: 0
     Events:
     - Type: 0
@@ -151,8 +151,8 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - NormalDifficulty: 62.5
-    EliteDifficulty: 62.5
+  - NormalDifficulty: 60
+    EliteDifficulty: 65
     PickMode: 0
     Events:
     - Type: 0
@@ -170,8 +170,8 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - NormalDifficulty: 67.4
-    EliteDifficulty: 67.4
+  - NormalDifficulty: 65
+    EliteDifficulty: 70
     PickMode: 0
     Events:
     - Type: 0
@@ -189,8 +189,8 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - NormalDifficulty: 69.6
-    EliteDifficulty: 69.6
+  - NormalDifficulty: 70
+    EliteDifficulty: 75
     PickMode: 0
     Events:
     - Type: 0
@@ -208,8 +208,8 @@ MonoBehaviour:
     - Type: 4
       Battle: {fileID: 0}
       Weight: 10
-  - NormalDifficulty: 71.8
-    EliteDifficulty: 71.8
+  - NormalDifficulty: 75
+    EliteDifficulty: 80
     PickMode: 1
     Events:
     - Type: 3
@@ -223,11 +223,6 @@ MonoBehaviour:
     Level: 6
   - Unit: {fileID: 11400000, guid: c10e14ab21b964d49808e9eb4271d6fb, type: 2}
     Level: 5
-  mAllyBase:
-    mDisplayName: "\u5473\u65B9\u306E\u62E0\u70B9"
-    mMaxHp: 20000
-    mDefense: 0
-    mTypeAttribute: 0
   mRecruitCandidates:
   - {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
   - {fileID: 11400000, guid: 6ff49f69e09e1dc4b82628e637680515, type: 2}

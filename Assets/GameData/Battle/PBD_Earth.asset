@@ -47,13 +47,27 @@ MonoBehaviour:
         mStageId: bdd2322fcea342999f4b88c99850f074
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 0
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       - mKind: 0
         mSeconds: 20
         mStageId: 
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 0
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       mNexts:
       - mTargetId: b42750df44144ef3a7d1681418a8809f
         mTiming: 0
@@ -74,13 +88,27 @@ MonoBehaviour:
         mStageId: 
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 1
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       - mKind: 0
         mSeconds: 25
         mStageId: 
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 0
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       mNexts:
       - mTargetId: 4ab233993c0b463aa2715e1fad759e39
         mTiming: 0
@@ -105,7 +133,14 @@ MonoBehaviour:
         mStageId: 
         mSide: 1
         mPercent: 50
+        mDepthCompare: 0
+        mDepth: 1
         mIsOnce: 0
+        mJoin: 0
+        mIsNegated: 0
+        mUnitScope: 1
+        mUnitCount: 10
+        mCountOrigin: 0
       mNexts:
       - mTargetId: b42750df44144ef3a7d1681418a8809f
         mTiming: 0
@@ -113,9 +148,5 @@ MonoBehaviour:
         mSide: 1
         mPercent: 50
   mEnemyBase:
-    mDisplayName: "\u6575\u306E\u62E0\u70B9"
-    mMaxHp: 20000
-    mDefense: 0
-    mTypeAttribute: 0
+    mMaxHp: 1000
   mFieldLength: 60
-  mIsElite: 0

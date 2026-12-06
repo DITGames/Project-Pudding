@@ -20,7 +20,7 @@ namespace PPCore
         public int Level = 1;
     }
 
-    // デバッグバトルの設定。味方の並び(最大 PPPartyFactory.MaxMembers 体)、読み込むバトル定義、敵のレベルを割り振って近づける難易度、層の深さを持つ
+    // デバッグバトルの設定。味方の並び(最大 PPPartyFactory.MaxMembers 体)、読み込むバトル定義、敵のレベルを割り振って近づける難易度、層の深さ、エリート戦か、敵拠点の HP の倍率を持つ
     // アセットを指す値は GUID で持ち、JSON にしてこの PC だけに保存する(Git に入れず、競合させない)
     [Serializable]
     public class PPDebugBattleSettings
@@ -33,6 +33,10 @@ namespace PPCore
         public float TargetDifficulty;
         // ウェーブの「層の深さ」の条件が比べる値(開始のマスが 0)。この欄が無い古い保存内容は 1(マップの最初のバトル)で読む
         public int Depth = 1;
+        // ウェーブの「エリート戦のとき」の条件と、出る敵の収集に使う。目標難易度は変えない。この欄が無い古い保存内容は false で読む
+        public bool IsElite;
+        // 敵拠点の HP(バトル定義の値)に掛ける倍率。1 なら掛けない。この欄が無い古い保存内容は 1 で読む
+        public float EnemyBaseScale = 1f;
         // 改名前の保存内容にある、バトル定義の GUID。読み込んだら BattleGuid へ移す
         public string StageGuid;
 
@@ -49,6 +53,7 @@ namespace PPCore
             foreach (var member in Allies) member.Level = Mathf.Max(1, member.Level);
             TargetDifficulty = Mathf.Max(0f, TargetDifficulty);
             Depth = Mathf.Max(0, Depth);
+            EnemyBaseScale = Mathf.Max(PPBaseHpScaleRange.MinScale, EnemyBaseScale);
         }
     }
 
@@ -64,15 +69,19 @@ namespace PPCore
         public PPBattleDefinition Battle { get; }
         public float TargetDifficulty { get; }
         public int Depth { get; }
+        public bool IsElite { get; }
+        public float EnemyBaseScale { get; }
 
         /* 生成 */
 
-        public PPDebugBattleRequest(PPPartyMemberEntry[] aAllyMembers, PPBattleDefinition aBattle, float aTargetDifficulty, int aDepth)
+        public PPDebugBattleRequest(PPPartyMemberEntry[] aAllyMembers, PPBattleDefinition aBattle, float aTargetDifficulty, int aDepth, bool aIsElite, float aEnemyBaseScale)
         {
             mAllyMembers = aAllyMembers;
             Battle = aBattle;
             TargetDifficulty = aTargetDifficulty;
             Depth = aDepth;
+            IsElite = aIsElite;
+            EnemyBaseScale = aEnemyBaseScale;
         }
 
         /* 操作 */
@@ -106,7 +115,7 @@ namespace PPCore
             {
                 members[i] = new PPPartyMemberEntry { Unit = LoadByGuid<PPUnitDefinition>(settings.Allies[i].UnitGuid), Level = settings.Allies[i].Level };
             }
-            return new PPDebugBattleRequest(members, LoadByGuid<PPBattleDefinition>(settings.BattleGuid), settings.TargetDifficulty, settings.Depth);
+            return new PPDebugBattleRequest(members, LoadByGuid<PPBattleDefinition>(settings.BattleGuid), settings.TargetDifficulty, settings.Depth, settings.IsElite, settings.EnemyBaseScale);
 #else
             return null;
 #endif

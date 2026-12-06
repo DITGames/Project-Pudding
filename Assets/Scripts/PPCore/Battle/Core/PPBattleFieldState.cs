@@ -19,7 +19,7 @@ namespace PPCore
 
         public BattleUnit Unit { get; }
         public BattleSide Side { get; }
-        // 生成元の定義。射程・攻撃間隔などを引く。定義が無いユニットは null
+        // 生成元の定義。攻撃範囲・攻撃間隔などを引く。定義が無いユニットは null
         public PPUnitDefinition Definition { get; }
         // 味方拠点(左端 0)から敵拠点(右端 = 道の長さ)へ向かう距離
         public float Position { get; set; }
@@ -27,10 +27,19 @@ namespace PPCore
         public float MoveSpeed { get; set; }
         // 進む向き。味方は右(+1)、敵は左(-1)
         public float Direction => Side == BattleSide.Ally ? 1f : -1f;
-        // 射程内の敵の前で止まっているか
-        public bool IsEngaged { get; set; }
-        // 次の攻撃までの残り秒数
-        public float AttackTimer { get; set; }
+        // 立ち位置から体の端までの距離
+        public float BodyRadius => Definition != null ? Definition.BodyRadius : 0f;
+        // 攻撃範囲の始まりと終わり。自分の体の端からの距離。相手の体のどこかが範囲に入れば攻撃できる
+        public float AttackRangeStart => Definition != null ? Definition.AttackRangeStart : 0f;
+        public float AttackRangeEnd => Definition != null ? Definition.AttackRangeEnd : 1f;
+        // 攻撃範囲にいる相手すべてに当てるか
+        public bool IsAreaAttack => Definition != null && Definition.IsAreaAttack;
+        // 攻撃のキャスト中か。攻撃範囲に相手がいなくなるか押し戻されると取り消す
+        public bool IsCasting { get; set; }
+        // キャストが終わって攻撃するまでの残り秒数。キャスト中だけ意味を持つ
+        public float CastRemaining { get; set; }
+        // 次のキャストを始められるまでの残り秒数。歩行中・待機中・押し戻され中も減る
+        public float CooldownRemaining { get; set; }
         // これから押し戻される残りの距離。0 より大きい間は動かず攻撃もしない
         public float KnockbackRemaining { get; set; }
         // HP の区切りのうち、すでに切った数。ノックバックの回数から 1 を引いた数まで増える
@@ -67,10 +76,15 @@ namespace PPCore
         public List<BattleUnit> Resolve(BattleUnit aSource, BattleContext aContext) => new(mTargets);
     }
 
-    // バトル画面の 1 本道の状態。両端に拠点を持ち、生まれたユニットを相手の拠点へ進め、射程内の敵か拠点の前で止めて攻撃の時機を知らせる
+    // バトル画面の 1 本道の状態。両端に拠点を持ち、生まれたユニットを相手の拠点へ進め、敵か拠点が攻撃範囲に入ったら止めて攻撃の時機を知らせる
     // 攻撃そのもの(ダメージ計算)は BattleManager が行う
     public class PPBattleFieldState
     {
+        /* 定数 */
+
+        // 残り秒数が 0 になったかや、距離が範囲に入ったかを比べるときの許容誤差。止まる位置の計算の丸めで範囲から外れないようにする
+        private const float CompareEpsilon = 0.0001f;
+
         /* static 変数 */
 
         // 撃破されて押し戻しも終わったユニットを外す条件。毎フレームの割り当てを避けるため使い回す
@@ -94,6 +108,12 @@ namespace PPCore
         public float KnockbackDistance { get; }
         public float KnockbackSpeed { get; }
         public IReadOnlyList<PPFieldUnit> Units => mUnits;
+
+        /* static 関数 */
+
+        // 相手の体(手前の端 aGap から奥の端 aGap + aBodyWidth まで)のどこかが攻撃範囲に入っているか。ユニット作成ウィンドウの図も同じ判定を使う
+        public static bool IsGapInRange(float aGap, float aBodyWidth, float aStart, float aEnd)
+            => aGap <= aEnd + CompareEpsilon && aGap + aBodyWidth >= aStart - CompareEpsilon;
 
         /* 生成 */
 
@@ -125,15 +145,17 @@ namespace PPCore
             return fieldBase;
         }
 
-        // aDeltaTime 秒分進める。押し戻され中のユニットは後ろへ下がり、射程内に敵か相手の拠点の手前の線があれば止まって
-        // 溜め・攻撃間隔を数え、攻撃の時機が来たら aAttack(攻撃するユニット, 当てる相手)を呼ぶ。敵ユニットを拠点より先に狙う
-        // どちらも射程に無ければ相手の拠点へ進み、拠点の手前で止まる
+        // aDeltaTime 秒分進める。攻撃範囲に敵か拠点があれば止まり、クールタイム → キャスト → aAttack(攻撃するユニット, 当てる相手)を繰り返す
+        // 無ければ相手の拠点へ進むが、手前に敵がいる間は止まって待ち、敵をすり抜けない
         public virtual void Advance(float aDeltaTime, Action<PPFieldUnit, List<BattleUnit>> aAttack)
         {
             // 攻撃で撃破や押し戻しが起きても並びは変わらないため、数え回しで回す
             for (int i = 0; i < mUnits.Count; i++)
             {
                 var fieldUnit = mUnits[i];
+                // クールタイムは何をしていても減る。余った時間はキャストに回す
+                float cooldownStep = Mathf.Min(fieldUnit.CooldownRemaining, aDeltaTime);
+                fieldUnit.CooldownRemaining -= cooldownStep;
                 if (fieldUnit.KnockbackRemaining > 0f)
                 {
                     float step = Mathf.Min(fieldUnit.KnockbackRemaining, KnockbackSpeed * aDeltaTime);
@@ -143,35 +165,29 @@ namespace PPCore
                 }
                 if (!fieldUnit.Unit.IsAlive) continue;
 
-                var nearest = FindNearestEnemyInRange(fieldUnit, out float nearestDistance);
-                // 射程内に敵ユニットがいなければ、相手の拠点を狙う
-                var targetBase = nearest == null ? FindOpposingBaseInRange(fieldUnit) : null;
+                var nearest = FindNearestEnemyInRange(fieldUnit);
+                var targetBase = FindOpposingBaseInRange(fieldUnit);
                 if (nearest == null && targetBase == null)
                 {
-                    fieldUnit.IsEngaged = false;
-                    // 止まる線の先(拠点の中)で生まれたユニットは、線まで進んでから止まる
-                    float remaining = Mathf.Max(0f, (GetStopLine(fieldUnit.Side) - fieldUnit.Position) * fieldUnit.Direction);
-                    fieldUnit.Position += fieldUnit.Direction * Mathf.Min(remaining, fieldUnit.MoveSpeed * aDeltaTime);
+                    fieldUnit.IsCasting = false;
+                    fieldUnit.Position += fieldUnit.Direction * Mathf.Min(GetAdvanceLimit(fieldUnit), fieldUnit.MoveSpeed * aDeltaTime);
                     continue;
                 }
 
-                if (!fieldUnit.IsEngaged)
+                if (fieldUnit.CooldownRemaining > CompareEpsilon) continue;
+                if (!fieldUnit.IsCasting)
                 {
-                    fieldUnit.IsEngaged = true;
-                    fieldUnit.AttackTimer = fieldUnit.Definition != null ? fieldUnit.Definition.AttackWindup : 0f;
+                    fieldUnit.IsCasting = true;
+                    fieldUnit.CastRemaining = fieldUnit.Definition != null ? fieldUnit.Definition.AttackCastTime : 0f;
                 }
-                fieldUnit.AttackTimer -= aDeltaTime;
-                if (fieldUnit.AttackTimer > 0f) continue;
+                fieldUnit.CastRemaining -= aDeltaTime - cooldownStep;
+                if (fieldUnit.CastRemaining > CompareEpsilon) continue;
 
-                if (nearest != null) CollectTargets(fieldUnit, nearest, nearestDistance);
-                else
-                {
-                    mTargetBuffer.Clear();
-                    mTargetBuffer.Add(targetBase.Unit);
-                }
+                CollectTargets(fieldUnit, nearest, targetBase);
                 float interval = fieldUnit.Definition != null ? fieldUnit.Definition.AttackInterval : 1f;
-                // 1 フレームで何回も当てないよう、遅れは次の 1 回分までにする
-                fieldUnit.AttackTimer = Mathf.Max(fieldUnit.AttackTimer + interval, 0f);
+                // キャストの終わりを過ぎた分はクールタイムから引く
+                fieldUnit.IsCasting = false;
+                fieldUnit.CooldownRemaining = Mathf.Max(0f, interval + Mathf.Min(0f, fieldUnit.CastRemaining));
                 aAttack?.Invoke(fieldUnit, mTargetBuffer);
             }
 
@@ -199,12 +215,12 @@ namespace PPCore
         // 撃破されたユニットを押し戻す。押し戻しが終わったら道から外す
         public void NotifyDefeated(BattleUnit aUnit) => Knockback(aUnit);
 
-        // ユニットを後ろへ押し戻す。押し戻されている間は動かず攻撃もしない。押し戻しの後は溜めからやり直す
+        // ユニットを後ろへ押し戻す。押し戻されている間は動かず攻撃もしない。キャストは取り消す
         public void Knockback(BattleUnit aUnit)
         {
             if (!mByUnit.TryGetValue(aUnit, out var fieldUnit)) return;
             fieldUnit.KnockbackRemaining = KnockbackDistance;
-            fieldUnit.IsEngaged = false;
+            fieldUnit.IsCasting = false;
         }
 
         /* 問い合わせ */
@@ -226,50 +242,71 @@ namespace PPCore
         // その陣営のユニットが進んで止まる位置。相手の拠点の手前
         public float GetStopLine(BattleSide aSide) => aSide == BattleSide.Ally ? Length - BaseFrontDistance : BaseFrontDistance;
 
-        // 進む向きの前方で、射程内にいる最も近い生きた敵を返す。いなければ null
-        private PPFieldUnit FindNearestEnemyInRange(PPFieldUnit aSelf, out float aDistance)
+        // 体が攻撃範囲に入っている最も近い生きた敵を返す。すき間が同じなら立ち位置が近い方。いなければ null
+        private PPFieldUnit FindNearestEnemyInRange(PPFieldUnit aSelf)
         {
-            float range = aSelf.Definition != null ? aSelf.Definition.AttackRange : 1f;
             PPFieldUnit nearest = null;
-            aDistance = float.MaxValue;
+            float nearestGap = float.MaxValue;
+            float nearestOffset = float.MaxValue;
             foreach (var other in mUnits)
             {
-                if (other.Side == aSelf.Side || !other.Unit.IsAlive) continue;
-                float distance = (other.Position - aSelf.Position) * aSelf.Direction;
-                if (distance < 0f || distance > range || distance >= aDistance) continue;
+                if (!TryGetGapInRange(aSelf, other, out float gap)) continue;
+                float offset = GetOffset(aSelf, other);
+                if (gap > nearestGap || (gap == nearestGap && offset >= nearestOffset)) continue;
                 nearest = other;
-                aDistance = distance;
+                nearestGap = gap;
+                nearestOffset = offset;
             }
             return nearest;
         }
 
-        // 相手の拠点の手前の線(自分が止まる線)が射程に入っていれば、その拠点を返す。線を越えた位置にいるときも射程内とみなす
-        private PPFieldBase FindOpposingBaseInRange(PPFieldUnit aSelf)
+        // 相手の生きた拠点。無いか壊れていれば null
+        private PPFieldBase FindOpposingBase(PPFieldUnit aSelf)
         {
             var opposing = GetBase(aSelf.Side == BattleSide.Ally ? BattleSide.Enemy : BattleSide.Ally);
-            if (opposing == null || !opposing.IsAlive) return null;
-            float range = aSelf.Definition != null ? aSelf.Definition.AttackRange : 1f;
-            float distance = (GetStopLine(aSelf.Side) - aSelf.Position) * aSelf.Direction;
-            return distance <= range ? opposing : null;
+            return opposing != null && opposing.IsAlive ? opposing : null;
         }
 
-        // 当てる相手を集める。単体なら最も近い敵だけ、範囲なら最も近い敵から奥へ範囲の広さまでにいる敵すべて
-        private void CollectTargets(PPFieldUnit aSelf, PPFieldUnit aNearest, float aNearestDistance)
+        // 体の端から、相手の拠点の手前の線(自分が止まる線)までの距離。線を越えていれば負
+        private float GetBaseGap(PPFieldUnit aSelf) => (GetStopLine(aSelf.Side) - aSelf.Position) * aSelf.Direction - aSelf.BodyRadius;
+
+        // 相手の拠点が攻撃範囲の終わりまでに入っていれば、その拠点を返す。近づきすぎて攻撃できなくならないよう、始まりは見ない
+        private PPFieldBase FindOpposingBaseInRange(PPFieldUnit aSelf)
+            => GetBaseGap(aSelf) <= aSelf.AttackRangeEnd + CompareEpsilon ? FindOpposingBase(aSelf) : null;
+
+        // 今進んでよい距離。相手の拠点か前方の生きた敵が攻撃範囲の終わりに入る位置(拠点が無ければ止まる線)まで進め、1 回で範囲を飛び越えない
+        // 敵の体がまるごと攻撃範囲の始まりより手前にいる間は 0。止まる線の先(拠点の中)で生まれたユニットは、線まで進んでから止まる
+        private float GetAdvanceLimit(PPFieldUnit aSelf)
+        {
+            float limit = (GetStopLine(aSelf.Side) - aSelf.Position) * aSelf.Direction;
+            if (FindOpposingBase(aSelf) != null) limit = Mathf.Min(limit, GetBaseGap(aSelf) - aSelf.AttackRangeEnd);
+            foreach (var other in mUnits)
+            {
+                if (!IsLivingEnemy(aSelf, other) || !TryGetGap(aSelf, other, out float gap)) continue;
+                // 相手の体がまるごと範囲の始まりより内側にいれば、懐に入られている
+                if (gap + other.BodyRadius * 2f < aSelf.AttackRangeStart - CompareEpsilon) return 0f;
+                // ここに来る敵はすき間が攻撃範囲の終わりより遠いため、負にならず、敵の体の端も越えない
+                limit = Mathf.Min(limit, gap - aSelf.AttackRangeEnd);
+            }
+            return Mathf.Max(0f, limit);
+        }
+
+        // 当てる相手を集める。単体なら最も近い敵だけ(いなければ拠点)、範囲なら攻撃範囲の敵すべてと拠点
+        // 拠点が壊れるとバトルが決着するため、拠点は最後に当てる
+        private void CollectTargets(PPFieldUnit aSelf, PPFieldUnit aNearest, PPFieldBase aBase)
         {
             mTargetBuffer.Clear();
-            if (aSelf.Definition == null || !aSelf.Definition.IsAreaAttack)
+            if (!aSelf.IsAreaAttack)
             {
-                mTargetBuffer.Add(aNearest.Unit);
+                mTargetBuffer.Add(aNearest != null ? aNearest.Unit : aBase.Unit);
                 return;
             }
 
-            float far = aNearestDistance + aSelf.Definition.AreaWidth;
             foreach (var other in mUnits)
             {
-                if (other.Side == aSelf.Side || !other.Unit.IsAlive) continue;
-                float distance = (other.Position - aSelf.Position) * aSelf.Direction;
-                if (distance >= aNearestDistance && distance <= far) mTargetBuffer.Add(other.Unit);
+                if (TryGetGapInRange(aSelf, other, out _)) mTargetBuffer.Add(other.Unit);
             }
+            if (aBase != null) mTargetBuffer.Add(aBase.Unit);
         }
 
         /* ヘルパー */
@@ -282,6 +319,27 @@ namespace PPCore
                 mByUnit.Remove(mUnits[i].Unit);
                 mUnits.RemoveAt(i);
             }
+        }
+
+        // 生きた敵の体が攻撃範囲に少しでも入っていれば、そのすき間(手前の端まで)と true を返す
+        private static bool TryGetGapInRange(PPFieldUnit aSelf, PPFieldUnit aOther, out float aGap)
+        {
+            aGap = 0f;
+            return IsLivingEnemy(aSelf, aOther) && TryGetGap(aSelf, aOther, out aGap)
+                && IsGapInRange(aGap, aOther.BodyRadius * 2f, aSelf.AttackRangeStart, aSelf.AttackRangeEnd);
+        }
+
+        private static bool IsLivingEnemy(PPFieldUnit aSelf, PPFieldUnit aOther) => aOther.Side != aSelf.Side && aOther.Unit.IsAlive;
+
+        // 進む向きに測った、相手の立ち位置までの距離。相手が後ろにいれば負
+        private static float GetOffset(PPFieldUnit aSelf, PPFieldUnit aOther) => (aOther.Position - aSelf.Position) * aSelf.Direction;
+
+        // 進む向きの前方にいる相手との、お互いの体の端のすき間。体が重なっていれば 0。相手が後ろにいれば false
+        private static bool TryGetGap(PPFieldUnit aSelf, PPFieldUnit aOther, out float aGap)
+        {
+            float offset = GetOffset(aSelf, aOther);
+            aGap = Mathf.Max(0f, offset - aSelf.BodyRadius - aOther.BodyRadius);
+            return offset >= -CompareEpsilon;
         }
     }
 }
