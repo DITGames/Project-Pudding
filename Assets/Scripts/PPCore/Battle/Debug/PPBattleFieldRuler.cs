@@ -13,7 +13,7 @@ using UnityEngine;
 namespace PPCore
 {
     // バトルの道の目盛りと拠点の判定。Game ビューと Scene ビューに線と数字を重ねて描き、シーンには何も置かない
-    // 間隔と表示の有無はデバッグバトルのウィンドウで変え、この PC だけ(EditorPrefs)に残す
+    // 間隔と表示の有無はバトルエディタのテストの設定で変え、この PC だけ(EditorPrefs)に残す
     public class PPBattleFieldRuler : MonoBehaviour
     {
         /* 定数 */

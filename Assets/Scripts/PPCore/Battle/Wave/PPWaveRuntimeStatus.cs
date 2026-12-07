@@ -3,17 +3,61 @@
  * @file PPWaveRuntimeStatus.cs
  * @author hqrse
  * @date 2026/11/29
- * @brief ウェーブの実行中の様子を読むための型(条件の行の今の値・回の様子・表の行の様子・履歴の 1 件)
+ * @brief ウェーブの実行中の様子を読むための型(ノードの様子・条件の行の今の値・回の様子・表の行の様子・履歴の 1 件)
  * =====================================*/
 
 namespace PPCore
 {
-    // 待っている段階の条件 1 行の、今の値と成り立ちの読み取り
+    // ノード 1 つの、今の実行の様子。実行中の表示や検証で読む
+    public readonly struct PPWaveNodeStatus
+    {
+        /* プロパティ */
+
+        // ノードが見つかったか。見つからなければ他の値は使わない
+        public bool IsValid { get; }
+        public PPWaveNodeKind Kind { get; }
+        // たどり着いた回数(一度きりで出さなかった分も含む)
+        public int ReachCount { get; }
+        // 待機: 待っているか。スポーン: 出し始めを次の判定まで待っているか
+        public bool IsWaiting { get; }
+        // 待機: 最後に待ち始めたバトルの時刻(秒)。待ち始めたことが無ければ 0
+        public float ArmedTime { get; }
+        // 待機: 進んだ回数。スポーン: 出し始めた回数。分岐: 「はい」へ進んだ回数
+        public int StartCount { get; }
+        // 分岐: 「いいえ」へ進んだ回数
+        public int NoCount { get; }
+        // スポーン: 出している最中の回の数と、これまでに出した敵の数(すべての回の合計)
+        public int RunningCount { get; }
+        public int SpawnedCount { get; }
+        // 待機・分岐: 最後に満たした条件の組の番号(0 から)。条件なしなら -1、まだなら -2
+        public int LastGroupIndex { get; }
+        // スポーン: 一度きりを使い終えたか
+        public bool IsOnceUsed { get; }
+
+        /* 生成 */
+
+        public PPWaveNodeStatus(PPWaveNodeKind aKind, int aReachCount, bool aIsWaiting, float aArmedTime, int aStartCount, int aNoCount, int aRunningCount, int aSpawnedCount, int aLastGroupIndex, bool aIsOnceUsed)
+        {
+            IsValid = true;
+            Kind = aKind;
+            ReachCount = aReachCount;
+            IsWaiting = aIsWaiting;
+            ArmedTime = aArmedTime;
+            StartCount = aStartCount;
+            NoCount = aNoCount;
+            RunningCount = aRunningCount;
+            SpawnedCount = aSpawnedCount;
+            LastGroupIndex = aLastGroupIndex;
+            IsOnceUsed = aIsOnceUsed;
+        }
+    }
+
+    // 待機・分岐ノードの条件 1 行の、今の値と成り立ちの読み取り
     public readonly struct PPWaveConditionProgress
     {
         /* プロパティ */
 
-        // 段階と行が見つかったか。見つからなければ他の値は使わない
+        // ノードと行が見つかったか。見つからなければ他の値は使わない
         public bool IsValid { get; }
         // 否定を含めて、今成り立つか
         public bool IsMet { get; }
@@ -22,7 +66,7 @@ namespace PPCore
         // 種類ごとの今の値。時間は待ち始めからの秒、全滅は対象の最新の回の番号(回が無ければ 0)、被弾は待ち始めからの回数、
         // HP は割合(0〜100)、深さは今の層の深さ、エリートはエリート戦なら 1・そうでなければ 0、出現は数え始めからの数
         public float Value { get; }
-        // 全滅の行で、対象の最新の回の全滅をこの段階がもう使ったか(同じ全滅では 2 度始めない)
+        // 全滅の行で、対象の最新の回の全滅をこの待機がもう使ったか(同じ全滅では 2 度進まない)
         public bool IsSeenWipe { get; }
 
         /* 生成 */
@@ -37,7 +81,7 @@ namespace PPCore
         }
     }
 
-    // 段階の最新の回 1 つの様子
+    // スポーンの最新の回 1 つの様子
     public readonly struct PPWaveRunStatus
     {
         /* プロパティ */
@@ -65,7 +109,7 @@ namespace PPCore
         }
     }
 
-    // 段階の最新の回の、出す敵の表 1 行の進み具合
+    // スポーンの最新の回の、出す敵の表 1 行の進み具合
     public readonly struct PPWaveSpawnRowStatus
     {
         /* プロパティ */
@@ -101,8 +145,13 @@ namespace PPCore
         Started,
         Finished,
         Wiped,
-        // 行き先へ進むときの条件が成り立たず、進まなかった
-        NextSkipped,
+        // 待機ノードの条件が成り立って進んだ
+        WaitFired,
+        // 分岐ノードで「はい」「いいえ」へ進んだ
+        BranchYes,
+        BranchNo,
+        // 一度きりのスポーンに、使い終えた後でたどり着いた(出さず、出口も進まない)
+        OnceSkipped,
     }
 
     // ウェーブの履歴 1 件
@@ -113,22 +162,23 @@ namespace PPCore
         // バトルの時刻(秒)
         public float Time { get; }
         public PPWaveHistoryKind Kind { get; }
-        public string StageId { get; }
-        // 待ち始めなら行き先にした段階(バトル開始なら null)、進まなかったなら進まなかった行き先の段階
-        public string OtherStageId { get; }
-        // 始まりなら満たした組の番号(0 から。条件なしは -1)。ほかは -1
+        // 出来事のあったノードの識別子
+        public string NodeId { get; }
+        // 待ち始め・分岐・出し始め・一度きりで出さないなら、たどり着かせたノード(バトル開始なら null)
+        public string OtherNodeId { get; }
+        // 始まり・待機の進み・分岐なら満たした組の番号(0 から。条件なしは -1)。ほかは -1
         public int GroupIndex { get; }
         // 始まり・出し終え・全滅なら回の番号。ほかは 0
         public int RunNumber { get; }
 
         /* 生成 */
 
-        public PPWaveHistoryEntry(float aTime, PPWaveHistoryKind aKind, string aStageId, string aOtherStageId, int aGroupIndex, int aRunNumber)
+        public PPWaveHistoryEntry(float aTime, PPWaveHistoryKind aKind, string aNodeId, string aOtherNodeId, int aGroupIndex, int aRunNumber)
         {
             Time = aTime;
             Kind = aKind;
-            StageId = aStageId;
-            OtherStageId = aOtherStageId;
+            NodeId = aNodeId;
+            OtherNodeId = aOtherNodeId;
             GroupIndex = aGroupIndex;
             RunNumber = aRunNumber;
         }

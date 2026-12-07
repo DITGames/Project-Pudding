@@ -3,7 +3,7 @@
  * @file PPWaveStartCondition.cs
  * @author hqrse
  * @date 2026/11/29
- * @brief ウェーブの段階の始まる条件(1 行)と、かつ・または でできた組の分け方・性質の判定・文。始まる前に決まるバトルの性質(層の深さ・エリート戦か)
+ * @brief ウェーブの待機・分岐ノードの条件(1 行)と、かつ・または でできた組の分け方・性質の判定・文。始まる前に決まるバトルの性質(層の深さ・エリート戦か)
  * =====================================*/
 
 using System.Collections.Generic;
@@ -12,14 +12,14 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // 段階が始まる条件の種類
+    // 待機・分岐ノードの条件の種類
     public enum PPWaveStartKind
     {
         // 待ち始めてから指定の秒数が経ったら
         [InspectorName("時間が経ったら")]
         Elapsed,
-        // 指定の段階の最新の回が、出し終えたうえで全滅したら
-        [InspectorName("段階の敵が全滅したら")]
+        // 指定のスポーンの最新の回が、出し終えたうえで全滅したら(対象は mStageId)
+        [InspectorName("スポーンの敵が全滅したら")]
         StageWiped,
         // 待ち始めてから、指定の陣営の拠点がダメージを受けたら
         [InspectorName("拠点がダメージを受けたら")]
@@ -99,7 +99,7 @@ namespace PPCore
         Armed,
     }
 
-    // 段階が始まる条件 1 行。種類ごとに使う欄が違う(使わない欄は無視する)。否定すると「その条件が今成り立っていない」になる
+    // 待機・分岐ノードの条件 1 行。種類ごとに使う欄が違う(使わない欄は無視する)。否定すると「その条件が今成り立っていない」になる
     [System.Serializable]
     public class PPWaveStartCondition
     {
@@ -111,8 +111,8 @@ namespace PPCore
         [Label("待ち始めてからの秒数")]
         [Min(0f)]
         [SerializeField] private float mSeconds = 20f;
-        // 全滅: 対象の段階の識別子
-        [Label("対象の段階")]
+        // 全滅: 対象のスポーンノードの識別子
+        [Label("対象のスポーン")]
         [SerializeField] private string mStageId;
         [Label("拠点")]
         [SerializeField] private BattleSide mSide = BattleSide.Enemy;
@@ -198,6 +198,17 @@ namespace PPCore
         // 秒数・割合を文に入れる形(小数は 2 桁まで、末尾の 0 は省く)
         public static string FormatNumber(float aValue) => aValue.ToString("0.##");
 
+        // 待機ノードに置ける種類か。層の深さ・エリート戦は分岐ノードで振り分ける
+        public static bool IsAllowedInWait(PPWaveStartKind aKind) => aKind is not (PPWaveStartKind.Depth or PPWaveStartKind.Elite);
+
+        // 分岐ノードに置ける行か。分岐はたどり着いたその場で判定するため、待ち始めから数える条件(時間・被弾・待ち始めからの出現数)は置けない
+        public static bool IsAllowedInBranch(PPWaveStartCondition aRow) => aRow.Kind switch
+        {
+            PPWaveStartKind.Elapsed or PPWaveStartKind.BaseDamaged => false,
+            PPWaveStartKind.SpawnedCount => aRow.CountOrigin == PPWaveCountOrigin.BattleStart,
+            _ => true,
+        };
+
         /* 操作 */
 
         // 前の行とのつなぎと否定を決める。生成した直後に使う
@@ -232,29 +243,32 @@ namespace PPCore
 
         /* 説明文 */
 
-        // 条件の文(否定を含む)。aIsShort なら段階の一覧に並べる短い形。時間の起点は、段階がいつ待ち始めるかで言い分ける
-        public string Describe(PPWaveDefinition aWave, PPWaveStage aOwner, bool aIsShort)
+        // ノードの条件の文(否定を含む)。aIsShort ならノードの上に出す短い形。時間の起点は待ち始め
+        public string Describe(PPWaveGraph aGraph, bool aIsShort) => Describe("待ち始め", aGraph.GetNodeName(mStageId), aIsShort);
+
+        // aOrigin は時間・出現数の起点の言い方、aTargetName は全滅の対象の名前
+        private string Describe(string aOrigin, string aTargetName, bool aIsShort)
         {
             bool no = mIsNegated;
             string text = mKind switch
             {
-                PPWaveStartKind.Elapsed => $"{(aIsShort ? string.Empty : $"{aWave.GetWaitOriginText(aOwner)}から ")}{FormatNumber(Seconds)} 秒{(no ? "以内" : string.Empty)}",
-                PPWaveStartKind.StageWiped => $"{(aIsShort ? aWave.GetStageName(mStageId) : $"「{aWave.GetStageLabel(mStageId)}」")}が{(no ? (aIsShort ? "全滅していない" : "まだ全滅していない") : "全滅")}",
+                PPWaveStartKind.Elapsed => $"{(aIsShort ? string.Empty : $"{aOrigin}から ")}{FormatNumber(Seconds)} 秒{(no ? "以内" : string.Empty)}",
+                PPWaveStartKind.StageWiped => $"{(aIsShort ? aTargetName : $"「{aTargetName}」")}が{(no ? (aIsShort ? "全滅していない" : "まだ全滅していない") : "全滅")}",
                 PPWaveStartKind.BaseDamaged => $"{GetBaseName(mSide)}が被弾{(no ? "していない" : string.Empty)}",
                 PPWaveStartKind.BaseHp => $"{GetBaseName(mSide)}の HP {FormatNumber(Percent)}% {(no ? "より上" : "以下")}",
                 PPWaveStartKind.Depth => $"{(aIsShort ? "深さ" : "層の深さ")} {Depth} {(no ? GetNegatedDepthCompareText(mDepthCompare) : GetDepthCompareText(mDepthCompare))}",
-                PPWaveStartKind.SpawnedCount => DescribeSpawned(aWave, aOwner, aIsShort),
+                PPWaveStartKind.SpawnedCount => DescribeSpawned(aOrigin, aIsShort),
                 PPWaveStartKind.Elite => aIsShort ? (no ? "エリートでない" : "エリート") : (no ? "エリート戦でない" : "エリート戦"),
                 _ => mKind.ToString(),
             };
             return mIsOnce ? $"{text}(1 度だけ)" : text;
         }
 
-        private string DescribeSpawned(PPWaveDefinition aWave, PPWaveStage aOwner, bool aIsShort)
+        private string DescribeSpawned(string aOrigin, bool aIsShort)
         {
             string scope = GetScopeName(mUnitScope);
             if (aIsShort) return mIsNegated ? $"{scope} {UnitCount} 体未満" : $"{scope} {UnitCount} 体出た";
-            string origin = mCountOrigin == PPWaveCountOrigin.Armed ? aWave.GetWaitOriginText(aOwner) : "バトル開始";
+            string origin = mCountOrigin == PPWaveCountOrigin.Armed ? aOrigin : "バトル開始";
             return mIsNegated ? $"{origin}から{scope}がまだ {UnitCount} 体出ていない" : $"{origin}から{scope}が {UnitCount} 体出た";
         }
 
@@ -463,17 +477,6 @@ namespace PPCore
             return true;
         }
 
-        // aTraits のバトルで、この行の一覧の段階が始まり得るか。条件が無いか、どれかの組で始まる前に決まる行がすべて成り立てば true
-        public static bool CanStart(IReadOnlyList<PPWaveStartCondition> aRows, PPWaveBattleTraits aTraits)
-        {
-            if (aRows.Count == 0) return true;
-            for (int start = 0; start < aRows.Count; start = GetGroupEnd(aRows, start))
-            {
-                if (IsStaticRowsMet(aRows, start, GetGroupEnd(aRows, start), aTraits)) return true;
-            }
-            return false;
-        }
-
         // 行の一覧の深さの条件の値の最大。深さの条件が無ければ -1
         public static int GetMaxDepth(IReadOnlyList<PPWaveStartCondition> aRows)
         {
@@ -531,25 +534,29 @@ namespace PPCore
 
         /* 説明文 */
 
-        // 組の文。行を「かつ」でつなぐ
-        public static string DescribeGroup(PPWaveDefinition aWave, PPWaveStage aOwner, int aStart, int aEnd, bool aIsShort)
+        // ノードの条件の組の文。行を「かつ」でつなぐ
+        public static string DescribeGroup(IReadOnlyList<PPWaveStartCondition> aRows, PPWaveGraph aGraph, int aStart, int aEnd, bool aIsShort)
+            => DescribeGroup(aRows, aRow => aRow.Describe(aGraph, aIsShort), aStart, aEnd);
+
+        // ノードの条件の全体の文。組を「または」(短い形は「か」)でつなぎ、組が 2 つ以上のときは 2 行以上の組を ( ) で囲む
+        public static string DescribeAll(IReadOnlyList<PPWaveStartCondition> aRows, PPWaveGraph aGraph, bool aIsShort)
+            => DescribeAll(aRows, aRow => aRow.Describe(aGraph, aIsShort), aIsShort);
+
+        private static string DescribeGroup(IReadOnlyList<PPWaveStartCondition> aRows, System.Func<PPWaveStartCondition, string> aDescribe, int aStart, int aEnd)
         {
-            var rows = aOwner.StartConditions;
             var parts = new List<string>();
-            for (int i = aStart; i < aEnd; i++) parts.Add(rows[i] != null ? rows[i].Describe(aWave, aOwner, aIsShort) : "(空の条件)");
+            for (int i = aStart; i < aEnd; i++) parts.Add(aRows[i] != null ? aDescribe(aRows[i]) : "(空の条件)");
             return string.Join(" かつ ", parts);
         }
 
-        // 始まる条件の全体の文。組を「または」(短い形は「か」)でつなぎ、組が 2 つ以上のときは 2 行以上の組を ( ) で囲む
-        public static string DescribeAll(PPWaveDefinition aWave, PPWaveStage aOwner, bool aIsShort)
+        private static string DescribeAll(IReadOnlyList<PPWaveStartCondition> aRows, System.Func<PPWaveStartCondition, string> aDescribe, bool aIsShort)
         {
-            var rows = aOwner.StartConditions;
-            bool hasMany = CountGroups(rows) > 1;
+            bool hasMany = CountGroups(aRows) > 1;
             var parts = new List<string>();
-            for (int start = 0; start < rows.Count; start = GetGroupEnd(rows, start))
+            for (int start = 0; start < aRows.Count; start = GetGroupEnd(aRows, start))
             {
-                int end = GetGroupEnd(rows, start);
-                string text = DescribeGroup(aWave, aOwner, start, end, aIsShort);
+                int end = GetGroupEnd(aRows, start);
+                string text = DescribeGroup(aRows, aDescribe, start, end);
                 parts.Add(hasMany && end - start > 1 ? $"({text})" : text);
             }
             return string.Join(aIsShort ? " か " : " または ", parts);

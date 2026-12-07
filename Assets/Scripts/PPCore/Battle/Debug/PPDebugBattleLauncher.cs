@@ -89,7 +89,7 @@ namespace PPCore
         public PPBattleParty CreateAllyParty() => PPPartyFactory.CreateFromMembers(mAllyMembers, BattleSide.Ally);
     }
 
-    // Editor のデバッグバトルウィンドウから S_Battle へ、戦う内容を渡す
+    // バトルエディタのテストから S_Battle へ、戦う内容を渡す
     // Play に入るときに static が消えないよう、設定の JSON を SessionState に置く
     public static class PPDebugBattleLauncher
     {

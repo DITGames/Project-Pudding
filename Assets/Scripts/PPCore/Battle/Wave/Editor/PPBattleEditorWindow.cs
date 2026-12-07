@@ -3,40 +3,45 @@
  * @file PPBattleEditorWindow.cs
  * @author hqrse
  * @date 2026/11/25
- * @brief バトル定義(拠点・道の長さ・ウェーブ)と全バトル共通の味方拠点を編集するウィンドウ。ウェーブは段階の一覧・出す敵の表・見るだけの流れの図で編集する。Play 中は表示だけで、ウェーブの実行中の様子を重ねる
+ * @brief バトル定義(拠点・道の長さ・ウェーブ)と全バトル共通の味方拠点を編集するウィンドウ。ウェーブはノード図(開始・分岐・待機・スポーンと線)と右の欄で編集し、テストの帯から S_Battle を始める。テストの深さ・エリートで使わない流れは薄く出す。Play 中は表示だけで、ウェーブの実行中の様子を重ねる
  * =====================================*/
 
 using System;
 using System.Collections.Generic;
 using UnityEditor;
-using UnityEditorInternal;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace PPCore
 {
-    // バトルエディタ。上の帯(目安と誤り)・バトル設定の帯・左の段階の一覧・中央の段階の中身・下の流れの図を並べ、Play 中はバトルの帯と履歴を足す
-    // 表示は毎回バトル定義から描き直すため、Undo やウィンドウの外での変更にそのまま追従する
+    // バトルエディタ。上の帯(目安と誤り・バトル設定・テスト)・中央のノード図・右の欄(選んだノードの中身/テストの設定)・下の誤りの一覧を並べ、Play 中はバトルの帯と履歴を足す
+    // 帯と欄は毎回バトル定義から描き直し、ノード図はバトル定義の変更(Undo やウィンドウの外での変更)を見つけたら合わせ直す
     public class PPBattleEditorWindow : EditorWindow
     {
+        /* 内部型 */
+
+        // 右の欄に出すもの
+        private enum RightTab
+        {
+            Node,
+            Test,
+        }
+
         /* 定数 */
 
         private const string LastTargetKey = "PPCore.BattleEditor.LastTargetGuid";
         // 改名前のキー。新しいキーが空のときだけ読む
         private const string LegacyLastTargetKey = "PPCore.WaveEditor.LastTargetGuid";
-        private const string StagesPath = "mWave.mStages";
-        private const float ListWidth = 230f;
-        private const float StageRowHeight = 40f;
-        private const float FlowHeight = 130f;
+        private const float RightPanelWidth = 420f;
+        private const float ProblemListHeight = 80f;
         // Play 中は下の段に履歴も並べるため高くする
-        private const float FlowHeightPlaying = 170f;
-        private const float DefaultSeconds = 20f;
-        private const float DefaultPercent = 50f;
-        // 層の深さの条件の既定。マップの最初のバトルのマス
-        private const int DefaultDepth = 1;
-        private const int DefaultUnitCount = 10;
+        private const float BottomHeightPlaying = 150f;
         // バトル設定の帯の、行の見出しの幅
         private const float SettingsLabelWidth = 76f;
-        private static readonly Vector2 MinWindowSize = new(820f, 560f);
+        private static readonly Vector2 MinWindowSize = new(900f, 560f);
+        private static readonly string[] RightTabNames = { "ノード", "テストの設定" };
+        // ツールバーから足せるノードの種類(開始は 1 つだけのため足せない)
+        private static readonly PPWaveNodeKind[] AddableKinds = { PPWaveNodeKind.Branch, PPWaveNodeKind.Wait, PPWaveNodeKind.Spawn };
 
         /* static 変数 */
 
@@ -47,27 +52,37 @@ namespace PPCore
 
         // 編集の対象。ドメインを読み直しても保つ
         [SerializeField] private PPBattleDefinition mTarget;
-        // 選んでいる段階の識別子。並べ替えや Undo で番号が変わっても同じ段階を選び続ける
-        [SerializeField] private string mSelectedStageId;
+        // 右の欄に出しているノードの識別子。ノード図で選び直すまで、選びを外しても出し続ける
+        [SerializeField] private string mSelectedNodeId;
         [SerializeField] private bool mShowsProblems = true;
-        // Play 中、段階が始まるたびにその段階を選ぶか
+        [SerializeField] private RightTab mRightTab;
+        // Play 中、スポーンが出し始めるたびにそのスポーンを選ぶか
         [SerializeField] private bool mFollowsStarted;
         // Play 中の戦っているバトルへのつなぎ。ドメインを読み直したら探し直す
         private readonly PPWaveRuntimeLink mRuntime = new();
-        // 最後に見た「始まり」の履歴の段階と回。始まった段階を追うときに、新しい始まりを見分ける
-        private string mLastStartedStageId;
+        // 最後に見た「出し始め」の履歴のスポーンと回。出し始めたスポーンを追うときに、新しい出し始めを見分ける
+        private string mLastStartedNodeId;
         private int mLastStartedRun;
+        // 最後に薄さを決めたときの深さとエリート戦。テストの設定が変わったら決め直す
+        private int mDimmedDepth = -1;
+        private bool mDimmedIsElite;
+        // Play 中の様子をノード図に重ねているか
+        private bool mIsShowingRuntime;
         private SerializedObject mSerializedObject;
         // 全バトル共通の設定(PPRuntimeSettings)。アセットが見つからなければ null
         private SerializedObject mSettingsObject;
-        private ReorderableList mStageList;
+        private PPWaveGraphView mGraphView;
+        private VisualElement mGraphHost;
+        private IMGUIContainer mTopView;
+        private IMGUIContainer mPanelView;
+        private IMGUIContainer mProblemView;
         private readonly List<PPWaveProblem> mProblems = new();
-        private readonly HashSet<string> mProblemStageIds = new();
-        private Vector2 mListScroll;
-        private Vector2 mCenterScroll;
+        private Vector2 mPanelScroll;
         private Vector2 mProblemScroll;
         private Vector2 mHistoryScroll;
         private int mLastDirtyCount = -1;
+        // ノード図を合わせ直す予約があるか
+        private bool mIsSyncScheduled;
         // 文字の欄を打っている間の変更を 1 回の Undo にまとめるための、打っている欄のコントロールの ID と Undo のグループ。打っていなければ -1
         private int mTypingControl = -1;
         private int mTypingUndoGroup = -1;
@@ -77,11 +92,14 @@ namespace PPCore
         public PPBattleDefinition Target => mTarget;
         // Play 中(と Play に入る途中)は編集できない
         public bool IsEditable => mTarget != null && !EditorApplication.isPlayingOrWillChangePlaymode;
-        // 選んでいる段階の番号(0 から)。選んでいなければ -1
-        public int SelectedIndex => mTarget != null ? mTarget.Wave.IndexOf(mSelectedStageId) : -1;
-        public string SelectedStageId => mSelectedStageId;
+        // ノード図と右の欄を編集できるか
+        public bool IsGraphEditable => IsEditable;
+        public string SelectedNodeId => mSelectedNodeId;
+        public PPWaveGraphView GraphView => mGraphView;
         // Play 中に対象のバトル定義を戦っているときの、ウェーブの進行。それ以外は null
         public PPWaveRunner LiveRunner => mRuntime.IsShowing(mTarget) ? mRuntime.Runner : null;
+        // 目安と薄さに使う深さとエリート戦。Play 中に対象を戦っていればその値、それ以外はテストの設定
+        public PPWaveBattleTraits CurrentTraits => LiveRunner?.Traits ?? PPBattleTestGUI.Traits;
         // 最後に点検したときの誤り
         public IReadOnlyList<PPWaveProblem> Problems => mProblems;
 
@@ -119,317 +137,259 @@ namespace PPCore
             SaveLastTarget();
         }
 
+        // 上の帯・中央のノード図と右の欄・下の誤りの一覧を組む
+        private void CreateGUI()
+        {
+            var root = rootVisualElement;
+            root.style.flexDirection = FlexDirection.Column;
+            mTopView = new IMGUIContainer(DrawTop) { style = { flexShrink = 0 } };
+            root.Add(mTopView);
+
+            var split = new TwoPaneSplitView(1, RightPanelWidth, TwoPaneSplitViewOrientation.Horizontal) { style = { flexGrow = 1 } };
+            mGraphHost = new VisualElement { style = { flexGrow = 1 } };
+            split.Add(mGraphHost);
+            mPanelView = new IMGUIContainer(DrawPanel) { style = { flexGrow = 1 } };
+            split.Add(mPanelView);
+            root.Add(split);
+
+            mProblemView = new IMGUIContainer(DrawProblems) { style = { flexShrink = 0 } };
+            root.Add(mProblemView);
+            RebuildGraphView();
+        }
+
         // ウィンドウの外(インスペクタなど)での変更を、変更の回数で見つけて描き直す。Play 中は実行中の様子を追うため毎回描き直す
         private void OnInspectorUpdate()
         {
+            if (mGraphView != null && mGraphView.IsEditable != IsGraphEditable) mGraphView.SetEditable(IsGraphEditable);
             if (EditorApplication.isPlaying)
             {
                 UpdateRuntime();
-                Repaint();
+                UpdateGraphRuntime();
+                RepaintAll();
                 return;
             }
+            if (mIsShowingRuntime) UpdateGraphRuntime();
+            var traits = CurrentTraits;
+            if (traits.Depth != mDimmedDepth || traits.IsElite != mDimmedIsElite) UpdateDimming();
             var settings = mSettingsObject?.targetObject;
             int dirtyCount = (mTarget != null ? EditorUtility.GetDirtyCount(mTarget) : -1) * 31 + (settings != null ? EditorUtility.GetDirtyCount(settings) : -1);
             if (dirtyCount == mLastDirtyCount) return;
             mLastDirtyCount = dirtyCount;
-            Repaint();
-        }
-
-        private void OnGUI()
-        {
-            DrawToolbar();
-            if (mTarget == null)
-            {
-                EditorGUILayout.HelpBox("「対象」でバトル定義を選ぶか、バトル定義のインスペクタの「バトルエディタで開く」で開いてください", MessageType.Info);
-                return;
-            }
-            if (!PrepareSerializedObject()) return;
-            mSerializedObject.Update();
-            if (PrepareSettingsObject()) mSettingsObject.Update();
-            if (Event.current.type == EventType.Layout) RefreshProblems();
-
-            DrawBattleSettings();
-
-            if (EditorApplication.isPlaying) PPWaveRuntimeGUI.DrawBattleBar(this, mRuntime);
-            else if (!IsEditable) EditorGUILayout.HelpBox("Play 中は編集できません(表示だけです)。Play を止めると編集できます", MessageType.Info);
-
-            var stages = mSerializedObject.FindProperty(StagesPath);
-            EnsureSelection(stages);
-            using (new EditorGUILayout.HorizontalScope(GUILayout.ExpandHeight(true)))
-            {
-                DrawStageList(stages);
-                DrawCenter(stages);
-            }
-            DrawProblems();
-            DrawFlow();
-
-            ApplyEdits();
+            SyncGraph();
+            RepaintAll();
         }
 
         /* 操作 */
 
-        // 編集の対象を切り替え、先頭の段階を選ぶ
+        // 編集の対象を切り替え、ノード図を組み直す
         public void SetTarget(PPBattleDefinition aTarget)
         {
             if (mTarget == aTarget) return;
             mTarget = aTarget;
-            mSelectedStageId = aTarget != null && aTarget.Wave.Stages.Count > 0 ? aTarget.Wave.Stages[0].Id : null;
+            mSelectedNodeId = null;
             mSerializedObject = null;
-            mStageList = null;
             SaveLastTarget();
-            Repaint();
-        }
-
-        // 番号(0 から)の段階をすぐに選ぶ。画面の操作からは RequestSelectStage を使う
-        public void SelectStage(int aIndex)
-        {
-            if (mTarget == null || aIndex < 0 || aIndex >= mTarget.Wave.Stages.Count) return;
-            mSelectedStageId = mTarget.Wave.Stages[aIndex].Id;
-            Repaint();
+            RebuildGraphView();
+            RepaintAll();
         }
 
         // 入力中の欄を閉じてから、次の更新で aAction を行う。画面の操作で選択や並びを変えるときに使う
-        // 欄は描く位置(コントロールの ID)で入力中の文字と結び付くため、閉じずに選択や並びを変えると、入力中の文字が別の段階の欄に出る
+        // 欄は描く位置(コントロールの ID)で入力中の文字と結び付くため、閉じずに選択や並びを変えると、入力中の文字が別のノードの欄に出る
         public void RunAfterCommit(Action aAction)
         {
-            GUI.FocusControl(null);
+            GUIUtility.keyboardControl = 0;
+            EditorGUIUtility.editingTextField = false;
             var target = mTarget;
             EditorApplication.delayCall += () =>
             {
                 // 次の更新までにウィンドウが閉じられたか、対象が替わっていたら何もしない
                 if (this == null || mTarget != target) return;
                 aAction();
-                Repaint();
+                RepaintAll();
             };
         }
 
-        // Play 中の戦っているバトルを探してつなぐ。新しいバトルにつないだら対象をそのバトル定義へ切り替え、始まった段階を追う
+        // Play 中の戦っているバトルを探してつなぐ。新しいバトルにつないだら対象をそのバトル定義へ切り替え、出し始めたスポーンを追う
         private void UpdateRuntime()
         {
             if (mRuntime.Refresh())
             {
                 var battle = mRuntime.BattleRunner.Battle;
                 if (battle != null && battle != mTarget) SetTarget(battle);
-                // つなぐ前の始まりは追わない
-                FindLatestStarted(mRuntime.Runner, out mLastStartedStageId, out mLastStartedRun);
+                // つなぐ前の出し始めは追わない
+                FindLatestStarted(mRuntime.Runner, out mLastStartedNodeId, out mLastStartedRun);
             }
             var runner = LiveRunner;
-            if (runner == null || !FindLatestStarted(runner, out string stageId, out int run)) return;
-            if (stageId == mLastStartedStageId && run == mLastStartedRun) return;
-            mLastStartedStageId = stageId;
+            if (runner == null || !FindLatestStarted(runner, out string nodeId, out int run)) return;
+            if (nodeId == mLastStartedNodeId && run == mLastStartedRun) return;
+            mLastStartedNodeId = nodeId;
             mLastStartedRun = run;
             // Play 中は欄を編集できず入力中の値が無いため、閉じるのを待たずに選ぶ
-            if (mFollowsStarted && mTarget.Wave.IndexOf(stageId) >= 0) mSelectedStageId = stageId;
+            if (mFollowsStarted) SelectNode(nodeId);
         }
 
-        // 履歴の最新の「始まり」の段階と回。無ければ false
-        private static bool FindLatestStarted(PPWaveRunner aRunner, out string aStageId, out int aRun)
+        // 履歴の最新の「出し始め」のスポーンと回。無ければ false
+        private static bool FindLatestStarted(PPWaveRunner aRunner, out string aNodeId, out int aRun)
         {
             var history = aRunner.History;
             for (int i = history.Count - 1; i >= 0; i--)
             {
                 if (history[i].Kind != PPWaveHistoryKind.Started) continue;
-                aStageId = history[i].StageId;
+                aNodeId = history[i].NodeId;
                 aRun = history[i].RunNumber;
                 return true;
             }
-            aStageId = null;
+            aNodeId = null;
             aRun = 0;
             return false;
         }
 
-        // 画面の操作で段階を選ぶ。入力中の欄を閉じてから選ぶ(選んでいる段階なら閉じるだけ)
-        private void RequestSelectStage(string aStageId)
+        // ノード図の各ノードに、Play 中の状態の色と短い言葉を重ねる。対象を戦っていなければ外す
+        private void UpdateGraphRuntime()
         {
-            if (string.IsNullOrEmpty(aStageId)) return;
-            RunAfterCommit(() =>
+            if (mGraphView == null || mTarget == null) return;
+            var runner = LiveRunner;
+            var graph = mTarget.Wave.Graph;
+            var used = new List<string>();
+            foreach (var pair in mGraphView.NodeViews)
             {
-                if (mTarget != null && mTarget.Wave.IndexOf(aStageId) >= 0) mSelectedStageId = aStageId;
-            });
-        }
-
-        // 選んでいる段階の後ろに段階を足して選ぶ。選んでいる段階に行き先が無ければ、新しい段階への行き先も足す
-        public bool AddStage()
-        {
-            if (!BeginEdit(out var stages)) return false;
-            int selected = SelectedIndex;
-            int index = selected >= 0 ? selected + 1 : stages.arraySize;
-            string id = PPWaveStage.NewId();
-            stages.InsertArrayElementAtIndex(index);
-            var stage = stages.GetArrayElementAtIndex(index);
-            stage.FindPropertyRelative("mId").stringValue = id;
-            stage.FindPropertyRelative("mName").stringValue = $"段階 {stages.arraySize}";
-            stage.FindPropertyRelative("mWaitsFromBattleStart").boolValue = stages.arraySize == 1;
-            stage.FindPropertyRelative("mSpawns").ClearArray();
-            stage.FindPropertyRelative("mNexts").ClearArray();
-            var conditions = stage.FindPropertyRelative("mStartConditions");
-            conditions.ClearArray();
-            if (stages.arraySize > 1) InitializeCondition(AppendElement(conditions), PPWaveStartKind.Elapsed, null, PPWaveConditionJoin.Or);
-            if (selected >= 0)
-            {
-                var nexts = stages.GetArrayElementAtIndex(selected).FindPropertyRelative("mNexts");
-                if (nexts.arraySize == 0) InitializeNext(AppendElement(nexts), id);
-            }
-            mSelectedStageId = id;
-            EndEdit("段階を追加");
-            return true;
-        }
-
-        // 選んでいる段階を、名前に「のコピー」を付けて後ろへ複製して選ぶ
-        public bool DuplicateStage()
-        {
-            int selected = SelectedIndex;
-            if (selected < 0 || !BeginEdit(out var stages)) return false;
-            stages.InsertArrayElementAtIndex(selected);
-            var copy = stages.GetArrayElementAtIndex(selected + 1);
-            string id = PPWaveStage.NewId();
-            copy.FindPropertyRelative("mId").stringValue = id;
-            var name = copy.FindPropertyRelative("mName");
-            name.stringValue = $"{name.stringValue} のコピー";
-            mSelectedStageId = id;
-            EndEdit("段階を複製");
-            return true;
-        }
-
-        // 選んでいる段階を消す。その段階への行き先と、その段階の全滅を見る条件も一緒に消す
-        // 「全滅」の行は対象が無いと決して成り立たないため組ごと、「まだ全滅していない」の行は常に成り立つため行だけ消す
-        public bool DeleteStage()
-        {
-            int selected = SelectedIndex;
-            if (selected < 0 || !BeginEdit(out var stages)) return false;
-            string id = mSelectedStageId;
-            stages.DeleteArrayElementAtIndex(selected);
-            for (int i = 0; i < stages.arraySize; i++)
-            {
-                var stage = stages.GetArrayElementAtIndex(i);
-                RemoveWhere(stage.FindPropertyRelative("mNexts"), aNext => aNext.FindPropertyRelative("mTargetId").stringValue == id);
-                var conditions = stage.FindPropertyRelative("mStartConditions");
-                for (int c = conditions.arraySize - 1; c >= 0; c--)
+                var node = graph.FindNode(pair.Key);
+                if (runner == null || node == null)
                 {
-                    var condition = conditions.GetArrayElementAtIndex(c);
-                    if (condition.FindPropertyRelative("mKind").enumValueIndex != (int)PPWaveStartKind.StageWiped || condition.FindPropertyRelative("mStageId").stringValue != id) continue;
-                    // 組ごと消したら、その組の先頭の前から調べ続ける
-                    if (condition.FindPropertyRelative("mIsNegated").boolValue) RemoveConditionRow(conditions, c);
-                    else c = RemoveConditionGroupAt(conditions, c);
+                    pair.Value.SetRuntime(null, Color.clear, null);
+                    continue;
                 }
+                var state = PPWaveRuntimeGUI.GetRunState(runner, pair.Key);
+                if (state == PPWaveNodeRunState.Used) used.Add(pair.Key);
+                pair.Value.SetRuntime(PPWaveRuntimeGUI.GetShortStatus(runner, node), PPWaveRuntimeGUI.GetStateColor(state), PPWaveRuntimeGUI.GetFillColor(state));
             }
-            int next = Mathf.Min(selected, stages.arraySize - 1);
-            mSelectedStageId = next >= 0 ? stages.GetArrayElementAtIndex(next).FindPropertyRelative("mId").stringValue : null;
-            EndEdit("段階を削除");
-            return true;
+            mIsShowingRuntime = runner != null;
+            UpdateDimming(used);
         }
 
-        // 段階の並びを変える(一覧のドラッグと同じ)
-        public bool MoveStage(int aFrom, int aTo)
+        // 今の深さ・エリート戦で開始からたどり着かないノードと線を薄くする
+        private void UpdateDimming(IEnumerable<string> aUsedNodes = null)
         {
-            if (!BeginEdit(out var stages) || aFrom < 0 || aFrom >= stages.arraySize || aTo < 0 || aTo >= stages.arraySize) return false;
-            stages.MoveArrayElement(aFrom, aTo);
-            EndEdit("段階を並べ替え");
-            return true;
+            if (mGraphView == null || mTarget == null) return;
+            var traits = CurrentTraits;
+            mDimmedDepth = traits.Depth;
+            mDimmedIsElite = traits.IsElite;
+            mGraphView.SetReachable(mTarget.Wave.Graph.CollectReachable(traits), aUsedNodes);
         }
 
-        // 選んでいる段階の出す敵に行を足す。行があれば最後の行を写す
+        // 識別子のノードを選び、右の欄に出す。aIsFramed ならノード図の中央へ寄せる
+        public void SelectNode(string aId, bool aIsFramed = false)
+        {
+            if (mTarget == null || mTarget.Wave.Graph.FindNode(aId) == null) return;
+            mSelectedNodeId = aId;
+            mRightTab = RightTab.Node;
+            mGraphView?.SelectNode(aId, aIsFramed);
+            RepaintAll();
+        }
+
+        // ノードを足して選ぶ。位置を指定しなければノード図の表示の中央に置く。足せなければ null
+        public string AddNode(PPWaveNodeKind aKind, Vector2? aPosition = null)
+        {
+            if (mGraphView == null || !IsGraphEditable) return null;
+            CommitTyping();
+            string id = mGraphView.AddNode(aKind, aPosition ?? GetViewCenter());
+            if (id != null) SelectNode(id);
+            return id;
+        }
+
+        // ノードを消す(開始は消さない)。つながった線と、そのスポーンの全滅を見る条件も一緒に消す
+        public bool DeleteNodes(IEnumerable<string> aIds)
+        {
+            if (mGraphView == null || !IsGraphEditable) return false;
+            CommitTyping();
+            return mGraphView.RemoveNodes(aIds);
+        }
+
+        public bool Connect(string aFromId, PPWavePort aPort, string aToId)
+        {
+            if (mGraphView == null || !IsGraphEditable) return false;
+            CommitTyping();
+            return mGraphView.Connect(aFromId, aPort, aToId);
+        }
+
+        public bool Disconnect(string aFromId, PPWavePort aPort, string aToId)
+        {
+            if (mGraphView == null || !IsGraphEditable) return false;
+            CommitTyping();
+            return mGraphView.Disconnect(aFromId, aPort, aToId);
+        }
+
+        // 線の行き先を付け替える(1 回の Undo)
+        public bool Reconnect(string aFromId, PPWavePort aPort, string aOldToId, string aNewToId)
+        {
+            if (mGraphView == null || !IsGraphEditable) return false;
+            CommitTyping();
+            return mGraphView.Reconnect(aFromId, aPort, aOldToId, aNewToId);
+        }
+
+        // 選んでいるスポーンの出す敵に行を足す。行があれば最後の行を写す
         public bool AddSpawnRow()
         {
-            if (!BeginEditSelected(out var stage)) return false;
-            var spawns = stage.FindPropertyRelative("mSpawns");
-            var row = AppendElement(spawns);
-            if (spawns.arraySize == 1)
-            {
-                row.FindPropertyRelative("mUnit").objectReferenceValue = null;
-                row.FindPropertyRelative("mCount").intValue = 5;
-                row.FindPropertyRelative("mInterval").floatValue = 3f;
-                row.FindPropertyRelative("mFirstDelay").floatValue = 0f;
-            }
+            if (!BeginEditSelected(out var node) || node.FindPropertyRelative("mSpawns") is not { } spawns) return false;
+            var row = PPWaveGraphEditing.AppendElement(spawns);
+            if (spawns.arraySize == 1) PPWaveGraphEditing.InitializeSpawn(row);
             EndEdit("敵を足す");
             return true;
         }
 
-        public bool RemoveSpawnRow(int aRow) => RemoveSelectedElement("mSpawns", aRow, "敵を消す");
+        public bool RemoveSpawnRow(int aRow)
+        {
+            if (!BeginEditSelected(out var node) || node.FindPropertyRelative("mSpawns") is not { } spawns || aRow < 0 || aRow >= spawns.arraySize) return false;
+            spawns.DeleteArrayElementAtIndex(aRow);
+            EndEdit("敵を消す");
+            return true;
+        }
 
-        // 選んでいる段階に始まる条件を足す。aGroupIndex の組があればその組の最後に「かつ」で、無ければ(-1 など)新しい組として最後に足す
-        // 全滅の対象は 1 つ前の段階にする
+        // 選んでいる待機・分岐に条件を足す。aGroupIndex の組があればその組の最後に「かつ」で、無ければ(-1 など)新しい組として最後に足す
+        // 全滅の対象は、このノードへ線をつないでいるスポーン(無ければ最初のスポーン)にする
         public bool AddCondition(PPWaveStartKind aKind, int aGroupIndex = -1)
         {
-            int selected = SelectedIndex;
-            if (!BeginEditSelected(out var stage)) return false;
-            var rows = mTarget.Wave.Stages[selected].StartConditions;
+            if (!BeginEditSelected(out var node) || node.FindPropertyRelative("mConditions") is not { } conditions) return false;
+            var graph = mTarget.Wave.Graph;
+            var rows = GetConditions(graph.FindNode(mSelectedNodeId));
             int groupStart = aGroupIndex >= 0 ? PPWaveConditionGroups.GetGroupStart(rows, aGroupIndex) : -1;
-            var conditions = stage.FindPropertyRelative("mStartConditions");
             int index = groupStart >= 0 ? PPWaveConditionGroups.GetGroupEnd(rows, groupStart) : conditions.arraySize;
             conditions.InsertArrayElementAtIndex(index);
-            string previousId = selected > 0 ? mTarget.Wave.Stages[selected - 1].Id : null;
-            InitializeCondition(conditions.GetArrayElementAtIndex(index), aKind, previousId, groupStart >= 0 ? PPWaveConditionJoin.And : PPWaveConditionJoin.Or);
+            PPWaveGraphEditing.InitializeCondition(conditions.GetArrayElementAtIndex(index), aKind, FindDefaultWipeTarget(graph, mSelectedNodeId), groupStart >= 0 ? PPWaveConditionJoin.And : PPWaveConditionJoin.Or);
             EndEdit("条件を足す");
             return true;
         }
 
-        // 選んでいる段階の条件の行を消す。組の先頭を消したら、同じ組の次の行を組の先頭にする
+        // 選んでいる待機・分岐の条件の行を消す。組の先頭を消したら、同じ組の次の行を組の先頭にする
         public bool RemoveCondition(int aIndex)
         {
-            if (!BeginEditSelected(out var stage)) return false;
-            var conditions = stage.FindPropertyRelative("mStartConditions");
-            if (aIndex < 0 || aIndex >= conditions.arraySize) return false;
-            RemoveConditionRow(conditions, aIndex);
+            if (!BeginEditSelected(out var node) || node.FindPropertyRelative("mConditions") is not { } conditions || aIndex < 0 || aIndex >= conditions.arraySize) return false;
+            PPWaveGraphEditing.RemoveConditionRow(conditions, aIndex);
             EndEdit("条件を消す");
             return true;
         }
 
-        // 選んでいる段階の条件の組(番号は 0 から)の行をまとめて消す
+        // 選んでいる待機・分岐の条件の組(番号は 0 から)の行をまとめて消す
         public bool RemoveConditionGroup(int aGroupIndex)
         {
-            int selected = SelectedIndex;
-            if (!BeginEditSelected(out var stage)) return false;
-            var rows = mTarget.Wave.Stages[selected].StartConditions;
-            int start = PPWaveConditionGroups.GetGroupStart(rows, aGroupIndex);
+            if (!BeginEditSelected(out var node) || node.FindPropertyRelative("mConditions") is not { } conditions) return false;
+            int start = PPWaveConditionGroups.GetGroupStart(GetConditions(mTarget.Wave.Graph.FindNode(mSelectedNodeId)), aGroupIndex);
             if (start < 0) return false;
-            RemoveConditionGroupAt(stage.FindPropertyRelative("mStartConditions"), start);
+            PPWaveGraphEditing.RemoveConditionGroupAt(conditions, start);
             EndEdit("条件の組を消す");
             return true;
         }
 
-        // 選んでいる段階に行き先を足す。行き先は 1 つ後の段階(最後なら自分)にする
-        public bool AddNext()
+        // 選んでいるノードの編集を始める。前の入力を確定させてから最新の値を読み、この操作を Undo 1 回にまとめる
+        private bool BeginEditSelected(out SerializedProperty aNode)
         {
-            int selected = SelectedIndex;
-            if (!BeginEditSelected(out var stage)) return false;
-            var wave = mTarget.Wave;
-            string targetId = wave.Stages[Mathf.Min(selected + 1, wave.Stages.Count - 1)].Id;
-            InitializeNext(AppendElement(stage.FindPropertyRelative("mNexts")), targetId);
-            EndEdit("行き先を足す");
-            return true;
-        }
-
-        public bool RemoveNext(int aIndex) => RemoveSelectedElement("mNexts", aIndex, "行き先を消す");
-
-        private bool RemoveSelectedElement(string aListName, int aIndex, string aUndoName)
-        {
-            if (!BeginEditSelected(out var stage)) return false;
-            var list = stage.FindPropertyRelative(aListName);
-            if (aIndex < 0 || aIndex >= list.arraySize) return false;
-            list.DeleteArrayElementAtIndex(aIndex);
-            EndEdit(aUndoName);
-            return true;
-        }
-
-        // 編集を始める。前の入力を確定させてから最新の値を読み、この操作を Undo 1 回にまとめる
-        private bool BeginEdit(out SerializedProperty aStages)
-        {
-            aStages = null;
-            if (!IsEditable || !PrepareSerializedObject()) return false;
+            aNode = null;
+            if (!IsGraphEditable || !PrepareSerializedObject()) return false;
             mSerializedObject.ApplyModifiedProperties();
             mSerializedObject.Update();
+            aNode = PPWaveGraphEditing.FindNode(mSerializedObject, mSelectedNodeId);
+            if (aNode == null) return false;
             Undo.IncrementCurrentGroup();
-            aStages = mSerializedObject.FindProperty(StagesPath);
-            return true;
-        }
-
-        private bool BeginEditSelected(out SerializedProperty aStage)
-        {
-            aStage = null;
-            int selected = SelectedIndex;
-            if (selected < 0 || !BeginEdit(out var stages) || selected >= stages.arraySize) return false;
-            aStage = stages.GetArrayElementAtIndex(selected);
             return true;
         }
 
@@ -437,7 +397,8 @@ namespace PPCore
         {
             mSerializedObject.ApplyModifiedProperties();
             Undo.SetCurrentGroupName(aUndoName);
-            Repaint();
+            ScheduleSync();
+            RepaintAll();
         }
 
         // 欄の変更を書き込む。文字の欄を打っている間の変更は、打ち始めからまとめて 1 回の Undo にする
@@ -451,6 +412,7 @@ namespace PPCore
                 mTypingUndoGroup = -1;
             }
             if (!mSerializedObject.hasModifiedProperties && (mSettingsObject == null || !mSettingsObject.hasModifiedProperties)) return;
+            ScheduleSync();
             if (!isTyping)
             {
                 ApplyAll();
@@ -476,7 +438,33 @@ namespace PPCore
             mSettingsObject?.ApplyModifiedProperties();
         }
 
+        // 打っている途中の欄を閉じ、書き込み待ちの値を確定させる。ノード図の操作の前に呼ぶ
+        private void CommitTyping()
+        {
+            GUIUtility.keyboardControl = 0;
+            EditorGUIUtility.editingTextField = false;
+            mTypingControl = -1;
+            mTypingUndoGroup = -1;
+            if (mSerializedObject != null && mSerializedObject.hasModifiedProperties) mSerializedObject.ApplyModifiedProperties();
+        }
+
         /* 描画 */
+
+        // 上の帯。ツールバー・バトル設定・テストの帯
+        private void DrawTop()
+        {
+            DrawToolbar();
+            if (!BeginDraw())
+            {
+                EditorGUILayout.HelpBox("「対象」でバトル定義を選ぶか、バトル定義のインスペクタの「バトルエディタで開く」で開いてください", MessageType.Info);
+                return;
+            }
+            DrawBattleSettings();
+            PPBattleTestGUI.DrawBar(mTarget, mRightTab == RightTab.Test, () => RunAfterCommit(() => mRightTab = mRightTab == RightTab.Test ? RightTab.Node : RightTab.Test));
+            if (EditorApplication.isPlaying) PPWaveRuntimeGUI.DrawBattleBar(this, mRuntime);
+            else if (!IsEditable) EditorGUILayout.HelpBox("Play 中は編集できません(表示だけです)。Play を止めると編集できます", MessageType.Info);
+            ApplyEdits();
+        }
 
         private void DrawToolbar()
         {
@@ -484,19 +472,35 @@ namespace PPCore
             {
                 GUILayout.Label("対象", GUILayout.Width(30f));
                 var target = (PPBattleDefinition)EditorGUILayout.ObjectField(mTarget, typeof(PPBattleDefinition), false, GUILayout.Width(260f));
-                if (target != mTarget) SetTarget(target);
+                if (target != mTarget) RunAfterCommit(() => SetTarget(target));
                 // Play していないときも描いて、帯のコントロールの数を変えない
                 using (new EditorGUI.DisabledScope(!EditorApplication.isPlaying))
                 {
-                    mFollowsStarted = GUILayout.Toggle(mFollowsStarted, new GUIContent("始まった段階を追う", "Play 中、段階が始まるたびにその段階を選びます"), GUILayout.Width(130f));
+                    mFollowsStarted = GUILayout.Toggle(mFollowsStarted, new GUIContent("出し始めたノードを追う", "Play 中、スポーンが出し始めるたびにそのノードを選びます"), GUILayout.Width(150f));
                 }
                 GUILayout.FlexibleSpace();
                 if (mTarget == null) return;
 
+                using (new EditorGUI.DisabledScope(!IsGraphEditable))
+                {
+                    foreach (var kind in AddableKinds)
+                    {
+                        if (GUILayout.Button(new GUIContent($"+ {PPWaveNode.GetKindName(kind)}", "ノード図の表示の中央にノードを足します(ノード図の右クリックや Space でも足せます)"), EditorStyles.toolbarButton, GUILayout.ExpandWidth(false))) RunAfterCommit(() => AddNode(kind));
+                    }
+                }
+                if (GUILayout.Button(new GUIContent("全体を表示", "ノード図の全体が収まるように表示を合わせます"), EditorStyles.toolbarButton, GUILayout.ExpandWidth(false))) RunAfterCommit(() => mGraphView?.FrameAll());
+                GUILayout.Space(8f);
+
                 var wave = mTarget.Wave;
-                DrawPill($"敵 {wave.CountFiniteEnemies()} 体", "各段階を 1 回ずつ出したときの敵の数(数が無限の行は数えない)", PPWaveEditorStyles.TextColor);
-                DrawPill($"所要 約 {Mathf.RoundToInt(wave.EstimateLength())} 秒", "時間の条件だけでできた組で進んだとして、各段階を最初に 1 度出し終えるまでの秒数(ほかの条件の組でしか始まらない段階は数えない)", PPWaveEditorStyles.TextColor);
-                DrawPill(wave.HasInfinite() ? "無限 あり" : "無限 なし", "数が 0(無限)の敵を出す段階があるか", PPWaveEditorStyles.TextColor);
+                var graph = wave.Graph;
+                var traits = CurrentTraits;
+                string traitsText = $"層の深さ {traits.Depth}・{(traits.IsElite ? "エリート戦" : "通常戦・ボス")}({(LiveRunner != null ? "戦っているバトル" : "テストの設定")})";
+                int enemies = graph.CountFiniteEnemies(traits);
+                float length = graph.EstimateLength(traits);
+                bool hasInfinite = graph.HasInfinite(traits);
+                DrawPill($"敵 {enemies} 体", $"{traitsText}で開始からたどれる各スポーンを 1 回ずつ出したときの敵の数(数が無限の行は数えない)", PPWaveEditorStyles.TextColor);
+                DrawPill($"所要 約 {Mathf.RoundToInt(length)} 秒", $"{traitsText}で、時間の条件だけで進んだとして、開始からたどれる各スポーンを最初に 1 度出し終えるまでの秒数(ほかの条件でしか進まない流れは数えない)", PPWaveEditorStyles.TextColor);
+                DrawPill(hasInfinite ? "無限 あり" : "無限 なし", $"{traitsText}で、数が 0(無限)の敵を出すスポーンにたどり着くか", PPWaveEditorStyles.TextColor);
                 DrawPill(PPBattleDefinitionEditor.DescribeDifficultyRange(mTarget), PPBattleDefinitionEditor.DescribeDifficultyTable(mTarget), PPWaveEditorStyles.TextColor);
                 bool hasProblem = mProblems.Count > 0;
                 if (DrawPill(hasProblem ? $"! 誤り {mProblems.Count}" : "✓ 誤り 0", "押すと誤りの一覧を出し入れします", hasProblem ? PPWaveEditorStyles.ErrorColor : PPWaveEditorStyles.OkColor)) RunAfterCommit(() => mShowsProblems = !mShowsProblems);
@@ -516,7 +520,7 @@ namespace PPCore
                     DrawBaseFields(mSerializedObject.FindProperty("mEnemyBase"), "敵拠点");
                     GUILayout.Space(12f);
                     GUILayout.Label(new GUIContent("道の長さ", "味方拠点から敵拠点までの距離"), GUILayout.ExpandWidth(false));
-                    PPWaveStageEditorGUI.DrawFloatField(mSerializedObject.FindProperty("mFieldLength"), PPBattleDefinition.MinFieldLength, 52f);
+                    PPWaveNodeEditorGUI.DrawFloatField(mSerializedObject.FindProperty("mFieldLength"), PPBattleDefinition.MinFieldLength, 52f);
                     GUILayout.FlexibleSpace();
                 }
                 using (var row = new EditorGUILayout.HorizontalScope())
@@ -541,7 +545,7 @@ namespace PPCore
         private static void DrawBaseFields(SerializedProperty aBase, string aName)
         {
             GUILayout.Label($"{aName} HP", GUILayout.ExpandWidth(false));
-            PPWaveStageEditorGUI.DrawFloatField(aBase.FindPropertyRelative("mMaxHp"), 1f, 64f);
+            PPWaveNodeEditorGUI.DrawFloatField(aBase.FindPropertyRelative("mMaxHp"), 1f, 64f);
         }
 
         // 帯の札を 1 つ描く。押されたら true
@@ -554,148 +558,172 @@ namespace PPCore
             return GUILayout.Button(content, style, GUILayout.Width(style.CalcSize(content).x + 4f));
         }
 
-        // 誤りの一覧。中央の欄より後に描き、出し入れや件数の変化で中央の欄のコントロールの ID がずれて、入力中の値が別の欄に入らないようにする
-        private void DrawProblems()
+        // 右の欄。上のタブで、選んだノードの中身とテストの設定を切り替える
+        private void DrawPanel()
         {
-            if (!mShowsProblems || mProblems.Count == 0) return;
-            mProblemScroll = EditorGUILayout.BeginScrollView(mProblemScroll, GUILayout.MaxHeight(80f));
-            foreach (var problem in mProblems)
+            if (!BeginDraw()) return;
+            EditorGUI.BeginChangeCheck();
+            int tab = GUILayout.Toolbar((int)mRightTab, RightTabNames, EditorStyles.toolbarButton);
+            if (EditorGUI.EndChangeCheck()) RunAfterCommit(() => mRightTab = (RightTab)tab);
+
+            mPanelScroll = EditorGUILayout.BeginScrollView(mPanelScroll);
+            if (mRightTab == RightTab.Test)
             {
-                if (GUILayout.Button(problem.Message, PPWaveEditorStyles.ProblemRow)) RequestSelectStage(problem.StageId);
+                PPBattleTestGUI.DrawPanel(RunAfterCommit);
             }
-            EditorGUILayout.EndScrollView();
-        }
-
-        // 左の段階の一覧。ドラッグで並べ替え、下に追加・複製・削除
-        private void DrawStageList(SerializedProperty aStages)
-        {
-            using (new EditorGUILayout.VerticalScope(PPWaveEditorStyles.ListPane, GUILayout.Width(ListWidth), GUILayout.ExpandHeight(true)))
+            else
             {
-                if (mStageList == null || mStageList.serializedProperty.propertyPath != aStages.propertyPath) mStageList = CreateStageList(aStages);
-                mStageList.serializedProperty = aStages;
-                mStageList.draggable = IsEditable;
-                mStageList.index = SelectedIndex;
-                mListScroll = EditorGUILayout.BeginScrollView(mListScroll);
-                mStageList.DoLayoutList();
-                EditorGUILayout.EndScrollView();
-
-                using (new EditorGUI.DisabledScope(!IsEditable))
-                using (new EditorGUILayout.HorizontalScope())
+                var graph = mTarget.Wave.Graph;
+                var node = graph.FindNode(mSelectedNodeId);
+                var property = node != null ? PPWaveGraphEditing.FindNode(mSerializedObject, mSelectedNodeId) : null;
+                if (node == null || property == null)
                 {
-                    if (GUILayout.Button("+ 追加")) RunAfterCommit(() => AddStage());
-                    using (new EditorGUI.DisabledScope(SelectedIndex < 0))
-                    {
-                        if (GUILayout.Button("複製")) RunAfterCommit(() => DuplicateStage());
-                        if (GUILayout.Button("削除")) RunAfterCommit(() => DeleteStage());
-                    }
-                }
-                GUILayout.Label("ドラッグで並べ替え", EditorStyles.miniLabel);
-                if (LiveRunner != null) PPWaveRuntimeGUI.DrawLegend();
-            }
-        }
-
-        private ReorderableList CreateStageList(SerializedProperty aStages)
-        {
-            var list = new ReorderableList(mSerializedObject, aStages, true, false, false, false)
-            {
-                elementHeight = StageRowHeight,
-                headerHeight = 0f,
-                footerHeight = 0f,
-                showDefaultBackground = false,
-            };
-            list.drawElementBackgroundCallback = (aRect, aIndex, aIsActive, aIsFocused) =>
-            {
-                if (Event.current.type != EventType.Repaint) return;
-                var color = aIndex == SelectedIndex ? PPWaveEditorStyles.SelectedColor : PPWaveEditorStyles.ListRowColor;
-                EditorGUI.DrawRect(aRect, color);
-                EditorGUI.DrawRect(new Rect(aRect.x, aRect.yMax - 1f, aRect.width, 1f), PPWaveEditorStyles.BorderColor);
-            };
-            list.drawElementCallback = (aRect, aIndex, aIsActive, aIsFocused) => DrawStageRow(aRect, aIndex);
-            // 一覧が持つ番号は次の描画で選択に合わせて戻すため、ここでは選択の予約だけをする
-            list.onSelectCallback = aList =>
-            {
-                if (aList.index >= 0 && aList.index < mTarget.Wave.Stages.Count) RequestSelectStage(mTarget.Wave.Stages[aList.index].Id);
-            };
-            return list;
-        }
-
-        private void DrawStageRow(Rect aRect, int aIndex)
-        {
-            var wave = mTarget.Wave;
-            if (aIndex >= wave.Stages.Count) return;
-            var stage = wave.Stages[aIndex];
-            var titleRect = new Rect(aRect.x + 2f, aRect.y + 3f, aRect.width - 20f, 18f);
-            GUI.Label(titleRect, $"{aIndex + 1}   {wave.GetStageName(stage.Id)}", PPWaveEditorStyles.StageTitle);
-            GUI.Label(new Rect(aRect.x + 2f, aRect.y + 20f, aRect.width - 4f, 16f), new GUIContent(wave.DescribeStart(stage), wave.DescribeStart(stage)), PPWaveEditorStyles.StageSummary);
-            if (mProblemStageIds.Contains(stage.Id)) GUI.Label(new Rect(aRect.xMax - 16f, aRect.y + 3f, 16f, 18f), new GUIContent("!", "この段階に誤りがあります"), PPWaveEditorStyles.ErrorMark);
-            var runner = LiveRunner;
-            if (runner != null) PPWaveRuntimeGUI.DrawStageRowOverlay(aRect, runner, stage);
-        }
-
-        // 中央の欄。選んでいる段階の名前・目安・出す敵の表・始まる条件・行き先
-        private void DrawCenter(SerializedProperty aStages)
-        {
-            using (new EditorGUILayout.VerticalScope(GUILayout.ExpandWidth(true), GUILayout.ExpandHeight(true)))
-            {
-                mCenterScroll = EditorGUILayout.BeginScrollView(mCenterScroll);
-                int selected = SelectedIndex;
-                if (selected < 0 || selected >= aStages.arraySize)
-                {
-                    EditorGUILayout.HelpBox(aStages.arraySize == 0 ? "段階がありません。左の「+ 追加」で段階を足してください" : "左の一覧で段階を選んでください", MessageType.Info);
+                    EditorGUILayout.HelpBox("ノード図でノードを選ぶと、ここで中身を編集できます。\n右クリックか Space でノードを足し、出口から入口へドラッグして線をつなぎます", MessageType.Info);
                 }
                 else
                 {
-                    using (new EditorGUI.DisabledScope(!IsEditable))
+                    using (new EditorGUI.DisabledScope(!IsGraphEditable))
                     {
-                        PPWaveStageEditorGUI.Draw(this, mTarget.Wave, selected, aStages.GetArrayElementAtIndex(selected));
+                        PPWaveNodeEditorGUI.Draw(this, graph, node, property);
                     }
                 }
-                EditorGUILayout.EndScrollView();
             }
+            EditorGUILayout.EndScrollView();
+            ApplyEdits();
         }
 
-        // 下の段。Play 中は流れの図を段階の状態の色で塗り、右に履歴を並べる
-        private void DrawFlow()
+        // 下の段。誤りの一覧(押すとそのノードを選んで中央へ寄せる)と、Play 中は右に履歴(押すとそのノードを選ぶ)
+        private void DrawProblems()
         {
+            if (!BeginDraw()) return;
             var runner = LiveRunner;
-            var wave = mTarget.Wave;
-            var rect = GUILayoutUtility.GetRect(0f, runner != null ? FlowHeightPlaying : FlowHeight, GUILayout.ExpandWidth(true));
             if (runner == null)
             {
-                int clicked = PPWaveFlowDiagram.Draw(rect, wave, SelectedIndex);
-                if (clicked >= 0) RequestSelectStage(wave.Stages[clicked].Id);
+                if (mShowsProblems && mProblems.Count > 0)
+                {
+                    mProblemScroll = EditorGUILayout.BeginScrollView(mProblemScroll, GUILayout.MaxHeight(ProblemListHeight));
+                    DrawProblemRows();
+                    EditorGUILayout.EndScrollView();
+                }
                 return;
             }
 
-            var states = new PPWaveStageRunState[wave.Stages.Count];
-            var captions = new string[wave.Stages.Count];
-            for (int i = 0; i < states.Length; i++)
+            var rect = GUILayoutUtility.GetRect(0f, BottomHeightPlaying, GUILayout.ExpandWidth(true));
+            float historyWidth = Mathf.Min(PPWaveRuntimeGUI.HistoryWidth, rect.width * 0.6f);
+            var problemRect = new Rect(rect.x, rect.y, rect.width - historyWidth, rect.height);
+            GUILayout.BeginArea(problemRect);
+            mProblemScroll = EditorGUILayout.BeginScrollView(mProblemScroll);
+            if (mShowsProblems) DrawProblemRows();
+            EditorGUILayout.EndScrollView();
+            GUILayout.EndArea();
+            string clicked = PPWaveRuntimeGUI.DrawHistory(new Rect(problemRect.xMax, rect.y, historyWidth, rect.height), runner, mTarget.Wave.Graph, ref mHistoryScroll);
+            if (clicked != null) RunAfterCommit(() => SelectNode(clicked, true));
+        }
+
+        private void DrawProblemRows()
+        {
+            foreach (var problem in mProblems)
             {
-                states[i] = PPWaveRuntimeGUI.GetRunState(runner, wave.Stages[i].Id);
-                captions[i] = PPWaveRuntimeGUI.GetShortStatus(runner, wave.Stages[i]);
+                string id = problem.NodeId;
+                if (GUILayout.Button(problem.Message, PPWaveEditorStyles.ProblemRow) && !string.IsNullOrEmpty(id)) RunAfterCommit(() => SelectNode(id, true));
             }
-            float historyWidth = Mathf.Min(PPWaveRuntimeGUI.HistoryWidth, rect.width * 0.5f);
-            var flowRect = new Rect(rect.x, rect.y, rect.width - historyWidth, rect.height);
-            int clickedRuntime = PPWaveFlowDiagram.Draw(flowRect, wave, SelectedIndex, states, captions);
-            if (clickedRuntime >= 0) RequestSelectStage(wave.Stages[clickedRuntime].Id);
-            string historyStageId = PPWaveRuntimeGUI.DrawHistory(new Rect(flowRect.xMax, rect.y, historyWidth, rect.height), runner, wave, ref mHistoryScroll);
-            if (historyStageId != null) RequestSelectStage(historyStageId);
+        }
+
+        // 描く前に、バトル定義と設定の最新の値を読む。対象が無ければ false
+        private bool BeginDraw()
+        {
+            if (!PrepareSerializedObject()) return false;
+            mSerializedObject.Update();
+            if (PrepareSettingsObject()) mSettingsObject.Update();
+            if (Event.current.type == EventType.Layout) RefreshProblems();
+            return true;
+        }
+
+        /* ノード図 */
+
+        // 対象のノード図を作り直す。対象が無ければ説明だけを出す
+        private void RebuildGraphView()
+        {
+            if (mGraphHost == null) return;
+            mGraphHost.Clear();
+            mGraphView = null;
+            if (!PrepareSerializedObject())
+            {
+                mGraphHost.Add(new Label("バトル定義を選んでください") { style = { unityTextAlign = TextAnchor.MiddleCenter, flexGrow = 1 } });
+                return;
+            }
+            RefreshProblems();
+            mGraphView = new PPWaveGraphView(mSerializedObject, mTarget) { style = { flexGrow = 1 } };
+            mGraphView.SetEditable(IsGraphEditable);
+            mGraphView.SetProblems(mProblems);
+            UpdateDimming();
+            mGraphView.OnNodeSelected += HandleNodeSelected;
+            mGraphView.OnEdited += HandleGraphEdited;
+            mGraphHost.Add(mGraphView);
+            if (!string.IsNullOrEmpty(mSelectedNodeId)) mGraphView.SelectNode(mSelectedNodeId, false);
+        }
+
+        // ノード図をバトル定義の今の内容に合わせる。ノードや線が変わっていれば組み直し、そうでなければ見出しと要約だけを直す
+        private void SyncGraph()
+        {
+            mIsSyncScheduled = false;
+            if (mGraphView == null || mTarget == null) return;
+            RefreshProblems();
+            if (mGraphView.IsInSync()) mGraphView.RefreshAllNodes();
+            else mGraphView.Rebuild();
+            mGraphView.SetProblems(mProblems);
+            if (LiveRunner != null) UpdateGraphRuntime();
+            else UpdateDimming();
+        }
+
+        // 描画の途中ではノード図を変えられないため、次の更新で合わせ直す
+        private void ScheduleSync()
+        {
+            if (mIsSyncScheduled || rootVisualElement == null) return;
+            mIsSyncScheduled = true;
+            rootVisualElement.schedule.Execute(SyncGraph);
+        }
+
+        // ノード図の表示の中央(ノード図の座標)
+        private Vector2 GetViewCenter()
+        {
+            if (mGraphView == null) return Vector2.zero;
+            var center = mGraphView.LocalToWorld(mGraphView.layout.size * 0.5f);
+            return mGraphView.contentViewContainer.WorldToLocal(center);
         }
 
         /* イベントハンドラ */
+
+        private void HandleNodeSelected(string aId) => RunAfterCommit(() =>
+        {
+            mSelectedNodeId = aId;
+            mRightTab = RightTab.Node;
+        });
+
+        private void HandleGraphEdited()
+        {
+            ScheduleSync();
+            RepaintAll();
+        }
 
         private void HandleUndoRedo()
         {
             mSerializedObject?.Update();
             mSettingsObject?.Update();
-            Repaint();
+            ScheduleSync();
+            RepaintAll();
         }
 
-        // Play を止めたら、戦っていたバトルへのつなぎを外す(止めてもドメインは読み直さないため)
+        // Play を止めたら、戦っていたバトルへのつなぎと、ノード図に重ねた様子を外す(止めてもドメインは読み直さないため)
         private void HandlePlayModeChanged(PlayModeStateChange aState)
         {
-            if (aState == PlayModeStateChange.ExitingPlayMode || aState == PlayModeStateChange.EnteredEditMode) mRuntime.Clear();
-            Repaint();
+            if (aState == PlayModeStateChange.ExitingPlayMode || aState == PlayModeStateChange.EnteredEditMode)
+            {
+                mRuntime.Clear();
+                UpdateGraphRuntime();
+            }
+            mGraphView?.SetEditable(IsGraphEditable);
+            RepaintAll();
         }
 
         /* ヘルパー */
@@ -718,13 +746,23 @@ namespace PPCore
             return false;
         }
 
+        // ウィンドウ全体と、帯・欄・一覧を描き直す
+        private void RepaintAll()
+        {
+            Repaint();
+            mTopView?.MarkDirtyRepaint();
+            mPanelView?.MarkDirtyRepaint();
+            mProblemView?.MarkDirtyRepaint();
+        }
+
         private bool PrepareSerializedObject()
         {
             if (mTarget == null) return false;
             if (mSerializedObject == null || mSerializedObject.targetObject != mTarget)
             {
                 mSerializedObject = new SerializedObject(mTarget);
-                mStageList = null;
+                // ノード図は SerializedObject を共有するため、作り直したらノード図も作り直す
+                if (mGraphView != null) EditorApplication.delayCall += RebuildGraphView;
             }
             return true;
         }
@@ -741,81 +779,25 @@ namespace PPCore
         private void RefreshProblems()
         {
             mProblems.Clear();
-            mProblemStageIds.Clear();
-            mTarget.Wave.Validate(mProblems);
-            foreach (var problem in mProblems)
+            if (mTarget != null) mTarget.Wave.Validate(mProblems);
+        }
+
+        // 待機・分岐の条件の行。それ以外のノードなら空
+        private static IReadOnlyList<PPWaveStartCondition> GetConditions(PPWaveNode aNode) => aNode switch
+        {
+            PPWaveWaitNode wait => wait.Conditions,
+            PPWaveBranchNode branch => branch.Conditions,
+            _ => Array.Empty<PPWaveStartCondition>(),
+        };
+
+        // 全滅の条件の既定の対象。このノードへ線をつないでいるスポーン、無ければ最初のスポーン。スポーンが無ければ null
+        private static string FindDefaultWipeTarget(PPWaveGraph aGraph, string aNodeId)
+        {
+            foreach (var link in aGraph.Links)
             {
-                if (problem.StageId != null) mProblemStageIds.Add(problem.StageId);
+                if (link != null && link.ToId == aNodeId && aGraph.FindSpawn(link.FromId) != null) return link.FromId;
             }
-        }
-
-        // 選んでいる段階が無くなっていたら、近い段階を選び直す
-        private void EnsureSelection(SerializedProperty aStages)
-        {
-            if (SelectedIndex >= 0 || aStages.arraySize == 0 || mTarget.Wave.Stages.Count == 0) return;
-            mSelectedStageId = mTarget.Wave.Stages[0].Id;
-        }
-
-        private static SerializedProperty AppendElement(SerializedProperty aList)
-        {
-            aList.InsertArrayElementAtIndex(aList.arraySize);
-            return aList.GetArrayElementAtIndex(aList.arraySize - 1);
-        }
-
-        private static void RemoveWhere(SerializedProperty aList, System.Func<SerializedProperty, bool> aPredicate)
-        {
-            for (int i = aList.arraySize - 1; i >= 0; i--)
-            {
-                if (aPredicate(aList.GetArrayElementAtIndex(i))) aList.DeleteArrayElementAtIndex(i);
-            }
-        }
-
-        // 条件の行を消す。消す行が組の先頭で、次の行が同じ組なら、次の行のつなぎを「または」にして組の先頭にする
-        private static void RemoveConditionRow(SerializedProperty aConditions, int aIndex)
-        {
-            bool isHead = aIndex == 0 || aConditions.GetArrayElementAtIndex(aIndex).FindPropertyRelative("mJoin").enumValueIndex == (int)PPWaveConditionJoin.Or;
-            if (isHead && aIndex + 1 < aConditions.arraySize) aConditions.GetArrayElementAtIndex(aIndex + 1).FindPropertyRelative("mJoin").enumValueIndex = (int)PPWaveConditionJoin.Or;
-            aConditions.DeleteArrayElementAtIndex(aIndex);
-        }
-
-        // 行 aIndex を含む組の行をまとめて消し、組の先頭の番号を返す。次の組の先頭はもともと「または」のため直さなくてよい
-        private static int RemoveConditionGroupAt(SerializedProperty aConditions, int aIndex)
-        {
-            int start = aIndex;
-            while (start > 0 && IsJoinedWithAnd(aConditions, start)) start--;
-            int end = aIndex + 1;
-            while (end < aConditions.arraySize && IsJoinedWithAnd(aConditions, end)) end++;
-            for (int i = end - 1; i >= start; i--) aConditions.DeleteArrayElementAtIndex(i);
-            return start;
-        }
-
-        private static bool IsJoinedWithAnd(SerializedProperty aConditions, int aIndex)
-            => aConditions.GetArrayElementAtIndex(aIndex).FindPropertyRelative("mJoin").enumValueIndex == (int)PPWaveConditionJoin.And;
-
-        private static void InitializeCondition(SerializedProperty aCondition, PPWaveStartKind aKind, string aStageId, PPWaveConditionJoin aJoin)
-        {
-            aCondition.FindPropertyRelative("mJoin").enumValueIndex = (int)aJoin;
-            aCondition.FindPropertyRelative("mIsNegated").boolValue = false;
-            aCondition.FindPropertyRelative("mUnitScope").enumValueIndex = (int)PPWaveUnitScope.Enemy;
-            aCondition.FindPropertyRelative("mUnitCount").intValue = DefaultUnitCount;
-            aCondition.FindPropertyRelative("mCountOrigin").enumValueIndex = (int)PPWaveCountOrigin.BattleStart;
-            aCondition.FindPropertyRelative("mKind").enumValueIndex = (int)aKind;
-            aCondition.FindPropertyRelative("mSeconds").floatValue = DefaultSeconds;
-            aCondition.FindPropertyRelative("mStageId").stringValue = aStageId ?? string.Empty;
-            aCondition.FindPropertyRelative("mSide").enumValueIndex = (int)BattleSide.Enemy;
-            aCondition.FindPropertyRelative("mPercent").floatValue = DefaultPercent;
-            aCondition.FindPropertyRelative("mDepthCompare").enumValueIndex = (int)PPWaveDepthCompare.AtLeast;
-            aCondition.FindPropertyRelative("mDepth").intValue = DefaultDepth;
-            aCondition.FindPropertyRelative("mIsOnce").boolValue = false;
-        }
-
-        private static void InitializeNext(SerializedProperty aNext, string aTargetId)
-        {
-            aNext.FindPropertyRelative("mTargetId").stringValue = aTargetId;
-            aNext.FindPropertyRelative("mTiming").enumValueIndex = (int)PPWaveNextTiming.Started;
-            aNext.FindPropertyRelative("mCondition").enumValueIndex = (int)PPWaveNextCondition.None;
-            aNext.FindPropertyRelative("mSide").enumValueIndex = (int)BattleSide.Enemy;
-            aNext.FindPropertyRelative("mPercent").floatValue = DefaultPercent;
+            return aGraph.Spawns.Count > 0 ? aGraph.Spawns[0].Id : null;
         }
 
         private void SaveLastTarget()

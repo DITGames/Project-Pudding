@@ -319,9 +319,9 @@ namespace PPCore
             }
             if (empty.Count > 0) problems.Add($"{FormatFloors(empty)} 階層に引けるイベントがありません。ゲーム中にエラーになります");
 
-            foreach (var pair in appearances) CheckStaticStages(pair.Key, pair.Value, problems);
+            foreach (var pair in appearances) CheckStaticSpawns(pair.Key, pair.Value, problems);
             if (aDefinition.Boss == null) problems.Add("ボスのバトル定義が未設定です");
-            else CheckStaticStages(aDefinition.Boss, new List<(int, PPMapNodeType)> { (aDefinition.Height, PPMapNodeType.Boss) }, problems);
+            else CheckStaticSpawns(aDefinition.Boss, new List<(int, PPMapNodeType)> { (aDefinition.Height, PPMapNodeType.Boss) }, problems);
             return problems;
         }
 
@@ -383,9 +383,9 @@ namespace PPCore
             }
         }
 
-        // 層の深さ・エリート戦の条件を持つ段階が、このマップで出てくる階層 × 種類のどれでも始まらなければ知らせる
+        // 層の深さ・エリート戦の分岐の先にあるスポーンが、このマップで出てくる階層 × 種類のどれでもたどり着かなければ知らせる
         // 階層 × 種類によっては出る敵がいないバトルも知らせる
-        private static void CheckStaticStages(PPBattleDefinition aBattle, List<(int Floor, PPMapNodeType Type)> aAppearances, List<string> aProblems)
+        private static void CheckStaticSpawns(PPBattleDefinition aBattle, List<(int Floor, PPMapNodeType Type)> aAppearances, List<string> aProblems)
         {
             aAppearances.Sort();
             var wave = aBattle.Wave;
@@ -394,31 +394,17 @@ namespace PPCore
             {
                 if (wave.CollectUnits().Count > 0 && wave.CollectUnits(GetTraits(floor, type)).Count == 0) noEnemies.Add($"{floor} 階層の{GetTypeName(type)}");
             }
-            if (noEnemies.Count > 0) aProblems.Add($"{aBattle.name} は {string.Join("・", noEnemies)}では、層の深さ・エリート戦の条件で始まる段階に敵がいないため、敵が出ません");
+            if (noEnemies.Count > 0) aProblems.Add($"{aBattle.name} は {string.Join("・", noEnemies)}では、層の深さ・エリート戦の分岐でたどり着くスポーンに敵がいないため、敵が出ません");
 
-            foreach (var stage in wave.Stages)
+            var graph = wave.Graph;
+            var reachable = graph.CollectReachable();
+            var reachedHere = new HashSet<string>();
+            foreach (var (floor, type) in aAppearances) reachedHere.UnionWith(graph.CollectReachable(GetTraits(floor, type)));
+            foreach (var spawn in graph.Spawns)
             {
-                if (stage == null || !HasStaticRow(stage.StartConditions)) continue;
-                bool canStart = false;
-                foreach (var (floor, type) in aAppearances)
-                {
-                    if (PPWaveConditionGroups.CanStart(stage.StartConditions, GetTraits(floor, type)))
-                    {
-                        canStart = true;
-                        break;
-                    }
-                }
-                if (!canStart) aProblems.Add($"{aBattle.name} の段階「{stage.Name}」は、このマップで出てくる階層・種類({FormatAppearances(aAppearances)})では層の深さ・エリート戦の条件を満たさず始まりません");
+                if (spawn == null || !reachable.Contains(spawn.Id) || reachedHere.Contains(spawn.Id)) continue;
+                aProblems.Add($"{aBattle.name} のスポーン「{graph.GetNodeName(spawn.Id)}」は、このマップで出てくる階層・種類({FormatAppearances(aAppearances)})では層の深さ・エリート戦の分岐でたどり着きません");
             }
-        }
-
-        private static bool HasStaticRow(IReadOnlyList<PPWaveStartCondition> aRows)
-        {
-            foreach (var row in aRows)
-            {
-                if (row != null && row.IsStatic) return true;
-            }
-            return false;
         }
 
         // 「1 通常戦・2 エリート」の形

@@ -131,14 +131,14 @@ namespace PPCore
         private int mInitialDistribution = PPCoinDistribution.BalanceIndex;
         // ウェーブの進行。バトル定義が無いバトルでは null
         private PPWaveRunner mWaveRunner;
-        // このバトルで出てくる敵の種類(層の深さ・エリート戦の条件で始まり得る段階のもの)。ウェーブを始めたときに決まる
+        // このバトルで出てくる敵の種類(層の深さ・エリート戦の分岐でたどり着くスポーンのもの)。ウェーブを始めたときに決まる
         private readonly List<PPUnitDefinition> mEnemyUnits = new();
 
         /* プロパティ */
 
         // プッシャーの読み込み中はまだバトルを組み立てていないため、Context が null
         public BattleManager BattleManager => mBattleManager;
-        // ウェーブの進行。段階の動きを読むのに使う。バトルを組み立てる前と、バトル定義が無いバトルでは null
+        // ウェーブの進行。ノードの動きを読むのに使う。バトルを組み立てる前と、バトル定義が無いバトルでは null
         public PPWaveRunner WaveRunner => mWaveRunner;
         // 戦っているバトル定義(無ければ null)と、始まり方・深さで割り振るレベル・層の深さ。Start の最初に決まる
         public PPBattleDefinition Battle => mBattle;

@@ -13,140 +13,160 @@ MonoBehaviour:
   m_Name: PBD_Earth
   m_EditorClassIdentifier: Assembly-CSharp::PPCore.PPBattleDefinition
   mWave:
-    mStages:
-    - mId: bdd2322fcea342999f4b88c99850f074
-      mName: "\u5148\u767A"
-      mWaitsFromBattleStart: 1
+    mGraph:
+      mStart:
+        mId: start
+        mName: "\u958B\u59CB"
+        mPosition: {x: -240, y: 0}
+      mBranches: []
+      mWaits:
+      - mId: d9b7c830f98d457fbef555e1f08b6481
+        mName: "\u4E3B\u529B\u3092\u5F85\u3064"
+        mPosition: {x: 480, y: 170}
+        mConditions:
+        - mKind: 1
+          mSeconds: 20
+          mStageId: bdd2322fcea342999f4b88c99850f074
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+        - mKind: 0
+          mSeconds: 20
+          mStageId: 
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+      - mId: 9ec5ff9cce7548c9bb88297bc47f363f
+        mName: "\u63F4\u8ECD\u3092\u5F85\u3064"
+        mPosition: {x: 480, y: 340}
+        mConditions:
+        - mKind: 2
+          mSeconds: 20
+          mStageId: 
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 1
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+        - mKind: 0
+          mSeconds: 25
+          mStageId: 
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
+      - mId: d0b4610fe3314879a73f3e6aeea66701
+        mName: "\u7E70\u308A\u8FD4\u3057\u3092\u5F85\u3064"
+        mPosition: {x: 480, y: 510}
+        mConditions:
+        - mKind: 0
+          mSeconds: 20
+          mStageId: 
+          mSide: 1
+          mPercent: 50
+          mDepthCompare: 0
+          mDepth: 1
+          mIsOnce: 0
+          mJoin: 0
+          mIsNegated: 0
+          mUnitScope: 1
+          mUnitCount: 10
+          mCountOrigin: 0
       mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 3
-        mInterval: 4
-        mFirstDelay: 0
-      mStartConditions: []
-      mNexts:
-      - mTargetId: 18baee738fc64151b7f5f2b88bc4879b
-        mTiming: 0
-        mCondition: 0
-        mSide: 1
-        mPercent: 50
-    - mId: 18baee738fc64151b7f5f2b88bc4879b
-      mName: "\u4E3B\u529B"
-      mWaitsFromBattleStart: 0
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: 6ff49f69e09e1dc4b82628e637680515, type: 2}
-        mCount: 2
-        mInterval: 5
-        mFirstDelay: 0
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 2
-        mInterval: 3
-        mFirstDelay: 1
-      mStartConditions:
-      - mKind: 1
-        mSeconds: 20
-        mStageId: bdd2322fcea342999f4b88c99850f074
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
+      - mId: bdd2322fcea342999f4b88c99850f074
+        mName: "\u5148\u767A"
+        mPosition: {x: 720, y: 0}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 3
+          mInterval: 4
+          mFirstDelay: 0
         mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 0
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
+      - mId: 18baee738fc64151b7f5f2b88bc4879b
+        mName: "\u4E3B\u529B"
+        mPosition: {x: 720, y: 170}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: 6ff49f69e09e1dc4b82628e637680515, type: 2}
+          mCount: 2
+          mInterval: 5
+          mFirstDelay: 0
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 2
+          mInterval: 3
+          mFirstDelay: 1
         mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      mNexts:
-      - mTargetId: b42750df44144ef3a7d1681418a8809f
-        mTiming: 0
-        mCondition: 0
-        mSide: 1
-        mPercent: 50
-    - mId: b42750df44144ef3a7d1681418a8809f
-      mName: "\u63F4\u8ECD"
-      mWaitsFromBattleStart: 0
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: c10e14ab21b964d49808e9eb4271d6fb, type: 2}
-        mCount: 2
-        mInterval: 4
-        mFirstDelay: 0
-      mStartConditions:
-      - mKind: 2
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
-        mIsOnce: 1
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      - mKind: 0
-        mSeconds: 25
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
+      - mId: b42750df44144ef3a7d1681418a8809f
+        mName: "\u63F4\u8ECD"
+        mPosition: {x: 720, y: 340}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: c10e14ab21b964d49808e9eb4271d6fb, type: 2}
+          mCount: 2
+          mInterval: 4
+          mFirstDelay: 0
         mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      mNexts:
-      - mTargetId: 4ab233993c0b463aa2715e1fad759e39
-        mTiming: 0
-        mCondition: 0
-        mSide: 1
-        mPercent: 50
-    - mId: 4ab233993c0b463aa2715e1fad759e39
-      mName: "\u7E70\u308A\u8FD4\u3057"
-      mWaitsFromBattleStart: 0
-      mSpawns:
-      - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
-        mCount: 3
-        mInterval: 3
-        mFirstDelay: 0
-      - mUnit: {fileID: 11400000, guid: 6ff49f69e09e1dc4b82628e637680515, type: 2}
-        mCount: 1
-        mInterval: 5
-        mFirstDelay: 2
-      mStartConditions:
-      - mKind: 0
-        mSeconds: 20
-        mStageId: 
-        mSide: 1
-        mPercent: 50
-        mDepthCompare: 0
-        mDepth: 1
+      - mId: 4ab233993c0b463aa2715e1fad759e39
+        mName: "\u7E70\u308A\u8FD4\u3057"
+        mPosition: {x: 720, y: 510}
+        mSpawns:
+        - mUnit: {fileID: 11400000, guid: 0fccdb0168393df458063bd94ca1c944, type: 2}
+          mCount: 3
+          mInterval: 3
+          mFirstDelay: 0
+        - mUnit: {fileID: 11400000, guid: 6ff49f69e09e1dc4b82628e637680515, type: 2}
+          mCount: 1
+          mInterval: 5
+          mFirstDelay: 2
         mIsOnce: 0
-        mJoin: 0
-        mIsNegated: 0
-        mUnitScope: 1
-        mUnitCount: 10
-        mCountOrigin: 0
-      mNexts:
-      - mTargetId: b42750df44144ef3a7d1681418a8809f
-        mTiming: 0
-        mCondition: 0
-        mSide: 1
-        mPercent: 50
+      mLinks:
+      - mFromId: start
+        mPort: 0
+        mToId: bdd2322fcea342999f4b88c99850f074
+      - mFromId: d9b7c830f98d457fbef555e1f08b6481
+        mPort: 0
+        mToId: 18baee738fc64151b7f5f2b88bc4879b
+      - mFromId: 9ec5ff9cce7548c9bb88297bc47f363f
+        mPort: 0
+        mToId: b42750df44144ef3a7d1681418a8809f
+      - mFromId: d0b4610fe3314879a73f3e6aeea66701
+        mPort: 0
+        mToId: 4ab233993c0b463aa2715e1fad759e39
+      - mFromId: bdd2322fcea342999f4b88c99850f074
+        mPort: 3
+        mToId: d9b7c830f98d457fbef555e1f08b6481
+      - mFromId: 18baee738fc64151b7f5f2b88bc4879b
+        mPort: 3
+        mToId: 9ec5ff9cce7548c9bb88297bc47f363f
+      - mFromId: b42750df44144ef3a7d1681418a8809f
+        mPort: 3
+        mToId: d0b4610fe3314879a73f3e6aeea66701
+      - mFromId: 4ab233993c0b463aa2715e1fad759e39
+        mPort: 3
+        mToId: 9ec5ff9cce7548c9bb88297bc47f363f
   mEnemyBase:
     mMaxHp: 1000
   mFieldLength: 60
