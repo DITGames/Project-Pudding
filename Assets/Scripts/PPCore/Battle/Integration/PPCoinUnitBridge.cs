@@ -302,12 +302,12 @@ namespace PPCore
         {
             if (aCoin.TryGetComponent<PPCoinItem>(out var item) && item.HasUnit)
             {
-                mManager?.SpawnFieldUnit(item.Unit.CreateRuntimeUnit(item.Level), BattleSide.Ally, mSpawnDistance);
+                mManager?.SpawnFieldUnit(PPUnitBuilder.CreateAllyUnit(item.Unit, item.Level, PPUnitBuildSource.Current), BattleSide.Ally, mSpawnDistance);
                 return;
             }
             var full = mDistribution?.AddCoin();
             if (full == null) return;
-            mManager?.SpawnFieldUnit(full.Unit.CreateRuntimeUnit(full.Level), BattleSide.Ally, mSpawnDistance);
+            mManager?.SpawnFieldUnit(PPUnitBuilder.CreateAllyUnit(full.Unit, full.Level, PPUnitBuildSource.Current), BattleSide.Ally, mSpawnDistance);
         }
 
         // 敵ユニットを倒したら、そのレベルのボーナスコインを必ず、ドロップの一覧を行ごとに確率で台へ落とす

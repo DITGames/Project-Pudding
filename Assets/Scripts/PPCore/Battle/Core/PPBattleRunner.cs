@@ -216,7 +216,7 @@ namespace PPCore
             }
             else
             {
-                context.AllyParty = PPPartyFactory.CreateFromMembers(mAllyMembers, BattleSide.Ally);
+                context.AllyParty = PPPartyFactory.CreateFromMembers(mAllyMembers, BattleSide.Ally, PPUnitBuildSource.Current);
                 mBattle = mBattleDefinition;
                 mBattleTargetDifficulty = mTargetDifficulty;
                 mBattleDepth = mDepth;
