@@ -107,6 +107,16 @@ namespace PPCore
         // 記録が変わったとき
         public static event Action OnChanged;
 
+        // 読み込んだユーザーデータ。強化の元として読むだけで、書き換えは記録用の関数を通す
+        public static PPUserData Current
+        {
+            get
+            {
+                EnsureLoaded();
+                return sData;
+            }
+        }
+
         /* 問い合わせ */
 
         public static bool IsUnitSeen(PPUnitDefinition aUnit) => aUnit != null && IsUnitSeen(aUnit.UnitId);

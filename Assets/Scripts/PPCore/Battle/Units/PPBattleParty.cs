@@ -122,7 +122,8 @@ namespace PPCore
 
         // メンバー枠の並びからランタイムパーティを生成する
         // 枠ごとにユニットを生成し、それぞれへ専用の乱数供給元を割り当てる。空の枠は飛ばし、上限より後ろの枠は使わない
-        public static PPBattleParty CreateFromMembers(IReadOnlyList<PPPartyMemberEntry> aMembers, BattleSide aSide)
+        // 味方は aSource の強化を載せ、敵は載せない
+        public static PPBattleParty CreateFromMembers(IReadOnlyList<PPPartyMemberEntry> aMembers, BattleSide aSide, PPUnitBuildSource aSource)
         {
             var units = new List<BattleUnit>();
             for (int i = 0; aMembers != null && i < aMembers.Count && i < MaxMembers; i++)
@@ -130,7 +131,9 @@ namespace PPCore
                 var entry = aMembers[i];
                 if (entry == null || entry.Unit == null) continue;
 
-                var unit = (PPBattleUnit)entry.Unit.CreateRuntimeUnit(entry.Level);
+                var unit = aSide == BattleSide.Ally
+                    ? PPUnitBuilder.CreateAllyUnit(entry.Unit, entry.Level, aSource)
+                    : PPUnitBuilder.CreateEnemyUnit(entry.Unit, entry.Level);
                 unit.Random = CreateRandom(entry, aSide, i);
                 units.Add(unit);
             }

@@ -578,7 +578,7 @@ namespace PPCore
                     if (spawn.IsFinished || aNow < spawn.NextTime) continue;
 
                     var definition = spawn.Spawn.Unit;
-                    var unit = definition.CreateRuntimeUnit(mLevels.GetValueOrDefault(definition, 1));
+                    var unit = PPUnitBuilder.CreateEnemyUnit(definition, mLevels.GetValueOrDefault(definition, 1));
                     spawn.SpawnedCount++;
                     spawn.NextTime = Mathf.Max(spawn.NextTime + spawn.Spawn.Interval, aNow);
                     if (mManager.SpawnFieldUnit(unit, BattleSide.Enemy, mSpawnPosition) == null) continue;

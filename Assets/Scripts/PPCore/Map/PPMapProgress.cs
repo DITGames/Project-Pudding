@@ -274,7 +274,7 @@ namespace PPCore
             {
                 if (owned != null) members.Add(new PPPartyMemberEntry { Unit = owned.Unit, Level = owned.Level });
             }
-            return PPPartyFactory.CreateFromMembers(members, BattleSide.Ally);
+            return PPPartyFactory.CreateFromMembers(members, BattleSide.Ally, new PPUnitBuildSource(PPUserDataStore.Current, this));
         }
 
         /* 編成 */

@@ -71,7 +71,7 @@ namespace PPCore
         // レベルに応じた 6 つの能力の値。StatNames と同じ並び。攻撃間隔はキャスト時間を含む攻撃 1 周の秒数
         public static string[] StatValues(PPUnitDefinition aUnit, int aLevel)
         {
-            var stats = aUnit.EvaluateStats(aLevel);
+            var stats = PPUnitBuilder.EvaluateAllyStats(aUnit, aLevel, PPUnitBuildSource.Current);
             return new[]
             {
                 $"{stats.MaxHP:0}", $"{stats.Attack:0}", $"{aUnit.AttackCycle:0.##}秒", RangeTypeText(aUnit),

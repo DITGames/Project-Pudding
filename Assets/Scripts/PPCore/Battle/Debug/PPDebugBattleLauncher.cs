@@ -86,7 +86,7 @@ namespace PPCore
 
         /* 操作 */
 
-        public PPBattleParty CreateAllyParty() => PPPartyFactory.CreateFromMembers(mAllyMembers, BattleSide.Ally);
+        public PPBattleParty CreateAllyParty() => PPPartyFactory.CreateFromMembers(mAllyMembers, BattleSide.Ally, PPUnitBuildSource.Current);
     }
 
     // バトルエディタのテストから S_Battle へ、戦う内容を渡す
