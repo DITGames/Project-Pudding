@@ -12,14 +12,14 @@ using UnityEngine;
 
 namespace PPCore
 {
-    // 効果中のバフを、効果の始まった順に 1 行ずつ並べる。効果が無い間は一覧ごと隠す
+    // 効果中のバフを、効果の始まった順に並べる。効果が無い間は一覧ごと隠す
     public class PPBuffListView : MonoBehaviour
     {
         /* インスペクタ設定 */
 
         [Label("行のプレハブ")]
         [SerializeField] private PPBuffItemView mRowPrefab;
-        // 行を並べる親。縦の並びは親のレイアウトに任せる
+        // 行を並べる親。並べ方は親のレイアウトに任せる
         [Label("行を並べる場所")]
         [SerializeField] private Transform mContainer;
         // 効果が無い間に隠す物(背景や見出しを含む一覧の外枠)。未設定ならこのオブジェクトの子だけを出し入れする
