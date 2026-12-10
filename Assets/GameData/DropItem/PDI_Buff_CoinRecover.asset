@@ -16,7 +16,7 @@ MonoBehaviour:
   mBuffKind: 1
   mBuffDuration: 10
   mBuffPercent: 200
-  mIcon: {fileID: 0}
+  mIcon: {fileID: 21300000, guid: 42b2c6e2dc4dde743926f85bc7bacde3, type: 3}
   mBody:
     mMesh: {fileID: 10206, guid: 0000000000000000e000000000000000, type: 0}
     mMaterial: {fileID: 2100000, guid: 027a2d9451b1bbe4195eccd915fdc9bb, type: 2}

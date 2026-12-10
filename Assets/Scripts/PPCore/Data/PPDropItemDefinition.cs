@@ -141,17 +141,5 @@ namespace PPCore
         public int BuffPercent => Mathf.Max(1, mBuffPercent);
         public Sprite Icon => mIcon;
         public PPDropItemBody Body => mBody;
-
-        /* static 関数 */
-
-        // 効果の種類の表示名
-        public static string GetBuffName(PPBuffKind aKind) => aKind switch
-        {
-            PPBuffKind.PusherSpeed => "押し出し板の速度",
-            PPBuffKind.CoinRecover => "コインの回復",
-            PPBuffKind.GaugeGain => "ゲージの加算",
-            PPBuffKind.BonusCoin => "撃破ボーナスコイン",
-            _ => aKind.ToString(),
-        };
     }
 }

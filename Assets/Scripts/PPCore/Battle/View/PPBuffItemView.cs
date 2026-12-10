@@ -3,7 +3,7 @@
  * @file PPBuffItemView.cs
  * @author hqrse
  * @date 2026/12/10
- * @brief 効果中のバフの表示の 1 行(アイコン・効果と強さ・残り秒数)
+ * @brief 効果中のバフの表示の 1 行(アイコンと残り秒数)
  * =====================================*/
 
 using AttributeUtility;
@@ -13,7 +13,7 @@ using UnityEngine.UI;
 
 namespace PPCore
 {
-    // 効果中のバフの 1 行。アイコンと「効果 強さ%」と残り秒数を出す
+    // 効果中のバフの 1 行。アイコンと残り秒数だけを出す
     public class PPBuffItemView : MonoBehaviour
     {
         /* インスペクタ設定 */
@@ -21,8 +21,6 @@ namespace PPCore
         // アイテムにアイコンが無ければ隠す
         [Label("アイコン")]
         [SerializeField] private Image mIcon;
-        [Label("効果と強さ")]
-        [SerializeField] private TMP_Text mNameLabel;
         [Label("残り秒数")]
         [SerializeField] private TMP_Text mTimeLabel;
 
@@ -33,7 +31,7 @@ namespace PPCore
 
         /* 表示 */
 
-        // 効果中のバフの中身を出す
+        // 効果中のバフのアイコンと残り秒数を出す
         public void Setup(PPBuffEffects.Entry aEntry)
         {
             var icon = aEntry.Item != null ? aEntry.Item.Icon : null;
@@ -42,7 +40,6 @@ namespace PPCore
                 mIcon.sprite = icon;
                 mIcon.gameObject.SetActive(icon != null);
             }
-            if (mNameLabel != null) mNameLabel.text = $"{PPDropItemDefinition.GetBuffName(aEntry.Kind)} {aEntry.Percent}%";
             mShownSeconds = -1;
             SetRemaining(aEntry.Remaining);
         }
