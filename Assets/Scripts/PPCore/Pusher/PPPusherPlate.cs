@@ -11,7 +11,7 @@ using AttributeUtility;
 
 namespace PPCore
 {
-    // プッシャーの押し出し板。開始の合図の後、奥の台の下から手前へ一定の周期で出入りし、床のコインを押し出す
+    // プッシャーの押し出し板。開始の合図の後、奥の台の下から手前へ一定の周期(速さの倍率で変わる)で出入りし、床のコインを押し出す
     // 物理で動くコインを運べるよう、キネマティックな Rigidbody を FixedUpdate で動かす
     [RequireComponent(typeof(Rigidbody))]
     public class PPPusherPlate : MonoBehaviour
@@ -36,10 +36,20 @@ namespace PPCore
         private Rigidbody mRigidbody;
         // 置いた時点の位置。出入りの基準にする
         private Vector3 mRestPosition;
-        // 出入りの経過時間（秒）。timeScale で止まるよう FixedUpdate で積む
-        private float mElapsed;
+        // 1 往復のうちどこまで進んだか(0〜1)。速さが途中で変わっても位置が飛ばないよう、速さを掛けて FixedUpdate で積む
+        private float mPhase;
         // 動き始めたか。Begin が呼ばれるまでは引っ込んだ位置で止めておく
         private bool mIsRunning;
+        private float mSpeedRatio = 1f;
+
+        /* プロパティ */
+
+        // 出入りの速さの倍率。1 で 1 往復の秒数どおり
+        public float SpeedRatio
+        {
+            get => mSpeedRatio;
+            set => mSpeedRatio = Mathf.Max(0f, value);
+        }
 
         /* Unity イベント */
 
@@ -52,13 +62,13 @@ namespace PPCore
             transform.position = ResolvePosition(0f);
         }
 
-        // 開始後、周期に沿って板を動かす。コインを摩擦で運べるよう MovePosition を使う
+        // 開始後、周期と速さの倍率に沿って板を動かす。コインを摩擦で運べるよう MovePosition を使う
         private void FixedUpdate()
         {
             if (!mIsRunning) return;
 
-            mElapsed += Time.fixedDeltaTime;
-            mRigidbody.MovePosition(ResolvePosition(mElapsed));
+            mPhase = Mathf.Repeat(mPhase + Time.fixedDeltaTime / mPeriod * mSpeedRatio, 1f);
+            mRigidbody.MovePosition(ResolvePosition(mPhase));
         }
 
         /* 操作 */
@@ -68,11 +78,11 @@ namespace PPCore
 
         /* ヘルパー */
 
-        // 経過時間に対応する板の位置を返す。引っ込んだ位置から出て戻るまでを、滑らかな 1 往復にする
-        private Vector3 ResolvePosition(float aElapsed)
+        // 1 往復のうちの位置(0〜1)に対応する板の位置を返す。引っ込んだ位置から出て戻るまでを、滑らかな 1 往復にする
+        private Vector3 ResolvePosition(float aPhase)
         {
-            float phase = 0.5f - 0.5f * Mathf.Cos(aElapsed / mPeriod * Mathf.PI * 2f);
-            return mRestPosition + transform.forward * (mStartOffset + mStroke * phase);
+            float extent = 0.5f - 0.5f * Mathf.Cos(aPhase * Mathf.PI * 2f);
+            return mRestPosition + transform.forward * (mStartOffset + mStroke * extent);
         }
     }
 }

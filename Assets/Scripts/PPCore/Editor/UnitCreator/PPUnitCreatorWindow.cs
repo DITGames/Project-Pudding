@@ -1207,6 +1207,7 @@ namespace PPCore
         private static string KindName(PPDropItemKind aKind) => aKind switch
         {
             PPDropItemKind.UnitItem => "ユニットアイテム",
+            PPDropItemKind.BuffItem => "バフアイテム",
             _ => aKind.ToString(),
         };
 
