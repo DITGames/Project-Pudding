@@ -112,12 +112,13 @@ namespace PPCore
         private float mRecoverTimer;
         // 最後にメニューで止まっていたフレーム
         private int mPausedFrame = -1;
-        // 落とすのを待っているボーナス。落とす線と、落としたコインを渡す先(null なら通常のコインのまま)
-        private readonly Queue<(PPCoinDropLine Line, Action<GameObject> OnSpawned)> mBonusQueue = new();
+        // 落とすのを待っているボーナス。落とす線と、置き場のコインの代わりに出す物を作る処理(null なら置き場のコイン)と、落とした物を渡す先
+        private readonly Queue<(PPCoinDropLine Line, Func<Vector3, Quaternion, GameObject> Create, Action<GameObject> OnSpawned)> mBonusQueue = new();
         // 次のボーナスを落とすまでの残り秒数
         private float mBonusTimer;
         // アイテム用の線が未設定の警告を出したか
         private bool mHasWarnedItemLine;
+        private float mRecoverSpeedRatio = 1f;
 
         /* プロパティ */
 
@@ -138,6 +139,12 @@ namespace PPCore
         {
             get => mStockMax;
             set => mStockMax = Mathf.Max(0, value);
+        }
+        // 回復の速さの倍率。2 なら間隔の半分で回復する
+        public float RecoverSpeedRatio
+        {
+            get => mRecoverSpeedRatio;
+            set => mRecoverSpeedRatio = Mathf.Max(0f, value);
         }
         // カーソルの位置。左端 0〜右端 1
         public float CursorRatio { get; private set; }
@@ -235,7 +242,11 @@ namespace PPCore
 
         // ボーナスのコインを 1 枚、aLine の線から落とす順番に並べる。所持コインは使わない。落としたら aOnSpawned にそのコインを渡す
         public void QueueBonus(Action<GameObject> aOnSpawned = null, PPCoinDropLine aLine = PPCoinDropLine.InsertLine) =>
-            mBonusQueue.Enqueue((aLine, aOnSpawned));
+            mBonusQueue.Enqueue((aLine, null, aOnSpawned));
+
+        // 置き場のコインではない物(バフアイテムなど)を、ボーナスと同じ順番と間隔で aLine の線から落とす。aCreate は位置と向きを受けて物を作る
+        public void QueueItem(Func<Vector3, Quaternion, GameObject> aCreate, PPCoinDropLine aLine) =>
+            mBonusQueue.Enqueue((aLine, aCreate, null));
 
         // 投入位置の線上の割合(左端 0〜右端 1)にあたる位置。ばらつきを加える前の位置で、投入位置の表示にも使う
         public Vector3 GetDropPoint(float aRatio)
@@ -293,10 +304,10 @@ namespace PPCore
             if (mBonusTimer > 0f || mPool == null || mLeftPoint == null || mRightPoint == null) return;
 
             mBonusTimer += mBonusInterval;
-            var (line, onSpawned) = mBonusQueue.Dequeue();
+            var (line, create, onSpawned) = mBonusQueue.Dequeue();
             ResolveLine(line, out var left, out var right);
             var position = Vector3.Lerp(left.position, right.position, UnityEngine.Random.value) + left.right * UnityEngine.Random.Range(-mSpread, mSpread);
-            var coin = mPool.Spawn(position, CreateDropRotation());
+            var coin = create != null ? create(position, CreateDropRotation()) : mPool.Spawn(position, CreateDropRotation());
             if (coin != null) onSpawned?.Invoke(coin);
         }
 
@@ -322,6 +333,7 @@ namespace PPCore
         }
 
         // 間隔ごとに所持コインを回復する。上限に達している間は回復を止め、減ってから間隔分待って回復する
+        // 回復の速さの倍率は残り秒数の減り方に掛け、途中で倍率が変わっても進んだ分を保つ
         private void UpdateRecover()
         {
             if (mStock >= mStockMax)
@@ -330,7 +342,7 @@ namespace PPCore
                 return;
             }
 
-            mRecoverTimer -= Time.deltaTime;
+            mRecoverTimer -= Time.deltaTime * mRecoverSpeedRatio;
             if (mRecoverTimer > 0f) return;
 
             mRecoverTimer += mRecoverInterval;

@@ -3,7 +3,7 @@
  * @file PPCoinUnitBridge.cs
  * @author hqrse
  * @date 2026/11/24
- * @brief プッシャーのコインとバトルの橋渡し(落ちたコインの分配と生成、敵の撃破ボーナスのドロップ)
+ * @brief プッシャーのコインとバトルの橋渡し(落ちたコインの分配と生成、敵の撃破ボーナスのドロップ、バフアイテムの効果)
  * =====================================*/
 
 using System;
@@ -107,19 +107,21 @@ namespace PPCore
             return Select(Mathf.Min(position - left, left - 1) - 1);
         }
 
-        // コイン 1 枚を次の枠へ入れる。生成コストに達したら枠を 0 に戻し、その枠を返す。達しなければ null
-        public Slot AddCoin()
+        // コイン 1 枚分として、次の枠のゲージを aAmount 増やす。生成コストに達した回数を aSpawnCount に入れ、超えた分は次のゲージへ持ち越す
+        // 生成コストに達したらその枠を返す。達しない、または aAmount が 0 以下なら null
+        public Slot AddCoin(int aAmount, out int aSpawnCount)
         {
+            aSpawnCount = 0;
             int target = NextTarget;
-            if (target < 0) return null;
+            if (target < 0 || aAmount <= 0) return null;
             if (IsBalance) mBalanceNext = (mBalanceNext + 1) % mSlots.Count;
 
             var slot = mSlots[target];
-            slot.Count++;
-            bool isFull = slot.Count >= slot.Cost;
-            if (isFull) slot.Count = 0;
+            slot.Count += aAmount;
+            aSpawnCount = slot.Count / slot.Cost;
+            slot.Count %= slot.Cost;
             OnChanged?.Invoke();
-            return isFull ? slot : null;
+            return aSpawnCount > 0 ? slot : null;
         }
 
         // 選択を変える。変わったら通知して true
@@ -153,7 +155,7 @@ namespace PPCore
     }
 
     // プッシャーのコインとバトルの橋渡し。落下口に落ちたコインを分配し、生成コスト分溜まったユニットを味方拠点の近くに生む
-    // 敵を倒したら撃破ボーナス(ボーナスコイン・ユニットアイテム)を抽選して台へ落とす。分配先は上下(列の中)と左右(列の切り替え)の入力で選ぶ
+    // 敵を倒したら撃破ボーナス(ボーナスコイン・ユニットアイテム・バフアイテム)を抽選して台へ落とし、拾ったバフの効果をプッシャーと分配へ当てる
     public class PPCoinUnitBridge : MonoBehaviour
     {
         /* 定数 */
@@ -163,6 +165,8 @@ namespace PPCore
         private const int DirectionDown = 1;
         // 押し続けている向きが無いことを表す
         private const int DirectionNone = -1;
+        // ゲージの端数を切り捨てるときの許容誤差。150% を 2 回足して 3 にちょうど届くようにする
+        private const float GaugeCarryEpsilon = 0.0001f;
 
         /* インスペクタ設定 */
 
@@ -170,6 +174,9 @@ namespace PPCore
         // ここに落ちたコインを分配する。台の外へ飛び出したものを消すだけの領域は入れない
         [Label("分配する落下口", true)]
         [SerializeField] private PPPusherDropZone[] mDropZones = new PPPusherDropZone[0];
+        // 押し出し板の速度のバフを当てる
+        [Label("押し出し板", true)]
+        [SerializeField] private PPPusherPlate[] mPlates = new PPPusherPlate[0];
 
         // キー設定では変更できず、キーボードだけ投入位置の左右との入れ替えができる
         [Header("入力")]
@@ -193,8 +200,11 @@ namespace PPCore
         // 未設定なら分配の様子を出さない
         [Label("分配の表示")]
         [SerializeField] private PPCoinDistributionView mView;
+        // 未設定なら効果中のバフを出さない
+        [Label("バフの表示")]
+        [SerializeField] private PPBuffListView mBuffView;
 
-        // 未設定なら撃破ボーナスを落とさない
+        // 未設定なら撃破ボーナスを落とさず、コインの回復のバフも当てない
         [Header("撃破ボーナス")]
         [Label("コインの投入")]
         [SerializeField] private PPCoinDispenser mDispenser;
@@ -217,19 +227,25 @@ namespace PPCore
         // 押し続けている上下の向き(DirectionUp か DirectionDown)と、次に連続で動かす時刻(timeScale の影響を受けない時計)
         private int mHeldDirection = DirectionNone;
         private float mNextRepeatTime;
+        private readonly PPBuffEffects mBuffs = new();
+        // ゲージの加算のバフで 1 枚に満たない端数。次のコインへ持ち越す
+        private float mGaugeCarry;
 
         /* プロパティ */
 
         // バトルを組み立てる前は null
         public PPCoinDistribution Distribution => mDistribution;
+        public PPBuffEffects Buffs => mBuffs;
 
         /* Unity イベント */
 
         // 押した向きへ分配先を 1 つ動かす。上下は押し続けている間、一定の間隔で動かし続ける
         // 左右は列を行き来するだけになるため、押すたびに 1 回だけ列を移る
         // メニューを開いている間(timeScale が 0)は、メニューの上下左右で分配先が動かないよう受け付けない
+        // バフの残り時間は timeScale に従う時間で減らすため、メニューを開いている間は減らない
         private void Update()
         {
+            mBuffs.Tick(Time.deltaTime);
             if (mDistribution == null || mSelectActions == null || Time.timeScale <= 0f)
             {
                 mHeldDirection = DirectionNone;
@@ -258,7 +274,12 @@ namespace PPCore
 
         private void OnDestroy()
         {
-            if (mManager != null) mManager.OnUnitDefeated -= HandleDefeated;
+            if (mManager != null)
+            {
+                mManager.OnUnitDefeated -= HandleDefeated;
+                mManager.OnBattleEnded -= HandleBattleEnded;
+            }
+            mBuffs.OnChanged -= ApplyBuffs;
             foreach (var zone in mDropZones)
             {
                 if (zone != null) zone.OnCoinDropped -= HandleDropped;
@@ -292,33 +313,51 @@ namespace PPCore
             if (mView != null) mView.Bind(mDistribution);
             mManager.OnUnitDefeated -= HandleDefeated;
             mManager.OnUnitDefeated += HandleDefeated;
+            mManager.OnBattleEnded -= HandleBattleEnded;
+            mManager.OnBattleEnded += HandleBattleEnded;
+
+            mBuffs.Clear();
+            mGaugeCarry = 0f;
+            mBuffs.OnChanged -= ApplyBuffs;
+            mBuffs.OnChanged += ApplyBuffs;
+            ApplyBuffs();
+            if (mBuffView != null) mBuffView.Bind(mBuffs);
         }
 
         /* イベントハンドラ */
 
         // 落ちたコインを 1 枚分配し、生成コストに達した枠のユニットをパーティのレベルで生み出す
-        // ユニットアイテムはゲージに数えず、絵のユニットをそのまま生む
+        // ユニットアイテムはゲージに数えず、絵のユニットをそのまま生む。バフアイテムはゲージに数えず、決着の前なら効果を始める
         private void HandleDropped(GameObject aCoin)
         {
+            if (aCoin.TryGetComponent<PPDropItemObject>(out var dropItem))
+            {
+                if (!IsBattleEnded()) mBuffs.Add(dropItem.Definition);
+                return;
+            }
             if (aCoin.TryGetComponent<PPCoinItem>(out var item) && item.HasUnit)
             {
                 mManager?.SpawnFieldUnit(PPUnitBuilder.CreateAllyUnit(item.Unit, item.Level, PPUnitBuildSource.Current), BattleSide.Ally, mSpawnDistance);
                 return;
             }
-            var full = mDistribution?.AddCoin();
+            if (mDistribution == null) return;
+            var full = mDistribution.AddCoin(ResolveGaugeAmount(), out int spawnCount);
             if (full == null) return;
-            mManager?.SpawnFieldUnit(PPUnitBuilder.CreateAllyUnit(full.Unit, full.Level, PPUnitBuildSource.Current), BattleSide.Ally, mSpawnDistance);
+            for (int i = 0; i < spawnCount; i++)
+            {
+                mManager?.SpawnFieldUnit(PPUnitBuilder.CreateAllyUnit(full.Unit, full.Level, PPUnitBuildSource.Current), BattleSide.Ally, mSpawnDistance);
+            }
         }
 
-        // 敵ユニットを倒したら、そのレベルのボーナスコインを必ず、ドロップの一覧を行ごとに確率で台へ落とす
+        // 敵ユニットを倒したら、そのレベルのボーナスコイン(撃破ボーナスコインのバフの倍率を掛ける)を必ず、ドロップの一覧を行ごとに確率で台へ落とす
         // 味方・拠点の撃破と、決着の後は出さない
         private void HandleDefeated(BattleUnit aUnit)
         {
-            if (mDispenser == null || mManager?.Context == null || mManager.StateMachine.Current == BattleState.BattleEnd) return;
+            if (mDispenser == null || mManager?.Context == null || IsBattleEnded()) return;
             if (aUnit is not PPBattleUnit unit || unit.Side != BattleSide.Enemy) return;
             if (mManager.Context.Field?.FindBase(aUnit) != null || aUnit.SourceDefinition is not PPUnitDefinition definition) return;
 
-            int bonusCoins = definition.EvaluateBonusCoinCount(unit.Level);
+            int bonusCoins = Mathf.FloorToInt(definition.EvaluateBonusCoinCount(unit.Level) * mBuffs.GetRatio(PPBuffKind.BonusCoin) + 0.5f);
             for (int i = 0; i < bonusCoins; i++) mDispenser.QueueBonus();
             var random = mManager.Context.Rules.RandomProvider;
             foreach (var drop in definition.Drops)
@@ -342,7 +381,40 @@ namespace PPCore
                         if (aCoin.TryGetComponent<PPCoinItem>(out var item)) item.Set(slot.Unit, slot.Level, icon);
                     }, ResolveDropLine(aItem));
                     break;
+                case PPDropItemKind.BuffItem:
+                    mDispenser.QueueItem((aPosition, aRotation) => PPDropItemObject.Create(aItem, aPosition, aRotation)?.gameObject, ResolveDropLine(aItem));
+                    break;
             }
+        }
+
+        // 決着したら効果中のバフを消し、次のバトルや結果の画面へ残さない
+        private void HandleBattleEnded(BattleResult aResult) => mBuffs.Clear();
+
+        /* バフ */
+
+        // 効果中のバフの倍率を、押し出し板の速さとコインの回復の速さへ当てる。効果が無い種類は 1 に戻す
+        private void ApplyBuffs()
+        {
+            float speed = mBuffs.GetRatio(PPBuffKind.PusherSpeed);
+            foreach (var plate in mPlates)
+            {
+                if (plate != null) plate.SpeedRatio = speed;
+            }
+            if (mDispenser != null) mDispenser.RecoverSpeedRatio = mBuffs.GetRatio(PPBuffKind.CoinRecover);
+        }
+
+        // コイン 1 枚でゲージを増やす量。ゲージの加算のバフの倍率を掛け、1 に満たない端数は次のコインへ持ち越す
+        private int ResolveGaugeAmount()
+        {
+            if (mBuffs.Find(PPBuffKind.GaugeGain) == null)
+            {
+                mGaugeCarry = 0f;
+                return 1;
+            }
+            mGaugeCarry += mBuffs.GetRatio(PPBuffKind.GaugeGain);
+            int amount = Mathf.FloorToInt(mGaugeCarry + GaugeCarryEpsilon);
+            mGaugeCarry -= amount;
+            return amount;
         }
 
         /* ヘルパー */
@@ -357,6 +429,8 @@ namespace PPCore
 
         // ドロップアイテムを落とす線を決める。種類にかかわらず動かない床の上へ落とし、アイテムが押し出し板に運ばれないようにする
         private static PPCoinDropLine ResolveDropLine(PPDropItemDefinition aItem) => PPCoinDropLine.ItemFloor;
+
+        private bool IsBattleEnded() => mManager != null && mManager.StateMachine.Current == BattleState.BattleEnd;
 
         private static bool WasPressed(InputActionReference aAction) => aAction != null && aAction.action.WasPressedThisFrame();
 
